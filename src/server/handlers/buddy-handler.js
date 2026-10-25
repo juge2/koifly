@@ -6,25 +6,6 @@ import Pilot from '../../orm/models/pilots';
 import Sequelize from 'sequelize';
 
 
-function buddyHandler(request) {
-  const pilotId = request.auth.credentials.userId;
-  const action = request.params.action;
-
-  switch (action) {
-    case 'list':
-      return listBuddies(pilotId);
-    case 'invite':
-      return inviteBuddy(pilotId, request.payload.email);
-    case 'respond':
-      return respondToInvite(pilotId, request.payload.buddyId, request.payload.status);
-    case 'remove':
-      return removeBuddy(pilotId, request.payload.buddyId);
-    default:
-      throw new KoiflyError(errorTypes.BAD_REQUEST);
-  }
-}
-
-
 function listBuddies(pilotId) {
   return Buddy
     .findAll({
@@ -183,6 +164,25 @@ function removeBuddy(pilotId, buddyId) {
     .catch(error => {
       throw normalizeError(error, errorTypes.DB_WRITE_ERROR);
     });
+}
+
+
+function buddyHandler(request) {
+  const pilotId = request.auth.credentials.userId;
+  const action = request.params.action;
+
+  switch (action) {
+    case 'list':
+      return listBuddies(pilotId);
+    case 'invite':
+      return inviteBuddy(pilotId, request.payload.email);
+    case 'respond':
+      return respondToInvite(pilotId, request.payload.buddyId, request.payload.status);
+    case 'remove':
+      return removeBuddy(pilotId, request.payload.buddyId);
+    default:
+      throw new KoiflyError(errorTypes.BAD_REQUEST);
+  }
 }
 
 

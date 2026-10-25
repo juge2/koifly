@@ -18,7 +18,7 @@ module.exports = {
         allowNull: false
       },
       status: {
-        type: Sequelize.ENUM('pending', 'accepted', 'rejected'),
+        type: Sequelize.ENUM('pending', 'accepted', 'rejected'), // eslint-disable-line new-cap
         allowNull: false,
         defaultValue: 'pending'
       },
@@ -31,11 +31,11 @@ module.exports = {
         allowNull: false
       }
     }).then(() => {
-      return queryInterface.addIndex('buddies', ['requesterId'], { name: 'buddyRequesterId' });
+      return queryInterface.addIndex('buddies', [ 'requesterId' ], { name: 'buddyRequesterId' });
     }).then(() => {
-      return queryInterface.addIndex('buddies', ['addresseeId'], { name: 'buddyAddresseeId' });
+      return queryInterface.addIndex('buddies', [ 'addresseeId' ], { name: 'buddyAddresseeId' });
     }).then(() => {
-      return queryInterface.addIndex('buddies', ['status'], { name: 'buddyStatus' });
+      return queryInterface.addIndex('buddies', [ 'status' ], { name: 'buddyStatus' });
     });
   },
 

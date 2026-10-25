@@ -22,7 +22,7 @@ const Buddy = db.define('buddy', {
   },
 
   status: {
-    type: Sequelize.ENUM('pending', 'accepted', 'rejected'),
+    type: Sequelize.ENUM('pending', 'accepted', 'rejected'), // eslint-disable-line new-cap
     allowNull: false,
     defaultValue: 'pending'
   }
@@ -32,15 +32,15 @@ const Buddy = db.define('buddy', {
   indexes: [
     {
       name: 'buddyRequesterId',
-      fields: ['requesterId']
+      fields: [ 'requesterId' ]
     },
     {
       name: 'buddyAddresseeId',
-      fields: ['addresseeId']
+      fields: [ 'addresseeId' ]
     },
     {
       name: 'buddyStatus',
-      fields: ['status']
+      fields: [ 'status' ]
     }
   ]
 });

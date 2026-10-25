@@ -38,122 +38,6 @@ function getRecordsValues(sequelizeRecordInstances) {
 
 
 /**
- * @param {object} pilot - sequelize pilot instance
- * @param {string|null} dateFrom - If provided, only changes since that date are returned
- * @returns {Promise.<{pilot: Object[], flights: Object[], sites: Object[], gliders: Object[], lastModified: string, flightStats: Object}>}
- * lastModified - is the date of last modification in DB
- * flightStats - computed from ALL flights (totalCount, totalAirtime, thisYearCount, siteCount, gliderCount)
- */
-function getAllData(pilot, dateFrom) {
-  const result = {};
-
-  // If no dateFrom => it's first request from the user, so retrieve all data
-  // Use 'list' scope (excludes IGC blobs) for initial load, 'visible' for incremental
-  const scope = dateFrom ? ormConstants.SCOPES.visible : ormConstants.SCOPES.list;
-
-  // We are sending all the data to the browser along with the latest date at which DB records were modified
-  // So front-end can compare it with the latest date it has in its store
-  // And update data if needed
-  let maxLastModified = pilot.updatedAt;
-
-  const whereQuery = { pilotId: pilot.id };
-  const siteWhereQuery = {};
-  if (dateFrom) {
-    whereQuery.updatedAt = { [Sequelize.Op.gt]: dateFrom };
-    siteWhereQuery.updatedAt = { [Sequelize.Op.gt]: dateFrom };
-    maxLastModified = dateFrom > maxLastModified ? dateFrom : maxLastModified;
-  }
-
-  const includeStats = !dateFrom; // Only include stats on initial full load
-
-  // Build promises array - always include flights, sites, gliders, buddies
-  const promises = [
-    Flight.scope(scope).findAll({ where: whereQuery, order: [ ['updatedAt', 'DESC'] ] }),
-    Site.scope(scope).findAll({ where: siteWhereQuery }),
-    Glider.scope(scope).findAll({ where: whereQuery }),
-    getBuddyRecords(pilot.id)
-  ];
-
-  // Add stats computation only on initial load (not incremental)
-  if (includeStats) {
-    promises.push(computeFlightStats(pilot.id, dateFrom));
-  }
-
-  // Promise.all resolves only if every promises in the given list resolves
-  return Promise
-    .all(promises)
-    .then(recordsSet => {
-      // Values appear in the same order as we requested for them
-      const ownFlights = getRecordsValues(recordsSet[0]);
-      result.flights = ownFlights;
-      result.sites = getRecordsValues(recordsSet[1]);
-      result.gliders = getRecordsValues(recordsSet[2]);
-      result.buddies = recordsSet[3];
-      result.flightStats = includeStats ? recordsSet[4] : { totalCount: 0, totalAirtime: 0, thisYearCount: 0, siteCount: 0, gliderCount: 0 };
-
-      // Add pilotName to own items
-      const ownName = pilot.userName || pilot.email;
-      addPilotName(result.flights, ownName);
-      addPilotName(result.gliders, ownName);
-
-      // Fetch accepted buddies' flights and gliders and merge in
-      const acceptedBuddies = recordsSet[3].filter(b => b.status === 'accepted');
-
-      if (acceptedBuddies.length > 0) {
-        // Batch fetch all buddy flights/gliders in single query using IN clause
-        const buddyPilotIds = acceptedBuddies.map(b => b.otherPilot.id);
-        const buddyWhere = { pilotId: { [Sequelize.Op.in]: buddyPilotIds } };
-        if (dateFrom) {
-          buddyWhere.updatedAt = { [Sequelize.Op.gt]: dateFrom };
-        }
-
-        // Limit initial buddy data load to prevent timeout (incremental loads use updatedAt filter)
-        const buddyLimit = dateFrom ? null : 100;
-
-        return Promise.all([
-          Flight.scope(scope).findAll({ where: buddyWhere, limit: buddyLimit, order: [ ['updatedAt', 'DESC'] ] }),
-          Glider.scope(scope).findAll({ where: buddyWhere })
-        ]).then(([buddyFlights, buddyGliders]) => {
-          // Group by pilotId for efficient merging
-          const flightsByPilot = {};
-          const glidersByPilot = {};
-          buddyFlights.forEach(f => {
-            (flightsByPilot[f.pilotId] = flightsByPilot[f.pilotId] || []).push(f);
-          });
-          buddyGliders.forEach(g => {
-            (glidersByPilot[g.pilotId] = glidersByPilot[g.pilotId] || []).push(g);
-          });
-
-          acceptedBuddies.forEach(buddy => {
-            const buddyName = buddy.otherPilot.userName || buddy.otherPilot.email;
-            const pilotId = buddy.otherPilot.id;
-
-            (flightsByPilot[pilotId] || []).forEach(f => {
-              if (f.see !== false) f.pilotName = buddyName;
-              result.flights.push(f);
-            });
-            (glidersByPilot[pilotId] || []).forEach(g => {
-              if (g.see !== false) g.pilotName = buddyName;
-              result.gliders.push(g);
-            });
-          });
-
-          return finalizeResult(result, maxLastModified, pilot, ownFlights);
-        });
-      }
-
-      return finalizeResult(result, maxLastModified, pilot, ownFlights);
-    })
-    .catch(err => {
-      console.error('getAllData error:', err);
-      throw new KoiflyError(errorTypes.DB_READ_ERROR);
-    });
-}
-
-export default getAllData;
-
-
-/**
  * Adds pilotName to all visible items in the given array.
  * @param {Object[]} records
  * @param {string} name
@@ -306,3 +190,120 @@ function computeFlightStats(pilotId, dateFrom) {
     gliderCount
   }));
 }
+
+
+/**
+ * @param {object} pilot - sequelize pilot instance
+ * @param {string|null} dateFrom - If provided, only changes since that date are returned
+ * @returns {Promise.<{pilot: Object[], flights: Object[], sites: Object[], gliders: Object[], lastModified: string, flightStats: Object}>}
+ * lastModified - is the date of last modification in DB
+ * flightStats - computed from ALL flights (totalCount, totalAirtime, thisYearCount, siteCount, gliderCount)
+ */
+function getAllData(pilot, dateFrom) {
+  const result = {};
+
+  // If no dateFrom => it's first request from the user, so retrieve all data
+  // Use 'list' scope (excludes IGC blobs) for initial load, 'visible' for incremental
+  const scope = dateFrom ? ormConstants.SCOPES.visible : ormConstants.SCOPES.list;
+
+  // We are sending all the data to the browser along with the latest date at which DB records were modified
+  // So front-end can compare it with the latest date it has in its store
+  // And update data if needed
+  let maxLastModified = pilot.updatedAt;
+
+  const whereQuery = { pilotId: pilot.id };
+  const siteWhereQuery = {};
+  if (dateFrom) {
+    whereQuery.updatedAt = { [Sequelize.Op.gt]: dateFrom };
+    siteWhereQuery.updatedAt = { [Sequelize.Op.gt]: dateFrom };
+    maxLastModified = dateFrom > maxLastModified ? dateFrom : maxLastModified;
+  }
+
+  const includeStats = !dateFrom; // Only include stats on initial full load
+
+  // Build promises array - always include flights, sites, gliders, buddies
+  const promises = [
+    Flight.scope(scope).findAll({ where: whereQuery, order: [ ['updatedAt', 'DESC'] ] }),
+    Site.scope(scope).findAll({ where: siteWhereQuery }),
+    Glider.scope(scope).findAll({ where: whereQuery }),
+    getBuddyRecords(pilot.id)
+  ];
+
+  // Add stats computation only on initial load (not incremental)
+  if (includeStats) {
+    promises.push(computeFlightStats(pilot.id, dateFrom));
+  }
+
+  // Promise.all resolves only if every promises in the given list resolves
+  return Promise
+    .all(promises)
+    .then(recordsSet => {
+      // Values appear in the same order as we requested for them
+      const ownFlights = getRecordsValues(recordsSet[0]);
+      result.flights = ownFlights;
+      result.sites = getRecordsValues(recordsSet[1]);
+      result.gliders = getRecordsValues(recordsSet[2]);
+      result.buddies = recordsSet[3];
+      result.flightStats = includeStats ? recordsSet[4] : { totalCount: 0, totalAirtime: 0, thisYearCount: 0, siteCount: 0, gliderCount: 0 };
+
+      // Add pilotName to own items
+      const ownName = pilot.userName || pilot.email;
+      addPilotName(result.flights, ownName);
+      addPilotName(result.gliders, ownName);
+
+      // Fetch accepted buddies' flights and gliders and merge in
+      const acceptedBuddies = recordsSet[3].filter(b => b.status === 'accepted');
+
+      if (acceptedBuddies.length > 0) {
+        // Batch fetch all buddy flights/gliders in single query using IN clause
+        const buddyPilotIds = acceptedBuddies.map(b => b.otherPilot.id);
+        const buddyWhere = { pilotId: { [Sequelize.Op.in]: buddyPilotIds } };
+        if (dateFrom) {
+          buddyWhere.updatedAt = { [Sequelize.Op.gt]: dateFrom };
+        }
+
+        // Limit initial buddy data load to prevent timeout (incremental loads use updatedAt filter)
+        const buddyLimit = dateFrom ? null : 100;
+
+        return Promise.all([
+          Flight.scope(scope).findAll({ where: buddyWhere, limit: buddyLimit, order: [ ['updatedAt', 'DESC'] ] }),
+          Glider.scope(scope).findAll({ where: buddyWhere })
+        ]).then(([buddyFlights, buddyGliders]) => {
+          // Group by pilotId for efficient merging
+          const flightsByPilot = {};
+          const glidersByPilot = {};
+          buddyFlights.forEach(f => {
+            (flightsByPilot[f.pilotId] = flightsByPilot[f.pilotId] || []).push(f);
+          });
+          buddyGliders.forEach(g => {
+            (glidersByPilot[g.pilotId] = glidersByPilot[g.pilotId] || []).push(g);
+          });
+
+          acceptedBuddies.forEach(buddy => {
+            const buddyName = buddy.otherPilot.userName || buddy.otherPilot.email;
+            const pilotId = buddy.otherPilot.id;
+
+            (flightsByPilot[pilotId] || []).forEach(f => {
+              if (f.see !== false) f.pilotName = buddyName;
+              result.flights.push(f);
+            });
+            (glidersByPilot[pilotId] || []).forEach(g => {
+              if (g.see !== false) g.pilotName = buddyName;
+              result.gliders.push(g);
+            });
+          });
+
+          return finalizeResult(result, maxLastModified, pilot, ownFlights);
+        });
+      }
+
+      return finalizeResult(result, maxLastModified, pilot, ownFlights);
+    })
+    .catch(err => {
+      // eslint-disable-next-line no-console
+      console.error('getAllData error:', err);
+      throw new KoiflyError(errorTypes.DB_READ_ERROR);
+    });
+}
+
+export default getAllData;
