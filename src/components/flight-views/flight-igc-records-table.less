@@ -1,0 +1,106 @@
+@import (reference) '../constants';
+@import (reference) '../general';
+
+
+.igc-records-scroll {
+  .border-box();
+
+  position: relative;
+  height: 420px;
+  overflow: auto;
+  border: 1px solid @light-base;
+  background-color: @soft-white;
+}
+
+.igc-record-grid {
+  display: grid;
+  grid-template-columns: 48px 82px 66px 70px 70px 92px 92px minmax(220px, 1fr) 38px;
+  min-width: 820px;
+  align-items: center;
+}
+
+.igc-records-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 36px;
+  border-bottom: 1px solid @mild-base;
+  background-color: @base-color;
+  color: @dark-base;
+  font-size: @font-mini;
+  font-weight: bold;
+}
+
+.igc-records-header > div,
+.igc-record-cell {
+  padding: 0 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.igc-records-body {
+  position: relative;
+  min-width: 820px;
+}
+
+.igc-record-row {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 36px;
+  border-bottom: 1px solid @base-color;
+  background-color: @soft-white;
+  cursor: pointer;
+  font-size: @font-mini;
+
+  &:hover {
+    background-color: @light-blue;
+  }
+
+  &.x-selected {
+    background-color: lighten(@main-blue, 45%);
+  }
+
+  &.x-hovered {
+    box-shadow: inset 3px 0 0 @main-blue;
+  }
+
+  &.x-glitch {
+    background-color: lighten(@brick-color, 40%);
+  }
+
+  &.x-glitch.x-selected {
+    background-color: lighten(@brick-color, 30%);
+  }
+}
+
+.igc-record-cell.x-warning {
+  color: @brick-color;
+  font-weight: bold;
+}
+
+.igc-record-raw {
+  font-family: monospace;
+  font-size: 12px;
+}
+
+.igc-record-remove {
+  padding: 4px;
+  border: none;
+  background-color: transparent;
+  color: @brick-color;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+
+  &:hover {
+    color: darken(@brick-color, 10%);
+  }
+}
+
+@media (max-width: (@medium-viewport - 1)) {
+  .igc-records-scroll {
+    height: 360px;
+  }
+}

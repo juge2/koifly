@@ -1,5 +1,5 @@
 import React from 'react';
-import { number, string } from 'prop-types';
+import { arrayOf, func, number, oneOfType, string } from 'prop-types';
 import FlightSynchronizedCharts from './flight-synchronized-charts';
 import igcService from '../../services/igc-service';
 import mapConstants from '../../constants/map-constants';
@@ -39,7 +39,18 @@ export default class FightMapAndCharts extends React.Component {
   }
 
   handleChartPointHover(index) {
-    this.setState({ highlightedIndex: index });
+    if (this.props.onPointHover) {
+      this.props.onPointHover(index);
+    }
+    if (this.props.highlightedIndex === undefined) {
+      this.setState({ highlightedIndex: index });
+    }
+  }
+
+  getHighlightedIndex() {
+    return this.props.highlightedIndex !== undefined
+      ? this.props.highlightedIndex
+      : this.state.highlightedIndex;
   }
 
   renderSiteMap() {
@@ -64,9 +75,10 @@ export default class FightMapAndCharts extends React.Component {
       return this.renderSiteMap();
     }
 
+    const highlightedIndex = this.getHighlightedIndex();
     let highlightedCoords;
-    if (this.state.highlightedIndex !== null) {
-      highlightedCoords = this.trackCoords[this.state.highlightedIndex];
+    if (highlightedIndex !== null && highlightedIndex !== undefined) {
+      highlightedCoords = this.trackCoords[highlightedIndex];
     }
 
     return (
@@ -76,7 +88,10 @@ export default class FightMapAndCharts extends React.Component {
           markerCoords={highlightedCoords}
         />
         <FlightSynchronizedCharts
+          key={this.props.chartRevision}
+          chartTypes={this.props.chartTypes}
           flightPoints={this.state.trackDetails.flightPoints}
+          highlightedIndex={highlightedIndex}
           minAltitude={this.state.trackDetails.minAltitude}
           onPointHover={this.handleChartPointHover}
         />
@@ -87,6 +102,10 @@ export default class FightMapAndCharts extends React.Component {
 
 
 FightMapAndCharts.propTypes = {
+  chartRevision: number,
+  chartTypes: arrayOf(string),
+  highlightedIndex: number,
   igc: string,
-  siteId: number
+  onPointHover: func,
+  siteId: oneOfType([number, string])
 };

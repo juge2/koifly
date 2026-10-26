@@ -191,6 +191,14 @@ MapFacade.prototype.moveTrackMarker = function(coords) {
 };
 
 
+MapFacade.prototype.hideTrackMarker = function() {
+  if (this.trackMarker) {
+    this.trackMarker.setMap(null);
+    this.trackMarker = null;
+  }
+};
+
+
 MapFacade.prototype.addSearchBarControl = function(siteId, changeInfowindowContent) {
   // Create control element
   const searchControl = document.createElement('div');

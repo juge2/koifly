@@ -25,9 +25,21 @@ export default class TrackMap extends React.Component {
     if (this.mapFacade && prevProps.trackCoords !== this.props.trackCoords) {
       this.mapFacade.updateFlightTrack(this.props.trackCoords);
     }
+
+    if (!this.mapFacade) {
+      return;
+    }
+
+    if (!this.props.markerCoords) {
+      if (prevProps.markerCoords) {
+        this.mapFacade.hideTrackMarker();
+      }
+      return;
+    }
+
     if (
-      this.mapFacade && !!prevProps.markerCoords && !!this.props.markerCoords &&
-      prevProps.markerCoords.lat !== this.props.markerCoords.lat &&
+      !prevProps.markerCoords ||
+      prevProps.markerCoords.lat !== this.props.markerCoords.lat ||
       prevProps.markerCoords.lng !== this.props.markerCoords.lng
     ) {
       this.mapFacade.moveTrackMarker(this.props.markerCoords);

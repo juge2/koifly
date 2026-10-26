@@ -59,6 +59,10 @@ const navigationService = {
     browserHistory.push(`/${encodeURIComponent(modelKeySingle)}/${encodeURIComponent(itemId)}/edit`);
   },
 
+  goToFlightIgcEditView(itemId) {
+    browserHistory.push(`/flight/${encodeURIComponent(itemId)}/igc/edit`);
+  },
+
   goToNewItemView(modelKeySingle) {
     browserHistory.push(`/${encodeURIComponent(modelKeySingle)}/0/edit`);
   },

@@ -1,5 +1,5 @@
 import React from 'react';
-import { arrayOf, func, number, shape } from 'prop-types';
+import { arrayOf, func, number, shape, string } from 'prop-types';
 import Altitude from '../../utils/altitude';
 import chartService from '../../services/chart-service';
 import Distance from '../../utils/distance';
@@ -9,6 +9,15 @@ require('./flight-synchronized-charts.less');
 
 
 export default class FlightSynchronizedCharts extends React.Component {
+  constructor(props) {
+    super(props);
+    this.container = null;
+    this.charts = null;
+
+    this.handleChartHoverListener = this.handleChartHoverListener.bind(this);
+    this.handleChartLeaveListener = this.handleChartLeaveListener.bind(this);
+  }
+
   componentDidMount() {
     if (!this.props.flightPoints || !this.props.flightPoints.length) {
       return;
@@ -25,9 +34,13 @@ export default class FlightSynchronizedCharts extends React.Component {
 
     this.createCharts();
 
-    ['mousemove', 'touchmove', 'touchstart'].forEach(eventType => {
-      document.getElementById('charts-container').addEventListener(eventType, this.handleChartHoverListener.bind(this));
-    });
+    this.container = document.getElementById('charts-container');
+    if (this.container) {
+      ['mousemove', 'touchmove', 'touchstart'].forEach(eventType => {
+        this.container.addEventListener(eventType, this.handleChartHoverListener);
+      });
+      this.container.addEventListener('mouseleave', this.handleChartLeaveListener);
+    }
 
     // Override the reset function, we don't need to hide the tooltips and crosshairs.
     this.charts.forEach(chartInstance => {
@@ -35,29 +48,68 @@ export default class FlightSynchronizedCharts extends React.Component {
         return undefined;
       };
     });
+
+    this.highlightPoint(this.props.highlightedIndex);
+  }
+
+  componentDidUpdate(prevProps) {
+    if (prevProps.highlightedIndex !== this.props.highlightedIndex) {
+      this.highlightPoint(this.props.highlightedIndex);
+    }
+  }
+
+  componentWillUnmount() {
+    if (this.container) {
+      ['mousemove', 'touchmove', 'touchstart'].forEach(eventType => {
+        this.container.removeEventListener(eventType, this.handleChartHoverListener);
+      });
+      this.container.removeEventListener('mouseleave', this.handleChartLeaveListener);
+      this.container = null;
+    }
+
+    if (this.charts) {
+      this.charts.forEach(chart => chart.destroy());
+      this.charts = null;
+    }
   }
 
   handleChartHoverListener(e) {
+    if (!this.charts) {
+      return;
+    }
+
+    let hoveredIndex = null;
     this.charts.forEach(chart => {
       // Find coordinates within the chart
       const event = chart.pointer.normalize(e);
       // Get the hovered point
-      const point = chart.series[0].searchPoint(event, true);
+      const point = chart.series[0] && chart.series[0].searchPoint(event, true);
       if (point) {
         point.koiHighlight(e);
-        this.props.onPointHover(point.index);
+        hoveredIndex = point.index;
       }
     });
+
+    if (hoveredIndex !== null) {
+      this.props.onPointHover(hoveredIndex);
+    }
   }
 
-  createCharts() {
+  handleChartLeaveListener() {
+    this.props.onPointHover(null);
+  }
+
+  getChartTypes() {
+    return this.props.chartTypes || ['altitude', 'lift', 'distance', 'glide'];
+  }
+
+  getChartConfigs() {
     const pilotAltUnit = Altitude.getUserAltitudeUnitShort();
     const pilotAltVelocityUnit = Altitude.getUserVelocityUnit();
     const pilotDistanceUnit = Distance.getUserDistanceUnitShort();
-    const minAirtime = this.props.flightPoints[0].airtimeInSeconds;
-    const maxAirtime = this.props.flightPoints[this.props.flightPoints.length - 1].airtimeInSeconds;
 
     const altChartConfig = {
+      type: 'altitude',
       renderTo: 'altitude-chart',
       title: 'Altitude',
       tooltipPointFormatter: function() {
@@ -68,6 +120,7 @@ export default class FlightSynchronizedCharts extends React.Component {
     };
 
     const liftChartConfig = {
+      type: 'lift',
       renderTo: 'lift-chart',
       title: 'Lift',
       tooltipPointFormatter: function() {
@@ -77,6 +130,7 @@ export default class FlightSynchronizedCharts extends React.Component {
     };
 
     const launchDistChartConfig = {
+      type: 'distance',
       renderTo: 'launch-distance-chart',
       title: 'Distance from launch',
       tooltipPointFormatter: function() {
@@ -86,6 +140,7 @@ export default class FlightSynchronizedCharts extends React.Component {
     };
 
     const glideRatioChartConfig = {
+      type: 'glide',
       renderTo: 'glide-ratio-chart',
       title: 'Glide ratio to landing spot',
       tooltipPointFormatter: function() {
@@ -99,12 +154,23 @@ export default class FlightSynchronizedCharts extends React.Component {
       series: chartService.getGlideRatioSeries(this.props.flightPoints)
     };
 
-    this.charts = [
-      this.createChartInstance(altChartConfig, minAirtime, maxAirtime),
-      this.createChartInstance(liftChartConfig, minAirtime, maxAirtime),
-      this.createChartInstance(launchDistChartConfig, minAirtime, maxAirtime),
-      this.createChartInstance(glideRatioChartConfig, minAirtime, maxAirtime)
+    return [
+      altChartConfig,
+      liftChartConfig,
+      launchDistChartConfig,
+      glideRatioChartConfig
     ];
+  }
+
+  createCharts() {
+    const minAirtime = this.props.flightPoints[0].airtimeInSeconds;
+    const maxAirtime = this.props.flightPoints[this.props.flightPoints.length - 1].airtimeInSeconds;
+    const chartTypes = this.getChartTypes();
+
+    this.charts = this
+      .getChartConfigs()
+      .filter(config => chartTypes.includes(config.type))
+      .map(config => this.createChartInstance(config, minAirtime, maxAirtime));
   }
 
   createChartInstance(config, minAirtime, maxAirtime) {
@@ -198,6 +264,33 @@ export default class FlightSynchronizedCharts extends React.Component {
     });
   }
 
+  highlightPoint(index) {
+    if (!this.charts) {
+      return;
+    }
+
+    const points = this.props.flightPoints || [];
+    const point = (index !== null && index !== undefined) ? points[index] : null;
+
+    this.charts.forEach(chart => {
+      const xAxis = chart.xAxis && chart.xAxis[0];
+      if (!xAxis) {
+        return;
+      }
+
+      xAxis.removePlotLine('koi-selected');
+      if (point) {
+        xAxis.addPlotLine({
+          id: 'koi-selected',
+          value: point.airtimeInSeconds,
+          color: '#1F95C7',
+          width: 2,
+          zIndex: 4
+        });
+      }
+    });
+  }
+
   getTickInterval(maxAirtime) {
     const isSmallScreen = document.body.clientWidth < 600;
     if (maxAirtime < 5 * 60) {
@@ -220,12 +313,13 @@ export default class FlightSynchronizedCharts extends React.Component {
       return null;
     }
 
+    const chartTypes = this.getChartTypes();
     return (
       <div id='charts-container'>
-        <div id='altitude-chart' className='chart'/>
-        <div id='lift-chart' className='chart'/>
-        <div id='launch-distance-chart' className='chart'/>
-        <div id='glide-ratio-chart' className='chart'/>
+        {chartTypes.includes('altitude') && <div id='altitude-chart' className='chart'/>}
+        {chartTypes.includes('lift') && <div id='lift-chart' className='chart'/>}
+        {chartTypes.includes('distance') && <div id='launch-distance-chart' className='chart'/>}
+        {chartTypes.includes('glide') && <div id='glide-ratio-chart' className='chart'/>}
       </div>
     );
   }
@@ -233,12 +327,14 @@ export default class FlightSynchronizedCharts extends React.Component {
 
 
 FlightSynchronizedCharts.propTypes = {
+  chartTypes: arrayOf(string),
   flightPoints: arrayOf(shape({
     altInPilotUnit: number.isRequired,
     lat: number.isRequired,
     lng: number.isRequired,
     airtimeInSeconds: number.isRequired
   })),
+  highlightedIndex: number,
   minAltitude: number,
   onPointHover: func.isRequired
 };

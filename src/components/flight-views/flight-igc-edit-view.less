@@ -1,0 +1,141 @@
+@import (reference) '../constants';
+@import (reference) '../general';
+
+
+.igc-edit-intro {
+  padding: (@row-height * 0.3) (@row-height * 0.6);
+  color: @dark-base;
+  font-size: @font-mini;
+  line-height: 1.4;
+}
+
+.igc-edit-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: (@row-height * 0.2) 0;
+}
+
+.igc-edit-count {
+  margin-left: auto;
+  color: @dark-base;
+  font-size: @font-mini;
+}
+
+.igc-edit-empty {
+  padding: (@row-height * 0.5) 0;
+  color: @dark-base;
+  font-size: @font-mini;
+}
+
+.igc-edit-visualization {
+  .map-container {
+    height: 300px;
+  }
+
+  .chart {
+    height: 150px;
+  }
+}
+
+.igc-point-editor {
+  padding: (@row-height * 0.2) 0;
+}
+
+.igc-point-editor-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+  color: @main-blue;
+  font-size: 1.1em;
+}
+
+.igc-point-editor-effective {
+  color: @dark-base;
+  font-size: @font-mini;
+}
+
+.igc-point-editor-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 20px;
+}
+
+.igc-edit-field {
+  display: flex;
+  flex-direction: column;
+  color: @dark-base;
+  font-size: @font-mini;
+
+  input {
+    .border-box();
+
+    width: 100%;
+    margin-top: 4px;
+    padding: 6px;
+    border: 1px solid @mild-base;
+    background-color: @soft-white;
+    color: black;
+    font-size: @font-size;
+  }
+
+  input:disabled {
+    background-color: @base-color;
+    color: @dark-base;
+  }
+}
+
+.igc-edit-field-raw {
+  grid-column: ~"1 / -1";
+}
+
+.igc-edit-raw {
+  font-family: monospace;
+}
+
+.igc-point-editor-note {
+  margin-top: 10px;
+  color: @dark-base;
+  font-size: @font-mini;
+  line-height: 1.4;
+}
+
+.igc-edit-error {
+  margin-top: 10px;
+  color: @brick-color;
+  font-size: @font-mini;
+}
+
+.igc-point-editor-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+@media (max-width: (@medium-viewport - 1)) {
+  .igc-edit-intro {
+    padding: (@row-height * 0.3);
+  }
+
+  .igc-edit-toolbar {
+    padding: (@row-height * 0.2) 0;
+  }
+
+  .igc-edit-count {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .igc-point-editor-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .igc-edit-visualization {
+    .map-container {
+      height: 260px;
+    }
+  }
+}

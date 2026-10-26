@@ -109,3 +109,65 @@ describe('igcService.getFlightMetrics', () => {
     });
   });
 });
+
+describe('igcService B record editing', () => {
+  const bRecord = 'B1311515159856N01258984EA000890011381';
+  const gpsAltIndexes = { start: 30, end: 35 };
+
+  it('decodes a B record', () => {
+    const decoded = igcService.decodeBRecord(bRecord, gpsAltIndexes);
+
+    expect(decoded.timeInSeconds).to.equal(13 * 3600 + 11 * 60 + 51);
+    expect(decoded.lat).to.be.closeTo(51 + 59.856 / 60, 0.000000001);
+    expect(decoded.lng).to.be.closeTo(12 + 58.984 / 60, 0.000000001);
+    expect(decoded.validity).to.equal('A');
+    expect(decoded.pressureAltitude).to.equal(89);
+    expect(decoded.gpsAltitude).to.equal(113);
+    expect(decoded.altitude).to.equal(89);
+  });
+
+  it('encodes an edited altitude and preserves the rest of the record', () => {
+    const encoded = igcService.encodeBRecord(bRecord, { pressureAltitude: 1234 }, gpsAltIndexes);
+
+    expect(encoded).to.equal('B1311515159856N01258984EA012340011381');
+    expect(encoded.substr(35)).to.equal('81');
+  });
+
+  it('encodes edited time and coordinates', () => {
+    const encoded = igcService.encodeBRecord(bRecord, {
+      timeInSeconds: 5 * 3600 + 6 * 60 + 7,
+      lat: -(45 + 30.5 / 60),
+      lng: -(120 + 15.25 / 60)
+    }, gpsAltIndexes);
+
+    const decoded = igcService.decodeBRecord(encoded, gpsAltIndexes);
+
+    expect(decoded.timeInSeconds).to.equal(5 * 3600 + 6 * 60 + 7);
+    expect(decoded.lat).to.be.closeTo(-(45 + 30.5 / 60), 0.00000001);
+    expect(decoded.lng).to.be.closeTo(-(120 + 15.25 / 60), 0.00000001);
+  });
+
+  it('returns B records with line indexes and preserves CRLF suffixes', () => {
+    const igc = [
+      'AXXXRANDOM',
+      'HFDTE010124',
+      'B1311515159856N01258984EA000890011381',
+      'B1311525159857N01258985EA0009000114',
+      'LXXX'
+    ].join('\r\n');
+
+    const { records, gpsAltIndexes: indexes } = igcService.getBRecordsDetails(igc);
+
+    expect(records).to.have.length(2);
+    expect(records[0].lineIndex).to.equal(2);
+    expect(records[0].lineSuffix).to.equal('\r');
+    expect(records[0].raw).to.equal(bRecord);
+    expect(records[1].index).to.equal(1);
+    expect(indexes).to.deep.equal(gpsAltIndexes);
+  });
+
+  it('rejects an altitude outside the B record field range', () => {
+    expect(() => igcService.encodeBRecord(bRecord, { pressureAltitude: 100000 }, gpsAltIndexes))
+      .to.throw('Altitude should be between');
+  });
+});

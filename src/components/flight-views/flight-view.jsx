@@ -36,6 +36,7 @@ export default class FlightView extends React.Component {
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.handleEditItem = this.handleEditItem.bind(this);
+    this.handleEditIGC = this.handleEditIGC.bind(this);
     this.handleDownloadIGC = this.handleDownloadIGC.bind(this);
   }
 
@@ -63,6 +64,10 @@ export default class FlightView extends React.Component {
 
   handleEditItem() {
     navigationService.goToEditView(FlightModel.keys.single, this.props.match.params.id);
+  }
+
+  handleEditIGC() {
+    navigationService.goToFlightIgcEditView(this.props.match.params.id);
   }
 
   handleDownloadIGC() {
@@ -115,28 +120,45 @@ export default class FlightView extends React.Component {
   }
 
   renderDownloadIGCButton() {
-    if (this.state.item.igc) {
-      return (
-        <DesktopBottomGrid
-          leftElements={[
-            <Button
-              caption='Download IGC'
-              onClick={this.handleDownloadIGC}
-            />
-          ]}
+    if (!this.state.item.igc) {
+      return;
+    }
+
+    const isOwnItem = this.state.item.pilotId === dataService.store.pilot.id;
+    const leftElements = [
+      <Button
+        caption='Download IGC'
+        onClick={this.handleDownloadIGC}
+      />
+    ];
+
+    if (isOwnItem) {
+      leftElements.push(
+        <Button
+          caption='Edit IGC'
+          onClick={this.handleEditIGC}
         />
       );
     }
+
+    return <DesktopBottomGrid leftElements={leftElements}/>;
   }
 
   renderMobileButtons() {
     if (this.state.item.igc) {
+      const isOwnItem = this.state.item.pilotId === dataService.store.pilot.id;
       return (
         <div>
           <MobileButton
             caption='Download IGC'
             onClick={this.handleDownloadIGC}
           />
+          {isOwnItem && (
+            <MobileButton
+              caption='Edit IGC'
+              onClick={this.handleEditIGC}
+            />
+          )}
         </div>
       );
     }

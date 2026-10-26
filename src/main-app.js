@@ -7,6 +7,7 @@ import ScrollToTop from './components/common/scroll-to-top';
 
 import Koifly from './components/koifly';
 import FlightEditView from './components/flight-views/flight-edit-view';
+import FlightIgcEditView from './components/flight-views/flight-igc-edit-view';
 import FlightListView from './components/flight-views/flight-list-view';
 import FlightView from './components/flight-views/flight-view';
 import SiteEditView from './components/site-views/site-edit-view';
@@ -42,6 +43,7 @@ function mainApp() {
             <Switch>
               <Route path='/flights' component={FlightListView}/>
               <Route path='/flight/0/edit' component={FlightEditView}/>
+              <Route path='/flight/:id/igc/edit' component={FlightIgcEditView}/>
               <Route path='/flight/:id/edit' component={FlightEditView}/>
               <Route path='/flight/:id' component={FlightView}/>
               <Route path='/sites/map' component={SiteListMapView}/>

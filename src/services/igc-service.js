@@ -110,6 +110,270 @@ const igcService = {
   },
 
   /**
+   * Returns B records of an IGC file with their decoded values and line indexes.
+   * @param {string} igcFileText – IGC file content as text.
+   * @return {{
+   *   records: Array<{
+   *     index: number,
+   *     lineIndex: number,
+   *     raw: string,
+   *     lineSuffix: string,
+   *     timeInSeconds: number,
+   *     lat: number,
+   *     lng: number,
+   *     validity: string,
+   *     pressureAltitude: number,
+   *     gpsAltitude: number|null,
+   *     altitude: number
+   *   }>,
+   *   gpsAltIndexes: {start: number, end: number}|null
+   * }}
+   */
+  getBRecordsDetails(igcFileText) {
+    const lines = igcFileText.split('\n');
+    const startIndex = this.findStartIndex(lines);
+    const gpsAltIndexes = this.findGpsAltitudeIndexes(lines);
+    const records = [];
+
+    lines.forEach((line, lineIndex) => {
+      if (lineIndex <= startIndex || !line.startsWith('B')) {
+        return;
+      }
+
+      const lineSuffix = line.endsWith('\r') ? '\r' : '';
+      const raw = lineSuffix ? line.slice(0, -1) : line;
+      const decoded = this.decodeBRecord(raw, gpsAltIndexes);
+
+      records.push(Object.assign({}, decoded, {
+        index: records.length,
+        lineIndex,
+        raw,
+        lineSuffix
+      }));
+    });
+
+    return { records, gpsAltIndexes };
+  },
+
+  /**
+   * Decodes a B record into editable values.
+   * @param {string} BRecord – IGC B record (Fixed record).
+   * @param {{start:number, end:number}|null} gpsAltIndexes – Indexes of GPS altitude in B record.
+   * @return {{
+   *   timeInSeconds: number,
+   *   lat: number,
+   *   lng: number,
+   *   validity: string,
+   *   pressureAltitude: number,
+   *   gpsAltitude: number|null,
+   *   altitude: number
+   * }}
+   */
+  decodeBRecord(BRecord, gpsAltIndexes) {
+    const minLength = gpsAltIndexes ? Math.max(35, gpsAltIndexes.end) : 35;
+    if (!BRecord || !BRecord.startsWith('B') || BRecord.length < minLength) {
+      throw new KoiflyError(
+        errorTypes.VALIDATION_ERROR,
+        `Flight record should start with "B" and contain at least ${minLength} characters.`
+      );
+    }
+
+    const timeString = BRecord.substr(1, 6);
+    const latString = BRecord.substr(7, 8);
+    const lngString = BRecord.substr(15, 9);
+    if (!/^\d{6}$/.test(timeString) ||
+      !/^\d{7}[NS]$/.test(latString) ||
+      !/^\d{8}[EW]$/.test(lngString)
+    ) {
+      throw new KoiflyError(errorTypes.VALIDATION_ERROR, 'Flight record has invalid time or coordinates.');
+    }
+
+    const hours = Number(timeString.substr(0, 2));
+    const minutes = Number(timeString.substr(2, 2));
+    const seconds = Number(timeString.substr(4, 2));
+    if (hours > 23 || minutes > 59 || seconds > 59) {
+      throw new KoiflyError(errorTypes.VALIDATION_ERROR, 'Flight record has invalid time.');
+    }
+
+    const { timeInSeconds } = this.getAirtimeFromBRecord(BRecord);
+    const { lat, lng } = this.getDecimalCoordsFromBRecord(BRecord);
+    const pressureAltitude = this.parseBRecordAltitude(BRecord.substr(25, 5));
+    const gpsAltitude = gpsAltIndexes
+      ? this.parseBRecordAltitude(BRecord.substring(gpsAltIndexes.start, gpsAltIndexes.end))
+      : null;
+
+    if (Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      throw new KoiflyError(errorTypes.VALIDATION_ERROR, 'Flight record has coordinates out of range.');
+    }
+
+    return {
+      timeInSeconds,
+      lat,
+      lng,
+      validity: BRecord[24],
+      pressureAltitude,
+      gpsAltitude,
+      altitude: this.getAltitudeFromBRecord(BRecord, gpsAltIndexes)
+    };
+  },
+
+  /**
+   * Encodes edited values back into a B record, preserving all unedited fields.
+   * @param {string} BRecord – Original IGC B record (Fixed record).
+   * @param {object} changes – Values to replace.
+   * @param {number} [changes.timeInSeconds]
+   * @param {number} [changes.lat]
+   * @param {number} [changes.lng]
+   * @param {number} [changes.pressureAltitude]
+   * @param {number|null} [changes.gpsAltitude]
+   * @param {{start:number, end:number}|null} gpsAltIndexes – Indexes of GPS altitude in B record.
+   * @return {string} – Updated B record.
+   */
+  encodeBRecord(BRecord, changes = {}, gpsAltIndexes) {
+    const decoded = this.decodeBRecord(BRecord, gpsAltIndexes);
+    const timeInSeconds = changes.timeInSeconds !== undefined ? changes.timeInSeconds : decoded.timeInSeconds;
+    const lat = changes.lat !== undefined ? changes.lat : decoded.lat;
+    const lng = changes.lng !== undefined ? changes.lng : decoded.lng;
+    const pressureAltitude = changes.pressureAltitude !== undefined
+      ? changes.pressureAltitude
+      : decoded.pressureAltitude;
+    const gpsAltitude = changes.gpsAltitude !== undefined ? changes.gpsAltitude : decoded.gpsAltitude;
+
+    const replaceRange = (value, start, end, replacement) => {
+      return value.substring(0, start) + replacement + value.substring(end);
+    };
+
+    let encoded = BRecord;
+    encoded = replaceRange(encoded, 1, 7, this.formatTimeOfDay(timeInSeconds));
+    encoded = replaceRange(encoded, 7, 15, this.formatCoordinate(lat, true));
+    encoded = replaceRange(encoded, 15, 24, this.formatCoordinate(lng, false));
+    encoded = replaceRange(encoded, 25, 30, this.formatAltitudeField(pressureAltitude, 5));
+
+    if (gpsAltIndexes && gpsAltitude !== null) {
+      const width = gpsAltIndexes.end - gpsAltIndexes.start;
+      encoded = replaceRange(
+        encoded,
+        gpsAltIndexes.start,
+        gpsAltIndexes.end,
+        this.formatAltitudeField(gpsAltitude, width)
+      );
+    }
+
+    return encoded;
+  },
+
+  /**
+   * Formats seconds from the beginning of a day as IGC time (HHMMSS).
+   * @param {number} timeInSeconds
+   * @return {string}
+   */
+  formatTimeOfDay(timeInSeconds) {
+    const secondsInDay = 24 * 60 * 60;
+    const totalSeconds = Math.round(Number(timeInSeconds));
+    if (!Number.isFinite(totalSeconds)) {
+      throw new KoiflyError(errorTypes.VALIDATION_ERROR, 'Time should be a number.');
+    }
+
+    let normalized = totalSeconds % secondsInDay;
+    if (normalized < 0) {
+      normalized += secondsInDay;
+    }
+
+    const hours = Math.floor(normalized / 3600);
+    const minutes = Math.floor((normalized % 3600) / 60);
+    const seconds = normalized % 60;
+    return `${hours.toString().padStart(2, '0')}${minutes.toString().padStart(2, '0')}${seconds.toString().padStart(2, '0')}`;
+  },
+
+  /**
+   * Formats decimal coordinates as IGC latitude/longitude.
+   * @param {number} coordinate
+   * @param {boolean} [isLatitude]
+   * @return {string}
+   */
+  formatCoordinate(coordinate, isLatitude = false) {
+    const value = Number(coordinate);
+    const limit = isLatitude ? 90 : 180;
+    if (!Number.isFinite(value) || Math.abs(value) > limit) {
+      throw new KoiflyError(
+        errorTypes.VALIDATION_ERROR,
+        `${isLatitude ? 'Latitude' : 'Longitude'} should be between -${limit} and ${limit}.`
+      );
+    }
+
+    const absolute = Math.abs(value);
+    let degrees = Math.floor(absolute);
+    let thousandths = Math.round((absolute - degrees) * 60 * 1000);
+    if (thousandths >= 60000) {
+      degrees += 1;
+      thousandths = 0;
+    }
+    if (degrees > limit) {
+      throw new KoiflyError(
+        errorTypes.VALIDATION_ERROR,
+        `${isLatitude ? 'Latitude' : 'Longitude'} should be between -${limit} and ${limit}.`
+      );
+    }
+
+    const degreesWidth = isLatitude ? 2 : 3;
+    const degreesString = degrees.toString().padStart(degreesWidth, '0');
+    const minutesString = Math.floor(thousandths / 1000).toString().padStart(2, '0');
+    const thousandthsString = (thousandths % 1000).toString().padStart(3, '0');
+    let direction;
+    if (isLatitude) {
+      direction = value < 0 ? 'S' : 'N';
+    } else {
+      direction = value < 0 ? 'W' : 'E';
+    }
+
+    return `${degreesString}${minutesString}${thousandthsString}${direction}`;
+  },
+
+  /**
+   * Formats an altitude as a fixed-width IGC field.
+   * @param {number} altitude
+   * @param {number} width
+   * @return {string}
+   */
+  formatAltitudeField(altitude, width) {
+    const value = Math.round(Number(altitude));
+    if (!Number.isFinite(value)) {
+      throw new KoiflyError(errorTypes.VALIDATION_ERROR, 'Altitude should be a number.');
+    }
+
+    const max = Math.pow(10, width) - 1;
+    const min = -Math.pow(10, width - 1) + 1;
+    if (value > max || value < min) {
+      throw new KoiflyError(
+        errorTypes.VALIDATION_ERROR,
+        `Altitude should be between ${min} and ${max} meters.`
+      );
+    }
+
+    return value < 0
+      ? `-${Math.abs(value).toString().padStart(width - 1, '0')}`
+      : value.toString().padStart(width, '0');
+  },
+
+  /**
+   * Parses an altitude field from a B record.
+   * @param {string} value
+   * @return {number}
+   */
+  parseBRecordAltitude(value) {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return 0;
+    }
+
+    const altitude = Number(trimmed);
+    if (!Number.isFinite(altitude)) {
+      throw new KoiflyError(errorTypes.VALIDATION_ERROR, 'Flight record has invalid altitude.');
+    }
+    return altitude;
+  },
+
+  /**
    * Given a list of B records, it returns parsed flight points and altitude stats of those records.
    * @param {string[]} fixedRecords
    * @param {{start: number, end: number}|null} gpsAltIndexes – At what position in a B record,
