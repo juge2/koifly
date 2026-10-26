@@ -38,13 +38,20 @@ export default class FlightIgcEditView extends React.Component {
     this.gpsAltIndexes = null;
     this.history = [];
     this.pointEditorRef = null;
+    this.selectionAnchorIndex = null;
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.handleBack = this.handleBack.bind(this);
     this.handleSave = this.handleSave.bind(this);
     this.handleSelectPoint = this.handleSelectPoint.bind(this);
+    this.handleToggleSelectPoint = this.handleToggleSelectPoint.bind(this);
+    this.handleSelectAllPoints = this.handleSelectAllPoints.bind(this);
+    this.handleClearSelection = this.handleClearSelection.bind(this);
     this.handleRemovePoint = this.handleRemovePoint.bind(this);
+    this.handleRemoveSelectedPoints = this.handleRemoveSelectedPoints.bind(this);
     this.handleApplyPoint = this.handleApplyPoint.bind(this);
+    this.handleApplyBulk = this.handleApplyBulk.bind(this);
+    this.handleBulkInputChange = this.handleBulkInputChange.bind(this);
     this.handleUndo = this.handleUndo.bind(this);
     this.handleToggleFilter = this.handleToggleFilter.bind(this);
     this.handleChartHover = this.handleChartHover.bind(this);
@@ -59,6 +66,7 @@ export default class FlightIgcEditView extends React.Component {
       this.originalIgc = null;
       this.gpsAltIndexes = null;
       this.history = [];
+      this.selectionAnchorIndex = null;
       this.setState(this.getInitialState(), () => this.handleStoreModified());
     }
   }
@@ -119,17 +127,100 @@ export default class FlightIgcEditView extends React.Component {
     this.applyPointEdit(() => this.saveIgc());
   }
 
-  handleSelectPoint(index) {
-    if (index === this.state.selectedIndex) {
+  handleSelectPoint(index, event) {
+    const filteredRows = this.getFilteredRows();
+    const isRangeClick = event && event.shiftKey;
+    const isToggleClick = event && (event.metaKey || event.ctrlKey);
+
+    if (isRangeClick && this.selectionAnchorIndex !== null) {
+      const anchorPosition = filteredRows.findIndex(row => row.index === this.selectionAnchorIndex);
+      const targetPosition = filteredRows.findIndex(row => row.index === index);
+      if (anchorPosition !== -1 && targetPosition !== -1) {
+        const from = Math.min(anchorPosition, targetPosition);
+        const to = Math.max(anchorPosition, targetPosition);
+        const rangeIndexes = filteredRows.slice(from, to + 1).map(row => row.index);
+        const selectedIndexes = isToggleClick
+          ? this.state.selectedIndexes.concat(rangeIndexes)
+          : rangeIndexes;
+        this.applyPointEdit(() => this.selectPoints(selectedIndexes, index));
+        return;
+      }
+    }
+
+    if (isToggleClick) {
+      const selectedIndexes = this.state.selectedIndexes.slice();
+      const position = selectedIndexes.indexOf(index);
+      let activeIndex = this.state.selectedIndex;
+
+      if (position === -1) {
+        selectedIndexes.push(index);
+        activeIndex = index;
+        this.selectionAnchorIndex = index;
+      } else {
+        selectedIndexes.splice(position, 1);
+        if (index === activeIndex) {
+          activeIndex = selectedIndexes.length ? selectedIndexes[selectedIndexes.length - 1] : index;
+        }
+        if (this.selectionAnchorIndex === index) {
+          this.selectionAnchorIndex = selectedIndexes.length
+            ? selectedIndexes[selectedIndexes.length - 1]
+            : index;
+        }
+      }
+
+      this.applyPointEdit(() => this.selectPoints(selectedIndexes, activeIndex));
+      return;
+    }
+
+    this.selectionAnchorIndex = index;
+    if (index === this.state.selectedIndex && this.state.selectedIndexes.length <= 1) {
       this.scrollToPointEditor();
       return;
     }
 
-    if (this.isPointDirty()) {
-      this.applyPointEdit(() => this.selectPoint(index));
+    this.applyPointEdit(() => this.selectPoints([ index ], index));
+  }
+
+  handleToggleSelectPoint(index) {
+    const selectedIndexes = this.state.selectedIndexes.slice();
+    const position = selectedIndexes.indexOf(index);
+    let activeIndex = this.state.selectedIndex;
+
+    if (position === -1) {
+      selectedIndexes.push(index);
+      activeIndex = index;
+      this.selectionAnchorIndex = index;
     } else {
-      this.selectPoint(index);
+      selectedIndexes.splice(position, 1);
+      if (index === activeIndex) {
+        activeIndex = selectedIndexes.length ? selectedIndexes[selectedIndexes.length - 1] : index;
+      }
+      if (this.selectionAnchorIndex === index) {
+        this.selectionAnchorIndex = selectedIndexes.length
+          ? selectedIndexes[selectedIndexes.length - 1]
+          : index;
+      }
     }
+
+    this.applyPointEdit(() => this.selectPoints(selectedIndexes, activeIndex));
+  }
+
+  handleSelectAllPoints(selectAll) {
+    const filteredRows = this.getFilteredRows();
+    const selectedIndexes = selectAll ? filteredRows.map(row => row.index) : [];
+    let activeIndex = this.state.selectedIndex;
+
+    if (selectAll && !selectedIndexes.includes(activeIndex)) {
+      activeIndex = selectedIndexes[0];
+    }
+    this.selectionAnchorIndex = selectAll ? selectedIndexes[0] : activeIndex;
+
+    this.applyPointEdit(() => this.selectPoints(selectedIndexes, activeIndex));
+  }
+
+  handleClearSelection() {
+    this.selectionAnchorIndex = this.state.selectedIndex;
+    this.applyPointEdit(() => this.selectPoints([ this.state.selectedIndex ], this.state.selectedIndex));
   }
 
   handleRemovePoint(index) {
@@ -143,6 +234,100 @@ export default class FlightIgcEditView extends React.Component {
 
   handleApplyPoint() {
     this.applyPointEdit();
+  }
+
+  handleBulkInputChange(event) {
+    const bulkEditValues = Object.assign({}, this.state.bulkEditValues, {
+      [event.target.name]: event.target.value
+    });
+    this.setState({ bulkEditValues, bulkError: null });
+  }
+
+  handleApplyBulk() {
+    let changes;
+    try {
+      changes = this.getBulkChanges();
+    } catch (error) {
+      this.setState({ bulkError: error.message });
+      return;
+    }
+
+    const lines = this.state.igcText.split('\n');
+    try {
+      this.getBulkSelectedIndexes().forEach(index => {
+        const record = this.state.records[index];
+        const raw = igcService.encodeBRecord(record.raw, changes, this.gpsAltIndexes);
+        lines[record.lineIndex] = raw + record.lineSuffix;
+      });
+    } catch (error) {
+      this.setState({ bulkError: error.message });
+      return;
+    }
+
+    this.history.push(this.state.igcText);
+    this.updateIgcText(
+      lines.join('\n'),
+      this.state.selectedIndex,
+      null,
+      this.state.selectedIndexes
+    );
+  }
+
+  handleRemoveSelectedPoints() {
+    const { igcText, records, selectedIndex, selectedIndexes } = this.state;
+    const indexes = this.getBulkSelectedIndexes();
+    if (!indexes.length) {
+      return;
+    }
+    if (indexes.length >= records.length) {
+      this.setState({ bulkError: 'An IGC file must contain at least one flight record.' });
+      return;
+    }
+
+    const deleted = {};
+    indexes.forEach(index => {
+      deleted[index] = true;
+    });
+
+    const lines = igcText.split('\n');
+    indexes
+      .map(index => records[index].lineIndex)
+      .sort((a, b) => b - a)
+      .forEach(lineIndex => lines.splice(lineIndex, 1));
+
+    const oldToNewIndex = {};
+    let newIndex = 0;
+    records.forEach((record, index) => {
+      if (!deleted[index]) {
+        oldToNewIndex[index] = newIndex;
+        newIndex += 1;
+      }
+    });
+
+    const remainingSelectedIndexes = selectedIndexes
+      .filter(index => !deleted[index])
+      .map(index => oldToNewIndex[index]);
+    let nextSelectedIndex;
+    if (remainingSelectedIndexes.length) {
+      nextSelectedIndex = remainingSelectedIndexes[0];
+    } else if (!deleted[selectedIndex]) {
+      nextSelectedIndex = oldToNewIndex[selectedIndex];
+    } else {
+      const firstDeletedIndex = indexes[0];
+      const deletedBefore = indexes.filter(index => index < firstDeletedIndex).length;
+      nextSelectedIndex = Math.max(0, Math.min(
+        firstDeletedIndex - deletedBefore,
+        records.length - indexes.length - 1
+      ));
+    }
+
+    this.history.push(igcText);
+    this.updateIgcText(
+      lines.join('\n'),
+      nextSelectedIndex,
+      null,
+      remainingSelectedIndexes
+    );
   }
 
   handleUndo() {
@@ -221,7 +406,10 @@ export default class FlightIgcEditView extends React.Component {
       const glitches = rows.filter(row => row.isGlitch);
       const selectedIndex = glitches.length ? glitches[0].index : 0;
 
+      this.selectionAnchorIndex = selectedIndex;
       this.setState({
+        bulkEditValues: { gpsAltitude: '', pressureAltitude: '' },
+        bulkError: null,
         canUndo: false,
         chartRevision: this.state.chartRevision + 1,
         editValues: this.getEditValues(records[selectedIndex]),
@@ -233,6 +421,7 @@ export default class FlightIgcEditView extends React.Component {
         rawSource: 'decoded',
         records,
         selectedIndex,
+        selectedIndexes: [ selectedIndex ],
         showOnlySuspicious: glitches.length > 0
       });
     } catch (error) {
@@ -261,6 +450,40 @@ export default class FlightIgcEditView extends React.Component {
         previousAltitudeDiff
       });
     });
+  }
+
+  getFilteredRows(rows = this.getRows()) {
+    return this.state.showOnlySuspicious
+      ? rows.filter(row => row.isGlitch)
+      : rows;
+  }
+
+  getBulkSelectedIndexes() {
+    return this.normalizeSelectedIndexes(this.state.selectedIndexes, this.state.records.length);
+  }
+
+  getBulkChanges() {
+    const changes = {};
+    const { pressureAltitude, gpsAltitude } = this.state.bulkEditValues;
+
+    if (pressureAltitude.trim() !== '') {
+      changes.pressureAltitude = this.parseAltitudeValue(pressureAltitude, 'Pressure altitude');
+    }
+    if (gpsAltitude.trim() !== '') {
+      if (!this.gpsAltIndexes) {
+        throw new KoiflyError(errorTypes.VALIDATION_ERROR, 'This IGC file has no GPS altitude field.');
+      }
+      changes.gpsAltitude = this.parseAltitudeValue(gpsAltitude, 'GPS altitude');
+    }
+
+    if (!Object.keys(changes).length) {
+      throw new KoiflyError(
+        errorTypes.VALIDATION_ERROR,
+        'Enter a pressure altitude, a GPS altitude, or both.'
+      );
+    }
+
+    return changes;
   }
 
   getSelectedRecord() {
@@ -357,6 +580,16 @@ export default class FlightIgcEditView extends React.Component {
     return altitude;
   }
 
+  normalizeSelectedIndexes(indexes, recordCount) {
+    const normalized = [];
+    (indexes || []).forEach(index => {
+      if (Number.isInteger(index) && index >= 0 && index < recordCount && !normalized.includes(index)) {
+        normalized.push(index);
+      }
+    });
+    return normalized.sort((a, b) => a - b);
+  }
+
   isPointDirty() {
     const record = this.getSelectedRecord();
     if (!record || !this.state.editValues) {
@@ -370,7 +603,7 @@ export default class FlightIgcEditView extends React.Component {
     }
   }
 
-  updateIgcText(igcText, selectedIndex, callback) {
+  updateIgcText(igcText, selectedIndex, callback, selectedIndexes) {
     try {
       const { records, gpsAltIndexes } = igcService.getBRecordsDetails(igcText);
       if (!records.length) {
@@ -383,9 +616,14 @@ export default class FlightIgcEditView extends React.Component {
         nextIndex = 0;
       }
       nextIndex = Math.min(nextIndex, records.length - 1);
+      const nextSelectedIndexes = this.normalizeSelectedIndexes(
+        selectedIndexes === undefined ? [ nextIndex ] : selectedIndexes,
+        records.length
+      );
       const hasGlitches = this.getRows(records).some(row => row.isGlitch);
 
       this.setState({
+        bulkError: null,
         canUndo: this.history.length > 0,
         chartRevision: this.state.chartRevision + 1,
         editValues: this.getEditValues(records[nextIndex]),
@@ -395,6 +633,7 @@ export default class FlightIgcEditView extends React.Component {
         rawSource: 'decoded',
         records,
         selectedIndex: nextIndex,
+        selectedIndexes: nextSelectedIndexes,
         showOnlySuspicious: this.state.showOnlySuspicious && hasGlitches
       }, callback);
     } catch (error) {
@@ -462,17 +701,41 @@ export default class FlightIgcEditView extends React.Component {
   }
 
   selectPoint(index) {
-    const record = this.state.records[index];
+    this.selectPoints([ index ], index);
+  }
+
+  selectPoints(indexes, activeIndex) {
+    const { records } = this.state;
+    if (!records.length) {
+      return;
+    }
+
+    const selectedIndexes = this.normalizeSelectedIndexes(indexes, records.length);
+    let nextActiveIndex = activeIndex;
+    if (!Number.isInteger(nextActiveIndex) ||
+      nextActiveIndex < 0 ||
+      nextActiveIndex >= records.length ||
+      (selectedIndexes.length && !selectedIndexes.includes(nextActiveIndex))
+    ) {
+      nextActiveIndex = selectedIndexes.length ? selectedIndexes[0] : this.state.selectedIndex;
+    }
+
+    const record = records[nextActiveIndex];
     if (!record) {
       return;
     }
+
+    const activeRow = this.getRows()[nextActiveIndex];
+    const showOnlySuspicious = this.state.showOnlySuspicious && (!activeRow || activeRow.isGlitch);
 
     this.setState({
       editValues: this.getEditValues(record),
       hoveredIndex: null,
       pointError: null,
       rawSource: 'decoded',
-      selectedIndex: index
+      selectedIndex: nextActiveIndex,
+      selectedIndexes,
+      showOnlySuspicious
     }, () => this.scrollToPointEditor());
   }
 
@@ -523,6 +786,8 @@ export default class FlightIgcEditView extends React.Component {
 
   getInitialState() {
     return {
+      bulkEditValues: { gpsAltitude: '', pressureAltitude: '' },
+      bulkError: null,
       canUndo: false,
       chartRevision: 0,
       editValues: null,
@@ -537,6 +802,7 @@ export default class FlightIgcEditView extends React.Component {
       rawSource: 'decoded',
       records: [],
       selectedIndex: null,
+      selectedIndexes: [],
       showOnlySuspicious: false
     };
   }
@@ -668,12 +934,97 @@ export default class FlightIgcEditView extends React.Component {
         />
         <span className='igc-edit-count'>
           {this.state.records.length} points, {glitchCount} suspicious
+          {this.state.selectedIndexes.length > 1
+            ? `, ${this.state.selectedIndexes.length} selected`
+            : ''}
         </span>
       </div>
     );
   }
 
+  renderBulkEditor() {
+    const selectedCount = this.state.selectedIndexes.length;
+
+    return (
+      <div
+        className='igc-point-editor'
+        ref={element => {
+          this.pointEditorRef = element;
+        }}
+      >
+        <div className='igc-point-editor-title'>
+          {selectedCount} points selected
+        </div>
+
+        <div className='igc-bulk-note'>
+          Set one or both altitude values for all selected points. Leave a field blank to keep
+          the existing value.
+        </div>
+
+        <div className='igc-point-editor-fields'>
+          <label className='igc-edit-field'>
+            <span>Set pressure altitude (m)</span>
+            <input
+              type='number'
+              step='1'
+              name='pressureAltitude'
+              value={this.state.bulkEditValues.pressureAltitude}
+              onChange={this.handleBulkInputChange}
+              onFocus={this.handleInputFocus}
+              onBlur={this.handleInputBlur}
+              placeholder='Keep unchanged'
+            />
+          </label>
+
+          <label className='igc-edit-field'>
+            <span>Set GPS altitude (m)</span>
+            <input
+              type='number'
+              step='1'
+              name='gpsAltitude'
+              value={this.state.bulkEditValues.gpsAltitude}
+              onChange={this.handleBulkInputChange}
+              onFocus={this.handleInputFocus}
+              onBlur={this.handleInputBlur}
+              placeholder='Keep unchanged'
+              disabled={!this.gpsAltIndexes}
+            />
+          </label>
+        </div>
+
+        {this.state.bulkError && <div className='igc-edit-error'>{this.state.bulkError}</div>}
+
+        <div className='igc-point-editor-actions'>
+          <Button
+            caption='Apply to selected'
+            onClick={this.handleApplyBulk}
+            isEnabled={!this.state.isSaving}
+            isFitContent={true}
+          />
+          <Button
+            caption='Remove selected'
+            buttonStyle='warning'
+            onClick={this.handleRemoveSelectedPoints}
+            isEnabled={!this.state.isSaving}
+            isFitContent={true}
+          />
+          <Button
+            caption='Clear selection'
+            buttonStyle='secondary'
+            onClick={this.handleClearSelection}
+            isEnabled={!this.state.isSaving}
+            isFitContent={true}
+          />
+        </div>
+      </div>
+    );
+  }
+
   renderPointEditor() {
+    if (this.state.selectedIndexes.length > 1) {
+      return this.renderBulkEditor();
+    }
+
     const record = this.getSelectedRecord();
     if (!record || !this.state.editValues) {
       return null;
@@ -814,9 +1165,12 @@ export default class FlightIgcEditView extends React.Component {
       <FlightIgcRecordsTable
         rows={rows}
         selectedIndex={this.state.selectedIndex}
+        selectedIndexes={this.state.selectedIndexes}
         hoveredIndex={this.state.hoveredIndex}
         filterKey={this.state.showOnlySuspicious ? 'suspicious' : 'all'}
         onSelect={this.handleSelectPoint}
+        onToggleSelect={this.handleToggleSelectPoint}
+        onSelectAll={this.handleSelectAllPoints}
         onRemove={this.handleRemovePoint}
       />
     );
@@ -844,9 +1198,7 @@ export default class FlightIgcEditView extends React.Component {
     }
 
     const rows = this.getRows();
-    const filteredRows = this.state.showOnlySuspicious
-      ? rows.filter(row => row.isGlitch)
-      : rows;
+    const filteredRows = this.getFilteredRows(rows);
     const activeIndex = this.state.hoveredIndex !== null
       ? this.state.hoveredIndex
       : this.state.selectedIndex;
@@ -873,7 +1225,8 @@ export default class FlightIgcEditView extends React.Component {
 
           <div className='igc-edit-intro'>
             Fix a single-point altitude jump or remove a bad record. Points with altitude differences
-            over {ALTITUDE_GLITCH_THRESHOLD} m on both sides are highlighted.
+            over {ALTITUDE_GLITCH_THRESHOLD} m on both sides are highlighted. Select multiple points
+            with the checkboxes to change or remove them together.
           </div>
 
           {this.renderProcessingError()}
@@ -888,6 +1241,7 @@ export default class FlightIgcEditView extends React.Component {
                 igc={this.state.igcText}
                 siteId={this.state.item.siteId}
                 highlightedIndex={activeIndex}
+                onPointClick={this.handleSelectPoint}
                 onPointHover={this.handleChartHover}
                 chartTypes={['altitude', 'lift']}
                 chartRevision={this.state.chartRevision}

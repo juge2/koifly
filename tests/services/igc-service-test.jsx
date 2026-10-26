@@ -133,6 +133,14 @@ describe('igcService B record editing', () => {
     expect(encoded.substr(35)).to.equal('81');
   });
 
+  it('encodes an edited GPS altitude without changing pressure altitude', () => {
+    const encoded = igcService.encodeBRecord(bRecord, { gpsAltitude: 456 }, gpsAltIndexes);
+    const decoded = igcService.decodeBRecord(encoded, gpsAltIndexes);
+
+    expect(decoded.gpsAltitude).to.equal(456);
+    expect(decoded.pressureAltitude).to.equal(89);
+  });
+
   it('encodes edited time and coordinates', () => {
     const encoded = igcService.encodeBRecord(bRecord, {
       timeInSeconds: 5 * 3600 + 6 * 60 + 7,

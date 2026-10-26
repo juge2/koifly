@@ -93,6 +93,7 @@ export default class FightMapAndCharts extends React.Component {
           flightPoints={this.state.trackDetails.flightPoints}
           highlightedIndex={highlightedIndex}
           minAltitude={this.state.trackDetails.minAltitude}
+          onPointClick={this.props.onPointClick}
           onPointHover={this.handleChartPointHover}
         />
       </div>
@@ -106,6 +107,7 @@ FightMapAndCharts.propTypes = {
   chartTypes: arrayOf(string),
   highlightedIndex: number,
   igc: string,
+  onPointClick: func,
   onPointHover: func,
   siteId: oneOfType([number, string])
 };

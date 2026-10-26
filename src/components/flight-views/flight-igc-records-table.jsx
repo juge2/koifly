@@ -33,6 +33,14 @@ function formatDiff(diff) {
 }
 
 
+function formatAltitude(altitude) {
+  if (altitude === null || altitude === undefined) {
+    return '—';
+  }
+  return Math.round(altitude);
+}
+
+
 export default class FlightIgcRecordsTable extends React.Component {
   constructor() {
     super();
@@ -41,11 +49,19 @@ export default class FlightIgcRecordsTable extends React.Component {
     };
 
     this.scrollContainer = null;
+    this.headerCheckbox = null;
     this.setScrollContainer = this.setScrollContainer.bind(this);
+    this.setHeaderCheckbox = this.setHeaderCheckbox.bind(this);
     this.handleScroll = this.handleScroll.bind(this);
   }
 
+  componentDidMount() {
+    this.updateHeaderCheckbox();
+  }
+
   componentDidUpdate(prevProps) {
+    this.updateHeaderCheckbox();
+
     if (prevProps.filterKey !== this.props.filterKey) {
       if (this.scrollContainer) {
         this.scrollContainer.scrollTop = 0;
@@ -53,10 +69,7 @@ export default class FlightIgcRecordsTable extends React.Component {
       if (this.state.scrollTop !== 0) {
         this.setState({ scrollTop: 0 });
       }
-      return;
-    }
-
-    if (prevProps.rows.length !== this.props.rows.length && this.scrollContainer) {
+    } else if (prevProps.rows.length !== this.props.rows.length && this.scrollContainer) {
       const maxScroll = Math.max(
         0,
         HEADER_HEIGHT + this.props.rows.length * ROW_HEIGHT - this.scrollContainer.clientHeight
@@ -66,10 +79,58 @@ export default class FlightIgcRecordsTable extends React.Component {
         this.setState({ scrollTop: maxScroll });
       }
     }
+
+    if (prevProps.selectedIndex !== this.props.selectedIndex) {
+      this.scrollSelectedIntoView();
+    }
   }
 
   handleScroll(event) {
     this.setState({ scrollTop: event.target.scrollTop });
+  }
+
+  updateHeaderCheckbox() {
+    if (!this.headerCheckbox) {
+      return;
+    }
+
+    const selectedCount = this.props.rows
+      .filter(row => this.props.selectedIndexes.includes(row.index))
+      .length;
+    this.headerCheckbox.indeterminate = selectedCount > 0 && selectedCount < this.props.rows.length;
+  }
+
+  scrollSelectedIntoView() {
+    if (!this.scrollContainer) {
+      return;
+    }
+
+    const position = this.props.rows.findIndex(row => row.index === this.props.selectedIndex);
+    if (position === -1) {
+      return;
+    }
+
+    const rowTop = HEADER_HEIGHT + position * ROW_HEIGHT;
+    const rowBottom = rowTop + ROW_HEIGHT;
+    const viewTop = this.scrollContainer.scrollTop + HEADER_HEIGHT;
+    const viewBottom = this.scrollContainer.scrollTop + this.scrollContainer.clientHeight;
+    let nextScrollTop = this.scrollContainer.scrollTop;
+
+    if (rowTop < viewTop) {
+      nextScrollTop = rowTop - HEADER_HEIGHT;
+    } else if (rowBottom > viewBottom) {
+      nextScrollTop = rowBottom - this.scrollContainer.clientHeight;
+    }
+
+    if (nextScrollTop !== this.scrollContainer.scrollTop) {
+      this.scrollContainer.scrollTop = nextScrollTop;
+      this.setState({ scrollTop: nextScrollTop });
+    }
+  }
+
+  setHeaderCheckbox(element) {
+    this.headerCheckbox = element;
+    this.updateHeaderCheckbox();
   }
 
   setScrollContainer(element) {
@@ -94,9 +155,13 @@ export default class FlightIgcRecordsTable extends React.Component {
   }
 
   renderRow(row, position, selectedIndex, hoveredIndex) {
+    const isSelected = this.props.selectedIndexes.includes(row.index);
     let className = 'igc-record-grid igc-record-row';
     if (row.isGlitch) {
       className += ' x-glitch';
+    }
+    if (isSelected) {
+      className += ' x-multi-selected';
     }
     if (row.index === selectedIndex) {
       className += ' x-selected';
@@ -117,11 +182,37 @@ export default class FlightIgcRecordsTable extends React.Component {
         key={row.lineIndex}
         className={className}
         style={{ top: position * ROW_HEIGHT }}
-        onClick={() => this.props.onSelect(row.index)}
+        onClick={event => this.props.onSelect(row.index, event)}
+        onMouseDown={event => {
+          if (event.shiftKey) {
+            event.preventDefault();
+          }
+        }}
       >
+        <div className='igc-record-cell igc-record-checkbox'>
+          <input
+            type='checkbox'
+            checked={isSelected}
+            aria-label={`Select point ${row.index + 1}`}
+            onChange={event => {
+              if (!event.nativeEvent.shiftKey) {
+                this.props.onToggleSelect(row.index);
+              }
+            }}
+            onClick={event => {
+              event.stopPropagation();
+              if (event.shiftKey) {
+                event.preventDefault();
+                this.props.onSelect(row.index, event);
+              }
+            }}
+          />
+        </div>
         <div className='igc-record-cell'>{row.index + 1}</div>
         <div className='igc-record-cell'>{formatTime(row.timeInSeconds)}</div>
-        <div className='igc-record-cell'>{Math.round(row.altitude)}</div>
+        <div className='igc-record-cell'>{formatAltitude(row.altitude)}</div>
+        <div className='igc-record-cell'>{formatAltitude(row.gpsAltitude)}</div>
+        <div className='igc-record-cell'>{formatAltitude(row.pressureAltitude)}</div>
         <div className={prevDiffClassName}>{formatDiff(row.previousAltitudeDiff)}</div>
         <div className={nextDiffClassName}>{formatDiff(row.nextAltitudeDiff)}</div>
         <div className='igc-record-cell'>{row.lat.toFixed(6)}</div>
@@ -145,16 +236,28 @@ export default class FlightIgcRecordsTable extends React.Component {
   }
 
   render() {
-    const { rows, selectedIndex, hoveredIndex } = this.props;
+    const { rows, selectedIndex, selectedIndexes, hoveredIndex } = this.props;
     const { start, end } = this.getVisibleRange();
     const visibleRows = rows.slice(start, end);
+    const allSelected = rows.length > 0 && rows.every(row => selectedIndexes.includes(row.index));
 
     return (
       <div className='igc-records-scroll' onScroll={this.handleScroll} ref={this.setScrollContainer}>
         <div className='igc-record-grid igc-records-header'>
+          <div className='igc-record-checkbox'>
+            <input
+              type='checkbox'
+              checked={allSelected}
+              ref={this.setHeaderCheckbox}
+              aria-label='Select all visible points'
+              onChange={() => this.props.onSelectAll(!allSelected)}
+            />
+          </div>
           <div>#</div>
           <div>Time</div>
           <div>Alt</div>
+          <div>GPS alt</div>
+          <div>Baro alt</div>
           <div>Δ prev</div>
           <div>Δ next</div>
           <div>Lat</div>
@@ -174,22 +277,32 @@ export default class FlightIgcRecordsTable extends React.Component {
 }
 
 
+FlightIgcRecordsTable.defaultProps = {
+  selectedIndexes: []
+};
+
+
 FlightIgcRecordsTable.propTypes = {
   filterKey: string.isRequired,
   hoveredIndex: number,
   onRemove: func.isRequired,
   onSelect: func.isRequired,
+  onSelectAll: func.isRequired,
+  onToggleSelect: func.isRequired,
   rows: arrayOf(shape({
     altitude: number.isRequired,
+    gpsAltitude: number,
     index: number.isRequired,
     isGlitch: bool.isRequired,
     lat: number.isRequired,
     lineIndex: number.isRequired,
     lng: number.isRequired,
     nextAltitudeDiff: number,
+    pressureAltitude: number.isRequired,
     previousAltitudeDiff: number,
     raw: string.isRequired,
     timeInSeconds: number.isRequired
   })).isRequired,
-  selectedIndex: number
+  selectedIndex: number,
+  selectedIndexes: arrayOf(number)
 };

@@ -16,6 +16,7 @@ export default class FlightSynchronizedCharts extends React.Component {
 
     this.handleChartHoverListener = this.handleChartHoverListener.bind(this);
     this.handleChartLeaveListener = this.handleChartLeaveListener.bind(this);
+    this.handleChartClickListener = this.handleChartClickListener.bind(this);
   }
 
   componentDidMount() {
@@ -40,6 +41,7 @@ export default class FlightSynchronizedCharts extends React.Component {
         this.container.addEventListener(eventType, this.handleChartHoverListener);
       });
       this.container.addEventListener('mouseleave', this.handleChartLeaveListener);
+      this.container.addEventListener('click', this.handleChartClickListener);
     }
 
     // Override the reset function, we don't need to hide the tooltips and crosshairs.
@@ -64,6 +66,7 @@ export default class FlightSynchronizedCharts extends React.Component {
         this.container.removeEventListener(eventType, this.handleChartHoverListener);
       });
       this.container.removeEventListener('mouseleave', this.handleChartLeaveListener);
+      this.container.removeEventListener('click', this.handleChartClickListener);
       this.container = null;
     }
 
@@ -92,6 +95,25 @@ export default class FlightSynchronizedCharts extends React.Component {
 
     if (hoveredIndex !== null) {
       this.props.onPointHover(hoveredIndex);
+    }
+  }
+
+  handleChartClickListener(e) {
+    if (!this.charts || !this.props.onPointClick) {
+      return;
+    }
+
+    let clickedIndex = null;
+    this.charts.forEach(chart => {
+      const event = chart.pointer.normalize(e);
+      const point = chart.series[0] && chart.series[0].searchPoint(event, true);
+      if (point) {
+        clickedIndex = point.index;
+      }
+    });
+
+    if (clickedIndex !== null) {
+      this.props.onPointClick(clickedIndex);
     }
   }
 
@@ -336,5 +358,6 @@ FlightSynchronizedCharts.propTypes = {
   })),
   highlightedIndex: number,
   minAltitude: number,
+  onPointClick: func,
   onPointHover: func.isRequired
 };
