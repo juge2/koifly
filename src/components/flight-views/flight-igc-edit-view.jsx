@@ -774,8 +774,8 @@ export default class FlightIgcEditView extends React.Component {
         </div>
 
         <div className='igc-point-editor-note'>
-          Effective altitude uses pressure altitude, or GPS altitude when pressure altitude is 0.
-          IGC altitudes are in meters.
+          Effective altitude uses pressure altitude for the whole flight, or GPS altitude when pressure
+          altitude data is missing. IGC altitudes are in meters.
         </div>
 
         {this.state.pointError && <div className='igc-edit-error'>{this.state.pointError}</div>}

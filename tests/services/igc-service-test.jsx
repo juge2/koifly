@@ -171,3 +171,41 @@ describe('igcService B record editing', () => {
       .to.throw('Altitude should be between');
   });
 });
+
+describe('igcService altitude source', () => {
+  const igc = [
+    'AXXXRANDOM',
+    'HFDTE031026',
+    'B1422235159790N01257949EA000030020380',
+    'B1422245159786N01257948EA000020020083',
+    'B1422255159782N01257948EA000000019776',
+    'B1422265159778N01257949EA-00020019376',
+    'B1422275159774N01257951EA-00030019098'
+  ].join('\n');
+
+  it('treats pressure altitude 0 as a real altitude', () => {
+    const { flightPoints } = igcService.getIgcTrackDetails(igc, 'meters');
+
+    expect(flightPoints.map(point => point.altitude)).to.deep.equal([3, 2, 0, -2, -3]);
+  });
+
+  it('uses the same altitude source for decoded B records', () => {
+    const { records } = igcService.getBRecordsDetails(igc);
+
+    expect(records.map(record => record.altitude)).to.deep.equal([3, 2, 0, -2, -3]);
+    expect(records[2].gpsAltitude).to.equal(197);
+  });
+
+  it('uses GPS altitude for the whole flight when pressure data is missing', () => {
+    const noPressureIgc = [
+      'AXXXRANDOM',
+      'HFDTE031026',
+      'B1422245159786N01257948EA000000020083',
+      'B1422255159782N01257948EA000000019776'
+    ].join('\n');
+
+    const { flightPoints } = igcService.getIgcTrackDetails(noPressureIgc, 'meters');
+
+    expect(flightPoints.map(point => point.altitude)).to.deep.equal([200, 197]);
+  });
+});

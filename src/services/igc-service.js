@@ -133,6 +133,11 @@ const igcService = {
     const lines = igcFileText.split('\n');
     const startIndex = this.findStartIndex(lines);
     const gpsAltIndexes = this.findGpsAltitudeIndexes(lines);
+    const fixedRecords = lines
+      .slice(startIndex + 1)
+      .filter(line => line.startsWith('B'))
+      .map(line => line.endsWith('\r') ? line.slice(0, -1) : line);
+    const useGpsAltitude = !this.hasPressureAltitudeData(fixedRecords) && Boolean(gpsAltIndexes);
     const records = [];
 
     lines.forEach((line, lineIndex) => {
@@ -142,7 +147,7 @@ const igcService = {
 
       const lineSuffix = line.endsWith('\r') ? '\r' : '';
       const raw = lineSuffix ? line.slice(0, -1) : line;
-      const decoded = this.decodeBRecord(raw, gpsAltIndexes);
+      const decoded = this.decodeBRecord(raw, gpsAltIndexes, useGpsAltitude);
 
       records.push(Object.assign({}, decoded, {
         index: records.length,
@@ -159,6 +164,7 @@ const igcService = {
    * Decodes a B record into editable values.
    * @param {string} BRecord – IGC B record (Fixed record).
    * @param {{start:number, end:number}|null} gpsAltIndexes – Indexes of GPS altitude in B record.
+   * @param {boolean} [useGpsAltitude] – Whether GPS altitude is the altitude source for the whole flight.
    * @return {{
    *   timeInSeconds: number,
    *   lat: number,
@@ -169,7 +175,7 @@ const igcService = {
    *   altitude: number
    * }}
    */
-  decodeBRecord(BRecord, gpsAltIndexes) {
+  decodeBRecord(BRecord, gpsAltIndexes, useGpsAltitude = false) {
     const minLength = gpsAltIndexes ? Math.max(35, gpsAltIndexes.end) : 35;
     if (!BRecord || !BRecord.startsWith('B') || BRecord.length < minLength) {
       throw new KoiflyError(
@@ -213,7 +219,7 @@ const igcService = {
       validity: BRecord[24],
       pressureAltitude,
       gpsAltitude,
-      altitude: this.getAltitudeFromBRecord(BRecord, gpsAltIndexes)
+      altitude: this.getAltitudeFromBRecord(BRecord, gpsAltIndexes, useGpsAltitude)
     };
   },
 
@@ -385,6 +391,7 @@ const igcService = {
     let flightStartTimeSeconds;
     let maxAltitude = 0;
     let minAltitude = 0;
+    const useGpsAltitude = !this.hasPressureAltitudeData(fixedRecords) && Boolean(gpsAltIndexes);
     const parsedFixedRecords = fixedRecords.map((record, index) => {
       const { airtimeInSeconds, timeInSeconds } = this.getAirtimeFromBRecord(record, flightStartTimeSeconds);
       if (index === 0) {
@@ -392,7 +399,7 @@ const igcService = {
       }
 
       const { lat, lng } = this.getDecimalCoordsFromBRecord(record);
-      const altitude = this.getAltitudeFromBRecord(record, gpsAltIndexes);
+      const altitude = this.getAltitudeFromBRecord(record, gpsAltIndexes, useGpsAltitude);
       const altInPilotUnit = altitudeUnit
         ? Altitude.getAltitudeInGivenUnits(altitude, altitudeUnit)
         : Altitude.getAltitudeInPilotUnits(altitude);
@@ -915,18 +922,29 @@ const igcService = {
   },
 
   /**
+   * Checks whether the flight has usable pressure altitude data.
+   * All-zero or blank pressure altitude fields mean the data is missing.
+   * @param {string[]} fixedRecords – IGC B records.
+   * @return {boolean}
+   */
+  hasPressureAltitudeData(fixedRecords) {
+    return fixedRecords.some(record => {
+      const field = record.substr(25, 5).trim();
+      return field !== '' && Number(field) !== 0;
+    });
+  },
+
+  /**
    * @param {string} BRecord – IGC B record (Fixed record).
    * @param {{start:number, end:number}|null} gpsAltIndexes – Indexes of GPS altitude in B record
+   * @param {boolean} [useGpsAltitude] – Whether GPS altitude is the altitude source for the whole flight.
    * @return {number} – Returns altitude in meters.
    */
-  getAltitudeFromBRecord(BRecord, gpsAltIndexes) {
-    let altitude = Number(BRecord.substr(25, 5));
-    if (altitude === 0 && gpsAltIndexes) {
-      // fall back to GPS data
-      // ... well, for real pressure altitude of '0', it will be wrong but this should not happen too often ;-)
-      altitude = Number(BRecord.substring(gpsAltIndexes.start, gpsAltIndexes.end));
+  getAltitudeFromBRecord(BRecord, gpsAltIndexes, useGpsAltitude = false) {
+    if (useGpsAltitude && gpsAltIndexes) {
+      return Number(BRecord.substring(gpsAltIndexes.start, gpsAltIndexes.end));
     }
-    return altitude;
+    return Number(BRecord.substr(25, 5));
   },
 
   /**
