@@ -188,7 +188,9 @@ export default class FlightEditView extends React.Component {
 
   handleFlightTrackData(flightTrackData, igc, igcFileName) {
     if (!flightTrackData || !igc) {
-      const newItem = Object.assign({}, this.state.item, { igc: null });
+      const newItem = Object.assign({}, this.state.item, {
+        igc: null
+      });
       this.setState({ item: newItem });
       return;
     }

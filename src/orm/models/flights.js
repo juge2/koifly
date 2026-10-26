@@ -111,6 +111,24 @@ const Flight = db.define(
       defaultValue: null
     },
 
+    groundDistance: {
+      type: Sequelize.FLOAT,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    averageGroundSpeed: {
+      type: Sequelize.FLOAT,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    altitudeGain: {
+      type: Sequelize.FLOAT,
+      allowNull: true,
+      defaultValue: null
+    },
+
     see: {
       type: Sequelize.BOOLEAN,
       allowNull: false,

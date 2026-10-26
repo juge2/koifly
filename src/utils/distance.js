@@ -75,6 +75,37 @@ const Distance = {
   },
 
   /**
+   * Modifies ground speed in m/s into current user's distance units per hour
+   * @param {number|string} speed in m/s
+   * @returns {number} speed in pilot's distance units per hour
+   */
+  getSpeedInPilotUnits(speed) {
+    return this.getDistanceInPilotUnits(speed) * 3600;
+  },
+
+  /**
+   * @param {number|null} distance in pilot's distance units
+   * @returns {string|null} - distance followed by short version of pilot's distance units or null
+   */
+  formatDistance(distance) {
+    if (distance === null || distance === undefined) {
+      return null;
+    }
+    return `${parseFloat(distance).toFixed(2)} ${this.getUserDistanceUnitShort()}`;
+  },
+
+  /**
+   * @param {number|null} speed in pilot's distance units per hour
+   * @returns {string|null} - speed followed by pilot's distance units per hour or null
+   */
+  formatSpeed(speed) {
+    if (speed === null || speed === undefined) {
+      return null;
+    }
+    return `${parseFloat(speed).toFixed(1)} ${this.getUserDistanceUnitShort()}/h`;
+  },
+
+  /**
    * Modifies distance in meters into provided distance units
    * @param {number|string} distance in meters
    * @param {string} units to convert into

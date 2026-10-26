@@ -11,6 +11,7 @@ export default function getPilotValuesForFrontend(pilot) {
     initialAirtime: pilot.get('initialAirtime'),
     altitudeUnit: pilot.get('altitudeUnit'),
     distanceUnit: pilot.get('distanceUnit'),
+    excludeTowClimb: pilot.get('excludeTowClimb'),
     updatedAt: pilot.get('updatedAt'),
     isActivated: pilot.get('isActivated') // true / false
   };

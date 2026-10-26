@@ -25,6 +25,12 @@ import Validation from '../../utils/validation';
 import View from '../common/view';
 
 
+const yesNoOptions = [
+  { value: 'true', text: 'Yes' },
+  { value: 'false', text: 'No' }
+];
+
+
 export default class PilotEditView extends React.Component {
   constructor() {
     super();
@@ -364,13 +370,24 @@ export default class PilotEditView extends React.Component {
                 onBlur={this.handleInputBlur}
               />
             </SectionRow>
-            <SectionRow isLast={true}>
+            <SectionRow>
               <DropdownInput
                 selectedValue={this.state.item.distanceUnit}
                 options={Distance.getDistanceUnitsValueTextList()}
                 labelText='Distance units:'
                 inputName='distanceUnit'
                 errorMessage={this.state.validationErrors.distanceUnit}
+                onChangeFunc={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+            <SectionRow isLast={true}>
+              <DropdownInput
+                selectedValue={this.state.item.excludeTowClimb}
+                options={yesNoOptions}
+                labelText='Exclude winch tow climb from altitude gain:'
+                inputName='excludeTowClimb'
                 onChangeFunc={this.handleInputChange}
                 onFocus={this.handleInputFocus}
                 onBlur={this.handleInputBlur}

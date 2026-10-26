@@ -1,6 +1,7 @@
 import Altitude from '../utils/altitude';
 import BaseModel from './base-model';
 import dataService from '../services/data-service';
+import Distance from '../utils/distance';
 import GliderModel from './glider';
 import SiteModel from './site';
 import Util from '../utils/util';
@@ -129,6 +130,9 @@ let FlightModel = {
       minAltitude: flight.minAltitude !== null && flight.minAltitude !== undefined ? Altitude.getAltitudeInPilotUnits(flight.minAltitude) : null,
       altitudeAboveLaunch: this.getAltitudeAboveLaunch(flight.siteId, flight.maxAltitude !== null && flight.maxAltitude !== undefined ? flight.maxAltitude : flight.altitude),
       airtime: flight.airtime,
+      groundDistance: (flight.groundDistance !== null && flight.groundDistance !== undefined) ? Distance.getDistanceInPilotUnits(flight.groundDistance) : null,
+      averageGroundSpeed: (flight.averageGroundSpeed !== null && flight.averageGroundSpeed !== undefined) ? Distance.getSpeedInPilotUnits(flight.averageGroundSpeed) : null,
+      altitudeGain: (flight.altitudeGain !== null && flight.altitudeGain !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.altitudeGain) : null,
       remarks: flight.remarks,
       igc: flight.igc,
       igcFileName: flight.igcFileName,

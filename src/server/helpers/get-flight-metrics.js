@@ -1,0 +1,16 @@
+import igcService from '../../services/igc-service';
+
+
+/**
+ * Computes flight metrics from an IGC file.
+ * @param {string} igc – IGC file content.
+ * @param {object} options
+ * @param {string} options.altitudeUnit – Pilot altitude unit.
+ * @param {string} options.launchType – Site launch type, 'winch' or 'foot'.
+ * @param {boolean} options.excludeTowClimb – Whether to exclude the initial winch tow climb.
+ * @return {{groundDistance: number, averageGroundSpeed: number|null, altitudeGain: number}}
+ */
+export default function getFlightMetrics(igc, { altitudeUnit, launchType, excludeTowClimb }) {
+  const { flightPoints } = igcService.getIgcTrackDetails(igc, altitudeUnit);
+  return igcService.getFlightMetrics(flightPoints, { launchType, excludeTowClimb });
+}

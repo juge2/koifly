@@ -6,6 +6,23 @@ import KoiflyError from '../errors/error';
 import SiteModel from '../models/site';
 import Util from '../utils/util';
 
+// Altitude gain ignores smaller altitude variations to filter out GPS noise (meters).
+const ALTITUDE_GAIN_THRESHOLD = 2;
+// How long after the flight start a tow climb may begin (seconds).
+const TOW_START_MAX_TIME = 300;
+// How long after the flight start a tow release may happen (seconds).
+const TOW_RELEASE_MAX_TIME = 600;
+// Minimal altitude increase above the start altitude to recognize a tow climb (meters).
+const TOW_START_MIN_GAIN = 20;
+// Minimal altitude gain from the start to the release to recognize a tow climb (meters).
+const TOW_MIN_GAIN = 50;
+// Altitude drop from the highest point which signals a tow release (meters).
+const TOW_RELEASE_DROP = 20;
+// Altitude range considered a plateau (meters).
+const TOW_PLATEAU_RANGE = 10;
+// How long altitude should stay on a plateau or below it to signal a tow release (seconds).
+const TOW_PLATEAU_DURATION = 15;
+
 /**
  * @name igcService
  * @description
@@ -26,17 +43,17 @@ const igcService = {
    * @property {string|null} date – Date in yyyy-mm-dd format.
    * @property {string|null} [time] – Time in HH:MM format.
    * @property {string|null} [tz] – Time Zone as specified in Unicode CLDR project, it's a user-friendly string.
-   * @property {igcRecord[]} flightPoints
-   * @property {number} maxAltitude
-   * @property {number} minAltitude
-   * @property {number} airtime
-   * @property {string} [siteId] – id of the nearest site from the pilot's library.
-   *
-   * Parses IGC file into list of flight points with IGC B record (Fixed record) information.
-   * Extract date, airtime, max altitude, and nearest site from the records.
-   * @param {string} igcFileText – IGC file content as text.
-   * @return {Promise<ParsedIgc>} – Parsed igc file or error.
-   */
+ * @property {igcRecord[]} flightPoints
+ * @property {number} maxAltitude
+ * @property {number} minAltitude
+ * @property {number} airtime
+ * @property {string} [siteId] – id of the nearest site from the pilot's library.
+ *
+ * Parses IGC file into list of flight points with IGC B record (Fixed record) information.
+ * Extract date, airtime, max altitude, and nearest site from the records.
+ * @param {string} igcFileText – IGC file content as text.
+ * @return {Promise<ParsedIgc>} – Parsed igc file or error.
+ */
   parseIgc(igcFileText) {
     const records = igcFileText.split('\n');
     const startIndex = this.findStartIndex(records);
@@ -79,16 +96,17 @@ const igcService = {
   /**
    * Returns flight points and their overall altitude stats.
    * @param {string} igcFileText – IGC file content as text.
+   * @param {string} [altitudeUnit] – Altitude unit for altitude stats. Defaults to the pilot's unit.
    * @return {{flightPoints: igcRecord[], maxAltitude: number, minAltitude: number}}
    */
-  getIgcTrackDetails(igcFileText) {
+  getIgcTrackDetails(igcFileText, altitudeUnit) {
     const records = igcFileText.split('\n');
     const startIndex = this.findStartIndex(records);
     const gpsAltIndexes = this.findGpsAltitudeIndexes(records);
     const fixedRecords = records.filter((record, index) => {
       return (index > startIndex) && record.startsWith('B');
     });
-    return this.getIgcTrackDetailsFromBRecords(fixedRecords, gpsAltIndexes);
+    return this.getIgcTrackDetailsFromBRecords(fixedRecords, gpsAltIndexes, altitudeUnit);
   },
 
   /**
@@ -96,9 +114,10 @@ const igcService = {
    * @param {string[]} fixedRecords
    * @param {{start: number, end: number}|null} gpsAltIndexes – At what position in a B record,
    * we can find a number corresponded to GPS altitude.
+   * @param {string} [altitudeUnit] – Altitude unit for altitude stats. Defaults to the pilot's unit.
    * @return {{flightPoints: igcRecord[], maxAltitude: number, minAltitude: number}}
    */
-  getIgcTrackDetailsFromBRecords(fixedRecords, gpsAltIndexes) {
+  getIgcTrackDetailsFromBRecords(fixedRecords, gpsAltIndexes, altitudeUnit) {
     let flightStartTimeSeconds;
     let maxAltitude = 0;
     let minAltitude = 0;
@@ -110,7 +129,9 @@ const igcService = {
 
       const { lat, lng } = this.getDecimalCoordsFromBRecord(record);
       const altitude = this.getAltitudeFromBRecord(record, gpsAltIndexes);
-      const altInPilotUnit = Altitude.getAltitudeInPilotUnits(altitude);
+      const altInPilotUnit = altitudeUnit
+        ? Altitude.getAltitudeInGivenUnits(altitude, altitudeUnit)
+        : Altitude.getAltitudeInPilotUnits(altitude);
 
       maxAltitude = (!maxAltitude || maxAltitude < altInPilotUnit) ? altInPilotUnit : maxAltitude;
       minAltitude = (!minAltitude || minAltitude > altInPilotUnit) ? altInPilotUnit : minAltitude;
@@ -141,6 +162,153 @@ const igcService = {
       maxAltitude,
       minAltitude
     };
+  },
+
+  /**
+   * Computes ground distance, average ground speed and altitude gain for a flight.
+   * Ground distance sums horizontal track segments and is returned in meters,
+   * average ground speed in meters per second, altitude gain in meters.
+   * For winch launches altitude gain can exclude the initial tow climb.
+   * @param {igcRecord[]} flightPoints
+   * @param {object} [options]
+   * @param {string} [options.launchType] – 'winch' or 'foot'.
+   * @param {boolean} [options.excludeTowClimb] – Whether to exclude the initial winch tow climb.
+   * @return {{groundDistance: number, averageGroundSpeed: number|null, altitudeGain: number}}
+   */
+  getFlightMetrics(flightPoints, { launchType = 'foot', excludeTowClimb = true } = {}) {
+    let groundDistance = 0;
+
+    for (let i = 1; i < flightPoints.length; i++) {
+      const previousPoint = flightPoints[i - 1];
+      const point = flightPoints[i];
+      groundDistance += Distance.getDistance(previousPoint.lat, previousPoint.lng, point.lat, point.lng);
+    }
+
+    const airtimeInSeconds = flightPoints.length
+      ? flightPoints[flightPoints.length - 1].airtimeInSeconds - flightPoints[0].airtimeInSeconds
+      : 0;
+    const averageGroundSpeed = (airtimeInSeconds > 0) ? groundDistance / airtimeInSeconds : null;
+    const excludesTowClimb = (launchType === 'winch') && excludeTowClimb;
+    const gainStartIndex = excludesTowClimb ? this.findTowReleaseIndex(flightPoints) : 0;
+
+    return {
+      groundDistance,
+      averageGroundSpeed,
+      altitudeGain: this.getAltitudeGain(flightPoints, gainStartIndex)
+    };
+  },
+
+  /**
+   * Sums all altitude increases of the flight after the given point.
+   * Small altitude variations (GPS noise) are ignored.
+   * @param {igcRecord[]} flightPoints
+   * @param {number} [startIndex] – Point to start summing altitude gain from.
+   * @return {number} – Altitude gain in meters.
+   */
+  getAltitudeGain(flightPoints, startIndex = 0) {
+    if (!flightPoints.length || startIndex >= flightPoints.length) {
+      return 0;
+    }
+
+    let altitudeGain = 0;
+    let lowestAltitude = flightPoints[startIndex].altitude;
+
+    for (let i = startIndex + 1; i < flightPoints.length; i++) {
+      const altitude = flightPoints[i].altitude;
+      if (altitude < lowestAltitude) {
+        lowestAltitude = altitude;
+      } else if (altitude - lowestAltitude >= ALTITUDE_GAIN_THRESHOLD) {
+        altitudeGain += altitude - lowestAltitude;
+        lowestAltitude = altitude;
+      }
+    }
+
+    return altitudeGain;
+  },
+
+  /**
+   * Finds the point where the winch tow was released: the highest point of the initial climb,
+   * before a drop or a plateau follows. Returns 0 when there is no clear initial tow climb.
+   * @param {igcRecord[]} flightPoints
+   * @return {number} – Index of the release point or 0.
+   */
+  findTowReleaseIndex(flightPoints) {
+    if (flightPoints.length < 2) {
+      return 0;
+    }
+
+    const startTime = flightPoints[0].airtimeInSeconds;
+    const startAltitude = flightPoints[0].altitude;
+    let climbStartIndex = -1;
+
+    for (let i = 1; i < flightPoints.length; i++) {
+      const time = flightPoints[i].airtimeInSeconds - startTime;
+      if (time > TOW_START_MAX_TIME) {
+        break;
+      }
+      if (flightPoints[i].altitude - startAltitude >= TOW_START_MIN_GAIN) {
+        climbStartIndex = i;
+        break;
+      }
+    }
+
+    if (climbStartIndex === -1) {
+      return 0;
+    }
+
+    let highestAltitude = flightPoints[climbStartIndex].altitude;
+    let highestIndex = climbStartIndex;
+    let plateauStartTime = null;
+    let descentStartTime = null;
+    let releaseIndex = -1;
+
+    for (let i = climbStartIndex + 1; i < flightPoints.length; i++) {
+      const point = flightPoints[i];
+      const time = point.airtimeInSeconds - startTime;
+      if (time > TOW_RELEASE_MAX_TIME) {
+        break;
+      }
+
+      if (point.altitude > highestAltitude) {
+        highestAltitude = point.altitude;
+        highestIndex = i;
+        plateauStartTime = null;
+        descentStartTime = null;
+        continue;
+      }
+
+      const altitudeBelowHighest = highestAltitude - point.altitude;
+
+      if (altitudeBelowHighest >= TOW_RELEASE_DROP) {
+        releaseIndex = highestIndex;
+        break;
+      }
+
+      if (altitudeBelowHighest > TOW_PLATEAU_RANGE) {
+        plateauStartTime = null;
+        if (descentStartTime === null) {
+          descentStartTime = point.airtimeInSeconds;
+        } else if (point.airtimeInSeconds - descentStartTime >= TOW_PLATEAU_DURATION) {
+          releaseIndex = highestIndex;
+          break;
+        }
+      } else {
+        descentStartTime = null;
+        if (plateauStartTime === null) {
+          plateauStartTime = point.airtimeInSeconds;
+        } else if (point.airtimeInSeconds - plateauStartTime >= TOW_PLATEAU_DURATION) {
+          releaseIndex = highestIndex;
+          break;
+        }
+      }
+    }
+
+    if (releaseIndex === -1) {
+      return 0;
+    }
+
+    const towGain = flightPoints[releaseIndex].altitude - startAltitude;
+    return (towGain >= TOW_MIN_GAIN) ? releaseIndex : 0;
   },
 
   /**

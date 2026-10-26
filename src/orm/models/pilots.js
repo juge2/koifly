@@ -84,6 +84,12 @@ const Pilot = db.define(
       validate: { isIn: [ ['kilometers', 'miles'] ] }
     },
 
+    excludeTowClimb: {
+      type: Sequelize.BOOLEAN,
+      allowNull: false,
+      defaultValue: true
+    },
+
     token: {
       type: Sequelize.STRING(64), // eslint-disable-line new-cap
       allowNull: true,

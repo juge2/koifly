@@ -6,6 +6,7 @@ import BreadCrumbs from '../common/bread-crumbs';
 import Button from '../common/buttons/button';
 import dataService from '../../services/data-service';
 import DesktopBottomGrid from '../common/grids/desktop-bottom-grid';
+import Distance from '../../utils/distance';
 import ErrorBox from '../common/notice/error-box';
 import FightMapAndCharts from './flight-map-and-charts';
 import FlightModel from '../../models/flight';
@@ -203,12 +204,39 @@ export default class FlightView extends React.Component {
             />
           </SectionRow>
 
+          {this.state.item.altitudeGain !== null && (
+            <SectionRow>
+              <RowContent
+                label='Altitude gain:'
+                value={Altitude.formatAltitude(this.state.item.altitudeGain)}
+              />
+            </SectionRow>
+          )}
+
           <SectionRow>
             <RowContent
               label='Airtime:'
               value={Util.formatTime(this.state.item.airtime)}
             />
           </SectionRow>
+
+          {this.state.item.groundDistance !== null && (
+            <SectionRow>
+              <RowContent
+                label='Ground distance:'
+                value={Util.formatText(Distance.formatDistance(this.state.item.groundDistance))}
+              />
+            </SectionRow>
+          )}
+
+          {this.state.item.averageGroundSpeed !== null && (
+            <SectionRow>
+              <RowContent
+                label='Average ground speed:'
+                value={Util.formatText(Distance.formatSpeed(this.state.item.averageGroundSpeed))}
+              />
+            </SectionRow>
+          )}
 
           <SectionRow>
             <RowContent

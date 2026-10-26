@@ -3,8 +3,10 @@
 import db from '../../orm/sequelize-db';
 import errorTypes from '../../errors/error-types';
 import getAllData from '../helpers/get-all-data';
+import getFlightMetrics from '../helpers/get-flight-metrics';
 import KoiflyError from '../../errors/error';
 import normalizeError from '../../errors/normalize-error';
+import recalculatePilotMetrics from '../helpers/recalculate-pilot-metrics';
 import Flight from '../../orm/models/flights';
 import Glider from '../../orm/models/gliders';
 import Pilot from '../../orm/models/pilots';
@@ -75,7 +77,7 @@ function saveData(dataType, data, pilot) {
   const pilotId = pilot.id;
   switch (dataType) {
     case 'flight':
-      return saveFlight(data, pilotId);
+      return saveFlight(data, pilot);
     case 'site':
       return saveSite(data, pilotId);
     case 'glider':
@@ -88,34 +90,45 @@ function saveData(dataType, data, pilot) {
 
 /**
  * @param {object} data
+ * @param {object} pilot - sequelize pilot instance
+ * @returns {Promise.<flight>} - sequelize flight instance
+ */
+function saveFlight(data, pilot) {
+  // if new data have property see and it's false
+  if (data.see === false) {
+    return upsertFlight({
+      id: data.id,
+      see: false
+    }, pilot.id);
+  }
+
+  // Make sure that we updating the information that user is allowed to update
+  data = {
+    id: data.id,
+    time: data.time,
+    date: data.date,
+    siteId: data.siteId,
+    altitude: data.altitude,
+    maxAltitude: data.maxAltitude,
+    minAltitude: data.minAltitude,
+    airtime: data.airtime,
+    gliderId: data.gliderId,
+    remarks: data.remarks,
+    igc: data.igc,
+    igcFileName: data.igcFileName
+  };
+
+  return addFlightMetrics(data, pilot)
+    .then(() => upsertFlight(data, pilot.id));
+}
+
+
+/**
+ * @param {object} data - flight fields
  * @param {number} pilotId
  * @returns {Promise.<flight>} - sequelize flight instance
  */
-function saveFlight(data, pilotId) {
-  // if new data have property see and it's false
-  if (data.see === false) {
-    data = {
-      id: data.id,
-      see: false
-    };
-    // Make sure that we updating the information that user is allowed to update
-  } else {
-    data = {
-      id: data.id,
-      time: data.time,
-      date: data.date,
-      siteId: data.siteId,
-      altitude: data.altitude,
-      maxAltitude: data.maxAltitude,
-      minAltitude: data.minAltitude,
-      airtime: data.airtime,
-      gliderId: data.gliderId,
-      remarks: data.remarks,
-      igc: data.igc,
-      igcFileName: data.igcFileName
-    };
-  }
-
+function upsertFlight(data, pilotId) {
   if (!data.id) {
     data.pilotId = pilotId;
     return Flight.create(data);
@@ -130,6 +143,56 @@ function saveFlight(data, pilotId) {
 
       return flight.update(data);
     });
+}
+
+
+/**
+ * Adds IGC-derived metrics to the flight data.
+ * Keeps existing metrics when the IGC can't be parsed.
+ * @param {object} data - flight fields, modified in place
+ * @param {object} pilot - sequelize pilot instance
+ * @returns {Promise}
+ */
+function addFlightMetrics(data, pilot) {
+  // null means the IGC file was removed, undefined means it was not loaded.
+  if (data.igc === null) {
+    data.groundDistance = null;
+    data.averageGroundSpeed = null;
+    data.altitudeGain = null;
+    return Promise.resolve();
+  }
+
+  if (!data.igc) {
+    return Promise.resolve();
+  }
+
+  return getSiteLaunchType(data.siteId)
+    .then(launchType => {
+      try {
+        Object.assign(data, getFlightMetrics(data.igc, {
+          altitudeUnit: pilot.altitudeUnit,
+          launchType,
+          excludeTowClimb: pilot.excludeTowClimb
+        }));
+      } catch (error) {
+        // Keep existing metrics if the IGC file can't be parsed.
+      }
+    });
+}
+
+
+/**
+ * @param {number|null} siteId
+ * @returns {Promise<string>} - site launch type or 'foot' if unknown
+ */
+function getSiteLaunchType(siteId) {
+  if (!siteId) {
+    return Promise.resolve('foot');
+  }
+
+  return Site
+    .findByPk(siteId, { attributes: [ 'launchType' ] })
+    .then(site => (site && site.launchType) ? site.launchType : 'foot');
 }
 
 
@@ -246,16 +309,31 @@ function saveGlider(data, pilotId) {
  * @returns {Promise.<pilot>} - pilot is sequelize DB instance
  */
 function savePilotInfo(data, pilot) {
+  const previousExcludeTowClimb = !!pilot.excludeTowClimb;
+  const excludeTowClimb = (data.excludeTowClimb === undefined)
+    ? previousExcludeTowClimb
+    : (data.excludeTowClimb === true || data.excludeTowClimb === 'true');
+
   // Make sure that we updating the information that user is allowed to update
   data = {
     userName: data.userName,
     initialFlightNum: data.initialFlightNum,
     initialAirtime: data.initialAirtime,
     altitudeUnit: data.altitudeUnit,
-    distanceUnit: data.distanceUnit
+    distanceUnit: data.distanceUnit,
+    excludeTowClimb
   };
 
-  return pilot.update(data);
+  return pilot
+    .update(data)
+    .then(updatedPilot => {
+      if (excludeTowClimb === previousExcludeTowClimb) {
+        return updatedPilot;
+      }
+
+      return recalculatePilotMetrics(updatedPilot)
+        .then(() => updatedPilot);
+    });
 }
 
 

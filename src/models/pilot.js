@@ -100,6 +100,7 @@ let PilotModel = {
       initialFlightNum: initialFlightNum.toString(),
       altitudeUnit: pilot.altitudeUnit,
       distanceUnit: pilot.distanceUnit,
+      excludeTowClimb: pilot.excludeTowClimb ? 'true' : 'false',
       hours: hoursMinutes.hours ? hoursMinutes.hours.toString() : '',
       minutes: hoursMinutes.minutes ? hoursMinutes.minutes.toString() : ''
     };
@@ -121,7 +122,8 @@ let PilotModel = {
       initialFlightNum: parseInt(newPilotInfo.initialFlightNum),
       initialAirtime: parseInt(newPilotInfo.hours) * 60 + parseInt(newPilotInfo.minutes),
       altitudeUnit: newPilotInfo.altitudeUnit,
-      distanceUnit: newPilotInfo.distanceUnit
+      distanceUnit: newPilotInfo.distanceUnit,
+      excludeTowClimb: newPilotInfo.excludeTowClimb === true || newPilotInfo.excludeTowClimb === 'true'
     };
   },
 
