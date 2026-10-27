@@ -73,6 +73,7 @@ let PilotModel = {
       gliderNum: pilot.gliderNum,
       altitudeUnit: pilot.altitudeUnit,
       distanceUnit: pilot.distanceUnit,
+      excludeTowClimb: pilot.excludeTowClimb,
       daysSinceLastFlight: pilot.daysSinceLastFlight
     };
   },

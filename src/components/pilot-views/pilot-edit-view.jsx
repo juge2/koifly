@@ -40,6 +40,7 @@ export default class PilotEditView extends React.Component {
       initialAirtime: null,
       altitudeUnit: null,
       distanceUnit: null,
+      excludeTowClimb: null,
       hours: null,
       minutes: null
     };
