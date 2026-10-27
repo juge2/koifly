@@ -68,6 +68,7 @@ export default class FlightEditView extends React.Component {
     this.handleAddNewSite = this.handleAddNewSite.bind(this);
     this.handleSledRide = this.handleSledRide.bind(this);
     this.handleFlightTrackData = this.handleFlightTrackData.bind(this);
+    this.handleEditIGC = this.handleEditIGC.bind(this);
   }
 
   /**
@@ -184,6 +185,12 @@ export default class FlightEditView extends React.Component {
       item: item,
       isSledRide: true
     });
+  }
+
+  handleEditIGC() {
+    if (this.props.match.params.id) {
+      navigationService.goToFlightIgcEditView(this.props.match.params.id);
+    }
   }
 
   handleFlightTrackData(flightTrackData, igc, igcFileName) {
@@ -446,7 +453,18 @@ export default class FlightEditView extends React.Component {
             </SectionTitle>
 
             <SectionRow isMobileLast={true}>
-              <FightTrackUpload igc={this.state.item.igc} onLoad={this.handleFlightTrackData}/>
+              <div>
+                <FightTrackUpload igc={this.state.item.igc} onLoad={this.handleFlightTrackData}/>
+                {this.props.match.params.id && this.state.item.igc && (
+                  <div style={{ marginTop: '10px' }}>
+                    <Button
+                      caption='Edit IGC'
+                      onClick={this.handleEditIGC}
+                      isFitContent={true}
+                    />
+                  </div>
+                )}
+              </div>
             </SectionRow>
 
             <SectionRow>
