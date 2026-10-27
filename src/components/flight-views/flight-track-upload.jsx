@@ -1,5 +1,5 @@
 import React from 'react';
-import { func, string } from 'prop-types';
+import { any, func, string } from 'prop-types';
 import Altitude from '../../utils/altitude';
 import ErrorBox from '../common/notice/error-box';
 import errorTypes from '../../errors/error-types';
@@ -142,6 +142,7 @@ export default class FightTrackUpload extends React.Component {
           isLoading={this.state.isLoading}
           onSelect={this.handleFile}
           onRemove={this.handleRemoveFile}
+          extraButton={this.props.editIgcButton}
         />
 
         {this.state.parsedIgc && (
@@ -169,6 +170,7 @@ export default class FightTrackUpload extends React.Component {
 
 
 FightTrackUpload.propTypes = {
+  editIgcButton: any,
   igc: string,
   onLoad: func.isRequired
 };

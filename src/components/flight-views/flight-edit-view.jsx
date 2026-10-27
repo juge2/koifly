@@ -453,18 +453,17 @@ export default class FlightEditView extends React.Component {
             </SectionTitle>
 
             <SectionRow isMobileLast={true}>
-              <div>
-                <FightTrackUpload igc={this.state.item.igc} onLoad={this.handleFlightTrackData}/>
-                {this.props.match.params.id && this.state.item.igc && (
-                  <div style={{ marginTop: '10px' }}>
-                    <Button
-                      caption='Edit IGC'
-                      onClick={this.handleEditIGC}
-                      isFitContent={true}
-                    />
-                  </div>
-                )}
-              </div>
+              <FightTrackUpload
+                igc={this.state.item.igc}
+                onLoad={this.handleFlightTrackData}
+                editIgcButton={this.props.match.params.id && this.state.item.igc ? (
+                  <Button
+                    caption='Edit IGC'
+                    onClick={this.handleEditIGC}
+                    isFitContent={true}
+                  />
+                ) : null}
+              />
             </SectionRow>
 
             <SectionRow>

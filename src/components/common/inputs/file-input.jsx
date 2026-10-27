@@ -1,13 +1,13 @@
 import React from 'react';
-import { bool, func, string } from 'prop-types';
+import { any, bool, func, string } from 'prop-types';
+
+require('./file-input.less');
 import Button from '../buttons/button';
 import InputContainer from './input-container';
 import Label from '../section/label';
+import Loader from '../loader';
 import Notice from '../notice/notice';
 import ValidationError from '../section/validation-error';
-import Loader from '../loader';
-
-require('./file-input.less');
 
 
 export default class FileInput extends React.Component {
@@ -69,9 +69,10 @@ export default class FileInput extends React.Component {
         )}
 
         <div className='button-container'>
+          {this.props.extraButton}
           <Button
             caption={this.props.fileName ? 'Choose Another File' : 'Choose File'}
-            isAllScreens={!this.props.fileName}
+            isAllScreens={!this.props.fileName && !this.props.extraButton}
             isFitContent={true}
             onClick={this.handleButtonClick}
           />
@@ -111,6 +112,7 @@ FileInput.propTypes = {
   fileName: string,
   fileTypes: string.isRequired, // comma separated types, which input[type='file'] expects in "accepts" attr
   errorMessage: string,
+  extraButton: any,
   isLoading: bool,
   onSelect: func.isRequired,
   onRemove: func.isRequired
