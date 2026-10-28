@@ -29,12 +29,17 @@ export default class FightMapAndCharts extends React.Component {
   }
 
   componentDidUpdate(prevProps) {
-    // Igc is loaded lazily, so it can arrive after the initial mount
-    if (this.props.igc && this.props.igc !== prevProps.igc) {
-      const trackDetails = igcService.getIgcTrackDetails(this.props.igc);
+    // Igc is loaded lazily and can change when navigating between flights
+    if (this.props.igc !== prevProps.igc) {
+      if (this.props.igc) {
+        const trackDetails = igcService.getIgcTrackDetails(this.props.igc);
 
-      this.setState({ trackDetails });
-      this.trackCoords = trackDetails.flightPoints.map(({ lat, lng }) => ({ lat, lng }));
+        this.setState({ trackDetails, highlightedIndex: null });
+        this.trackCoords = trackDetails.flightPoints.map(({ lat, lng }) => ({ lat, lng }));
+      } else {
+        this.trackCoords = null;
+        this.setState({ trackDetails: null, highlightedIndex: null });
+      }
     }
   }
 

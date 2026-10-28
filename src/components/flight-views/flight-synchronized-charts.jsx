@@ -55,6 +55,11 @@ export default class FlightSynchronizedCharts extends React.Component {
   }
 
   componentDidUpdate(prevProps) {
+    if (prevProps.flightPoints !== this.props.flightPoints) {
+      this.recreateCharts();
+      return;
+    }
+
     if (prevProps.highlightedIndex !== this.props.highlightedIndex) {
       this.highlightPoint(this.props.highlightedIndex);
     }
@@ -182,6 +187,27 @@ export default class FlightSynchronizedCharts extends React.Component {
       launchDistChartConfig,
       glideRatioChartConfig
     ];
+  }
+
+  recreateCharts() {
+    if (!this.props.flightPoints || !this.props.flightPoints.length) {
+      return;
+    }
+
+    if (this.charts) {
+      this.charts.forEach(chart => chart.destroy());
+      this.charts = null;
+    }
+
+    this.createCharts();
+
+    this.charts.forEach(chartInstance => {
+      chartInstance.pointer.reset = function() {
+        return undefined;
+      };
+    });
+
+    this.highlightPoint(this.props.highlightedIndex);
   }
 
   createCharts() {

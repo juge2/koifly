@@ -87,7 +87,7 @@ export default class Table extends React.Component {
 
   handleRowClick(rowId) {
     if (this.props.onRowClick) {
-      this.props.onRowClick(rowId);
+      this.props.onRowClick(rowId, this.getSortingRows().map(row => row.id));
     }
   }
 

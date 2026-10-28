@@ -1,0 +1,43 @@
+@import (reference) '../constants';
+
+.flight-navigation {
+  display: flex;
+  align-items: center;
+  padding-left: (@row-height * 0.6);
+
+  & .bread-crumbs {
+    padding-left: 0;
+  }
+}
+
+.flight-title {
+  display: flex;
+  align-items: center;
+}
+
+.flight-navigation-arrow {
+  background: none;
+  border: none;
+  color: @link-color;
+  cursor: pointer;
+  font-size: @row-height * 0.45;
+  line-height: 1;
+  padding: 0 (@row-height * 0.2);
+
+  &:disabled {
+    color: @mild-base;
+    cursor: default;
+  }
+}
+
+@media (min-width: @medium-viewport) {
+  .flight-title .flight-navigation-arrow {
+    display: none;
+  }
+}
+
+@media (max-width: (@medium-viewport - 1)) {
+  .flight-navigation {
+    display: none;
+  }
+}

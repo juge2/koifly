@@ -25,6 +25,8 @@ import SectionTitle from '../common/section/section-title';
 import Util from '../../utils/util';
 import View from '../common/view';
 
+require('./flight-view.less');
+
 
 export default class FlightView extends React.Component {
   constructor() {
@@ -36,8 +38,14 @@ export default class FlightView extends React.Component {
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.handleEditItem = this.handleEditItem.bind(this);
-    this.handleEditIGC = this.handleEditIGC.bind(this);
     this.handleDownloadIGC = this.handleDownloadIGC.bind(this);
+    this.handleGoToPrev = this.handleGoToPrev.bind(this);
+    this.handleGoToNext = this.handleGoToNext.bind(this);
+  }
+  componentDidUpdate(prevProps) {
+    if (prevProps.match.params.id !== this.props.match.params.id) {
+      this.handleStoreModified();
+    }
   }
 
   /**
@@ -66,10 +74,6 @@ export default class FlightView extends React.Component {
     navigationService.goToEditView(FlightModel.keys.single, this.props.match.params.id);
   }
 
-  handleEditIGC() {
-    navigationService.goToFlightIgcEditView(this.props.match.params.id);
-  }
-
   handleDownloadIGC() {
     let filename = this.state.item.igcFileName;
     // fall back to guessed name in standard format
@@ -78,6 +82,49 @@ export default class FlightView extends React.Component {
     }
     const blob = new Blob([ this.state.item.igc ], { type: 'text/plain;charset=utf-8' });
     saveAs(blob, filename);
+  }
+
+  handleGoToPrev() {
+    const ids = this.getNeighborFlightIds();
+    const currentId = this.props.match.params.id;
+    const idx = ids.indexOf(currentId);
+    if (idx > 0) {
+      navigationService.goToItemView(FlightModel.keys.single, ids[idx - 1]);
+    }
+  }
+
+  handleGoToNext() {
+    const ids = this.getNeighborFlightIds();
+    const currentId = this.props.match.params.id;
+    const idx = ids.indexOf(currentId);
+    if (idx >= 0 && idx < ids.length - 1) {
+      navigationService.goToItemView(FlightModel.keys.single, ids[idx + 1]);
+    }
+  }
+
+  getNeighborFlightIds() {
+    try {
+      const saved = localStorage.getItem('koifly-last-flight-list');
+      if (saved) {
+        const ids = JSON.parse(saved);
+        if (Array.isArray(ids)) {
+          return ids.map(id => String(id));
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return [];
+  }
+
+  getNavigationState() {
+    const ids = this.getNeighborFlightIds();
+    const currentId = this.props.match.params.id;
+    const idx = ids.indexOf(currentId);
+
+    return {
+      isAvailable: ids.length > 0,
+      hasPrev: idx > 0,
+      hasNext: idx >= 0 && idx < ids.length - 1
+    };
   }
 
   renderNavigationMenu() {
@@ -124,44 +171,68 @@ export default class FlightView extends React.Component {
       return;
     }
 
-    const isOwnItem = this.state.item.pilotId === dataService.store.pilot.id;
-    const leftElements = [
-      <Button
-        caption='Download IGC'
-        onClick={this.handleDownloadIGC}
-      />
-    ];
-
-    if (isOwnItem) {
-      leftElements.push(
-        <Button
-          caption='Edit IGC'
-          onClick={this.handleEditIGC}
-        />
-      );
-    }
-
-    return <DesktopBottomGrid leftElements={leftElements}/>;
-  }
-
-  renderMobileButtons() {
-    if (this.state.item.igc) {
-      const isOwnItem = this.state.item.pilotId === dataService.store.pilot.id;
-      return (
-        <div>
-          <MobileButton
+    return (
+      <DesktopBottomGrid
+        leftElements={[
+          <Button
+            key='download-igc'
             caption='Download IGC'
             onClick={this.handleDownloadIGC}
           />
-          {isOwnItem && (
-            <MobileButton
-              caption='Edit IGC'
-              onClick={this.handleEditIGC}
-            />
-          )}
-        </div>
-      );
+        ]}
+      />
+    );
+  }
+
+  renderMobileButtons() {
+    if (!this.state.item.igc) {
+      return null;
     }
+
+    return (
+      <div>
+        <MobileButton
+          key='download-igc'
+          caption='Download IGC'
+          onClick={this.handleDownloadIGC}
+        />
+      </div>
+    );
+  }
+
+  renderArrow(direction) {
+    const { isAvailable, hasPrev, hasNext } = this.getNavigationState();
+    if (!isAvailable) {
+      return null;
+    }
+
+    const isPrev = direction === 'prev';
+
+    return (
+      <button
+        className='flight-navigation-arrow'
+        type='button'
+        disabled={isPrev ? !hasPrev : !hasNext}
+        onClick={isPrev ? this.handleGoToPrev : this.handleGoToNext}
+      >
+        {isPrev ? '\u2039' : '\u203a'}
+      </button>
+    );
+  }
+
+  renderBreadCrumbs(flightName) {
+    return (
+      <div className='flight-navigation'>
+        {this.renderArrow('prev')}
+        <BreadCrumbs
+          elements={[
+            <Link to='/flights'>Flights</Link>,
+            flightName
+          ]}
+        />
+        {this.renderArrow('next')}
+      </div>
+    );
   }
 
 
@@ -183,20 +254,21 @@ export default class FlightView extends React.Component {
         {this.renderNavigationMenu()}
 
         <Section onEditClick={this.state.item.pilotId === dataService.store.pilot.id ? this.handleEditItem : undefined}>
-          <BreadCrumbs
-            elements={[
-              <Link to='/flights'>Flights</Link>,
-              flightName
-            ]}
-          />
+          {this.renderBreadCrumbs(flightName)}
 
           <SectionTitle>
-            <div>
-              {this.state.item.pilotId !== dataService.store.pilot.id &&
-                this.state.item.pilotName + ': '}
-              {Util.formatDateAndTime(this.state.item.date, this.state.item.time)}
+            <div className='flight-title'>
+              {this.renderArrow('prev')}
+              <div className='flight-title-text'>
+                <div>
+                  {this.state.item.pilotId !== dataService.store.pilot.id &&
+                    this.state.item.pilotName + ': '}
+                  {Util.formatDateAndTime(this.state.item.date, this.state.item.time)}
+                </div>
+                <div>{this.state.item.siteName}</div>
+              </div>
+              {this.renderArrow('next')}
             </div>
-            <div>{this.state.item.siteName}</div>
           </SectionTitle>
 
           <SectionRow>

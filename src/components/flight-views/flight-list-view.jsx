@@ -31,6 +31,7 @@ export default class FlightListView extends React.Component {
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.handleColumnFilterChange = this.handleColumnFilterChange.bind(this);
+    this.handleRowClick = this.handleRowClick.bind(this);
   }
 
   handleColumnFilterChange(columnKey, filterValue) {
@@ -62,7 +63,10 @@ export default class FlightListView extends React.Component {
     navigationService.goToNewItemView(FlightModel.keys.single);
   }
 
-  handleRowClick(itemId) {
+  handleRowClick(itemId, orderedIds) {
+    try {
+      localStorage.setItem('koifly-last-flight-list', JSON.stringify(orderedIds));
+    } catch (e) { /* ignore */ }
     navigationService.goToItemView(FlightModel.keys.single, itemId);
   }
 
