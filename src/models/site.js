@@ -237,6 +237,19 @@ let SiteModel = {
 
   /**
    * @param {number|null} siteId - assumption: site id exists
+   * @returns {string} - site launch type or 'foot' if not specified
+   */
+  getLaunchType(siteId) {
+    if (!siteId) {
+      return 'foot';
+    }
+
+    const site = this.getStoreContent(siteId);
+    return (!site || site.error) ? 'foot' : site.launchType;
+  },
+
+  /**
+   * @param {number|null} siteId - assumption: site id exists
    * @returns {{lat: number, lng: number}|null} - coordinates object or null if siteId or coordinates are not specified
    */
   getLatLng(siteId) {

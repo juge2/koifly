@@ -440,11 +440,12 @@ const igcService = {
    * Ground distance sums horizontal track segments and is returned in meters,
    * average ground speed in meters per second, altitude gain in meters.
    * For winch launches altitude gain can exclude the initial tow climb.
+   * Tow climb is the altitude gained during towing and is only set for winch launches.
    * @param {igcRecord[]} flightPoints
    * @param {object} [options]
    * @param {string} [options.launchType] – 'winch' or 'foot'.
    * @param {boolean} [options.excludeTowClimb] – Whether to exclude the initial winch tow climb.
-   * @return {{groundDistance: number, averageGroundSpeed: number|null, altitudeGain: number}}
+   * @return {{groundDistance: number, averageGroundSpeed: number|null, altitudeGain: number, towClimb: number|null}}
    */
   getFlightMetrics(flightPoints, { launchType = 'foot', excludeTowClimb = true } = {}) {
     let groundDistance = 0;
@@ -459,13 +460,15 @@ const igcService = {
       ? flightPoints[flightPoints.length - 1].airtimeInSeconds - flightPoints[0].airtimeInSeconds
       : 0;
     const averageGroundSpeed = (airtimeInSeconds > 0) ? groundDistance / airtimeInSeconds : null;
-    const excludesTowClimb = (launchType === 'winch') && excludeTowClimb;
-    const gainStartIndex = excludesTowClimb ? this.findTowReleaseIndex(flightPoints) : 0;
+    const isWinchLaunch = launchType === 'winch';
+    const towReleaseIndex = isWinchLaunch ? this.findTowReleaseIndex(flightPoints) : 0;
+    const gainStartIndex = (isWinchLaunch && excludeTowClimb) ? towReleaseIndex : 0;
 
     return {
       groundDistance,
       averageGroundSpeed,
-      altitudeGain: this.getAltitudeGain(flightPoints, gainStartIndex)
+      altitudeGain: this.getAltitudeGain(flightPoints, gainStartIndex),
+      towClimb: isWinchLaunch ? this.getTowClimb(flightPoints, towReleaseIndex) : null
     };
   },
 
@@ -495,6 +498,20 @@ const igcService = {
     }
 
     return altitudeGain;
+  },
+
+  /**
+   * Returns the altitude gained during the winch tow (from launch to tow release).
+   * @param {igcRecord[]} flightPoints
+   * @param {number} [releaseIndex] – Tow release point index.
+   * @return {number|null} – Tow climb in meters or null if no tow climb was detected.
+   */
+  getTowClimb(flightPoints, releaseIndex = this.findTowReleaseIndex(flightPoints)) {
+    if (!releaseIndex) {
+      return null;
+    }
+
+    return flightPoints[releaseIndex].altitude - flightPoints[0].altitude;
   },
 
   /**

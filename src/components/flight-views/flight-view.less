@@ -41,3 +41,25 @@
     display: none;
   }
 }
+
+.flight-metrics-row {
+  @media (min-width: @medium-viewport) {
+    display: flex;
+
+    & > .section-row {
+      flex: 0 0 (@row-height * 8);
+      min-width: 0;
+      max-width: 50%;
+    }
+  }
+
+  @media (max-width: (@medium-viewport - 1)) {
+    & > .section-row:empty {
+      display: none;
+    }
+  }
+}
+
+.flight-metrics .label {
+  font-weight: bold;
+}

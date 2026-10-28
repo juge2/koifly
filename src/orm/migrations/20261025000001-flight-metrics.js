@@ -63,7 +63,11 @@ async function backfillFlightMetrics(queryInterface) {
           excludeTowClimb: isTowClimbExcluded(pilot.excludeTowClimb)
         });
 
-        await queryInterface.bulkUpdate('flights', metrics, { id: flight.id });
+        await queryInterface.bulkUpdate('flights', {
+          groundDistance: metrics.groundDistance,
+          averageGroundSpeed: metrics.averageGroundSpeed,
+          altitudeGain: metrics.altitudeGain
+        }, { id: flight.id });
         processed++;
       } catch (error) {
         console.error(`Unable to calculate metrics for flight ${flight.id}:`, error.message);

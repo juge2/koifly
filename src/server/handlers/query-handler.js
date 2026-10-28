@@ -159,6 +159,7 @@ function addFlightMetrics(data, pilot) {
     data.groundDistance = null;
     data.averageGroundSpeed = null;
     data.altitudeGain = null;
+    data.towClimb = null;
     return Promise.resolve();
   }
 

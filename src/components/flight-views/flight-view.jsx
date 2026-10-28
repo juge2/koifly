@@ -220,6 +220,96 @@ export default class FlightView extends React.Component {
     );
   }
 
+  renderMetricsRow(leftContent, rightContent, key) {
+    return (
+      <div className='flight-metrics-row' key={key}>
+        <SectionRow>{leftContent}</SectionRow>
+        <SectionRow>{rightContent}</SectionRow>
+      </div>
+    );
+  }
+
+  renderFlightMetrics() {
+    const item = this.state.item;
+    const rows = [];
+
+    rows.push(this.renderMetricsRow(
+      <RowContent
+        label='Flight number:'
+        value={[
+          Util.addOrdinalSuffix(item.flightNum),
+          ', in ',
+          Util.getDateYear(item.date).toString(),
+          ': ',
+          Util.addOrdinalSuffix(item.flightNumYear)
+        ].join('')}
+      />,
+      <RowContent
+        label='Glider:'
+        value={Util.formatText(item.gliderName)}
+      />,
+      'flight-number'
+    ));
+
+    rows.push(this.renderMetricsRow(
+      <RowContent
+        label='Airtime:'
+        value={Util.formatTime(item.airtime)}
+      />,
+      null,
+      'airtime'
+    ));
+
+    if (item.groundDistance !== null || item.averageGroundSpeed !== null) {
+      rows.push(this.renderMetricsRow(
+        item.groundDistance !== null ? (
+          <RowContent
+            label='Ground distance:'
+            value={Util.formatText(Distance.formatDistance(item.groundDistance))}
+          />
+        ) : null,
+        item.averageGroundSpeed !== null ? (
+          <RowContent
+            label='Average ground speed:'
+            value={Util.formatText(Distance.formatSpeed(item.averageGroundSpeed))}
+          />
+        ) : null,
+        'distance-speed'
+      ));
+    }
+
+    rows.push(this.renderMetricsRow(
+      <RowContent
+        label='Max altitude:'
+        value={Altitude.formatAltitude(item.altitude)}
+      />,
+      <RowContent
+        label='Above launch:'
+        value={Altitude.formatAltitude(item.altitudeAboveLaunch)}
+      />,
+      'altitude'
+    ));
+
+    const altitudeGain = item.altitudeGain !== null ? (
+      <RowContent
+        label='Altitude gain:'
+        value={Altitude.formatAltitude(item.altitudeGain)}
+      />
+    ) : null;
+    const towClimb = (item.launchType === 'winch' && item.towClimb !== null) ? (
+      <RowContent
+        label='Tow climb:'
+        value={Altitude.formatAltitude(item.towClimb)}
+      />
+    ) : null;
+
+    if (altitudeGain || towClimb) {
+      rows.push(this.renderMetricsRow(altitudeGain, towClimb, 'altitude-gain'));
+    }
+
+    return <div className='flight-metrics'>{rows}</div>;
+  }
+
   renderBreadCrumbs(flightName) {
     return (
       <div className='flight-navigation'>
@@ -271,73 +361,7 @@ export default class FlightView extends React.Component {
             </div>
           </SectionTitle>
 
-          <SectionRow>
-            <RowContent
-              label='Flight number:'
-              value={[
-                Util.addOrdinalSuffix(this.state.item.flightNum),
-                ', in ',
-                Util.getDateYear(date).toString(),
-                ': ',
-                Util.addOrdinalSuffix(this.state.item.flightNumYear)
-              ].join('')}
-            />
-          </SectionRow>
-
-          <SectionRow>
-            <RowContent
-              label='Max altitude:'
-              value={Altitude.formatAltitude(this.state.item.altitude)}
-            />
-          </SectionRow>
-
-          <SectionRow>
-            <RowContent
-              label='Above launch:'
-              value={Altitude.formatAltitude(this.state.item.altitudeAboveLaunch)}
-            />
-          </SectionRow>
-
-          {this.state.item.altitudeGain !== null && (
-            <SectionRow>
-              <RowContent
-                label='Altitude gain:'
-                value={Altitude.formatAltitude(this.state.item.altitudeGain)}
-              />
-            </SectionRow>
-          )}
-
-          <SectionRow>
-            <RowContent
-              label='Airtime:'
-              value={Util.formatTime(this.state.item.airtime)}
-            />
-          </SectionRow>
-
-          {this.state.item.groundDistance !== null && (
-            <SectionRow>
-              <RowContent
-                label='Ground distance:'
-                value={Util.formatText(Distance.formatDistance(this.state.item.groundDistance))}
-              />
-            </SectionRow>
-          )}
-
-          {this.state.item.averageGroundSpeed !== null && (
-            <SectionRow>
-              <RowContent
-                label='Average ground speed:'
-                value={Util.formatText(Distance.formatSpeed(this.state.item.averageGroundSpeed))}
-              />
-            </SectionRow>
-          )}
-
-          <SectionRow>
-            <RowContent
-              label='Glider:'
-              value={Util.formatText(this.state.item.gliderName)}
-            />
-          </SectionRow>
+          {this.renderFlightMetrics()}
 
           <RemarksRow value={this.state.item.remarks}/>
 

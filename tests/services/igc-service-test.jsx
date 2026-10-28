@@ -93,6 +93,38 @@ describe('igcService.getFlightMetrics', () => {
       expect(altitudeGain).to.equal(300);
     });
 
+    it('reports the altitude gained during the winch tow', () => {
+      const { towClimb } = igcService.getFlightMetrics(flightPoints, { launchType: 'winch' });
+
+      expect(towClimb).to.equal(250);
+    });
+
+    it('reports the tow climb regardless of the exclusion setting', () => {
+      const { towClimb } = igcService.getFlightMetrics(flightPoints, {
+        launchType: 'winch',
+        excludeTowClimb: false
+      });
+
+      expect(towClimb).to.equal(250);
+    });
+
+    it('reports no tow climb for foot launches', () => {
+      const { towClimb } = igcService.getFlightMetrics(flightPoints, { launchType: 'foot' });
+
+      expect(towClimb).to.equal(null);
+    });
+
+    it('reports no tow climb when there is no clear initial tow climb', () => {
+      const noTowFlightPoints = [
+        { lat: 0, lng: 0, altitude: 100, airtimeInSeconds: 0 },
+        { lat: 0.001, lng: 0, altitude: 105, airtimeInSeconds: 10 },
+        { lat: 0.002, lng: 0, altitude: 103, airtimeInSeconds: 20 }
+      ];
+      const { towClimb } = igcService.getFlightMetrics(noTowFlightPoints, { launchType: 'winch' });
+
+      expect(towClimb).to.equal(null);
+    });
+
     it('detects a tow release after a plateau', () => {
       const plateauFlightPoints = [
         { lat: 0, lng: 0, altitude: 100, airtimeInSeconds: 0 },

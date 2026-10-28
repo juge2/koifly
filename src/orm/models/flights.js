@@ -129,6 +129,12 @@ const Flight = db.define(
       defaultValue: null
     },
 
+    towClimb: {
+      type: Sequelize.FLOAT,
+      allowNull: true,
+      defaultValue: null
+    },
+
     see: {
       type: Sequelize.BOOLEAN,
       allowNull: false,
