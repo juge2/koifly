@@ -365,10 +365,17 @@ export default class PilotView extends React.Component {
             />
           </SectionRow>
 
-          <SectionRow isLast={true}>
+          <SectionRow>
             <RowContent
               label='Exclude winch tow climb from altitude gain:'
               value={this.state.pilot.excludeTowClimb === true || this.state.pilot.excludeTowClimb === 'true' ? 'Yes' : 'No'}
+            />
+          </SectionRow>
+
+          <SectionRow isLast={true}>
+            <RowContent
+              label='Metric icons:'
+              value={this.state.pilot.metricIconStyle === 'monochrome' ? 'Monochrome' : 'Colored'}
             />
           </SectionRow>
 

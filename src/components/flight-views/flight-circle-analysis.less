@@ -1,0 +1,45 @@
+@import (reference) '../constants';
+
+.flight-thermal-events {
+  padding: 0 (@row-height * 0.3) (@row-height * 0.3);
+
+  @media (min-width: @medium-viewport) {
+    padding: 0 (@row-height * 0.6) (@row-height * 0.3);
+  }
+}
+
+.flight-thermal-events-title {
+  font-weight: bold;
+  padding: (@row-height * 0.2) 0;
+}
+
+.flight-thermal-events-table-wrapper {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+
+  table.koifly-table {
+    table-layout: auto;
+    width: 100%;
+  }
+
+  table.koifly-table tbody tr.x-selected {
+    background-color: lighten(@main-blue, 42%);
+    color: @link-color;
+
+    &:hover {
+      background-color: lighten(@main-blue, 38%);
+    }
+  }
+
+  @media (max-width: (@medium-viewport - 1)) {
+    table.koifly-table {
+      width: auto;
+      min-width: 720px;
+    }
+  }
+}
+
+.flight-thermal-events-empty {
+  color: @dark-base;
+  padding: (@row-height * 0.2) 0;
+}

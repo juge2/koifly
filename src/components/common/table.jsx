@@ -1,5 +1,5 @@
 import React from 'react';
-import { arrayOf, bool, func, number, object, shape, string } from 'prop-types';
+import { arrayOf, bool, element, func, number, object, oneOfType, shape, string } from 'prop-types';
 import orderBy from 'lodash.orderby';
 import ColumnFilter from './column-filter';
 import Util from '../../utils/util';
@@ -29,7 +29,9 @@ export function getFilteredRows(rows, columns, columnFilters) {
     } else if (column.filter.type === 'range') {
       const dataKey = column.sortingKey || column.key;
       filtered = filtered.filter(row => {
-        const val = Number(row[dataKey]);
+        const rawValue = row[dataKey];
+        if (rawValue === null || rawValue === undefined || rawValue === '') return true;
+        const val = Number(rawValue);
         if (isNaN(val)) return true;
         if (filterValue.from !== '' && val < Number(filterValue.from)) return false;
         if (filterValue.to !== '' && val > Number(filterValue.to)) return false;
@@ -65,6 +67,30 @@ export default class Table extends React.Component {
     this.handleColumnFilterChange = this.handleColumnFilterChange.bind(this);
   }
 
+  componentDidUpdate(prevProps) {
+    if (prevProps.hiddenColumns === this.props.hiddenColumns) {
+      return;
+    }
+
+    // If the column the table is sorted by got hidden, fall back to the first
+    // visible column so the user can still see why rows are ordered this way.
+    const visibleColumns = this.getVisibleColumns();
+    const isSortedColumnVisible = visibleColumns.some(column => (column.sortingKey || column.key) === this.state.sortingField);
+
+    if (!isSortedColumnVisible && visibleColumns.length) {
+      const sortingField = visibleColumns[0].sortingKey || visibleColumns[0].key;
+      const sortingDirection = this.getDefaultSortingDirection(sortingField);
+
+      this.setState({ sortingField, sortingDirection });
+      if (this.props.storageKey) {
+        localStorage.setItem(this.props.storageKey, JSON.stringify({
+          field: sortingField,
+          direction: sortingDirection
+        }));
+      }
+    }
+  }
+
   handleSorting(newSortingField) {
     this.setState(prev => {
       let field;
@@ -97,6 +123,11 @@ export default class Table extends React.Component {
     }
   }
 
+  getVisibleColumns() {
+    const hiddenColumns = this.props.hiddenColumns || [];
+    return this.props.columns.filter(column => hiddenColumns.indexOf(column.key) === -1);
+  }
+
   getDefaultSortingDirection(fieldName) {
     let sortingDirection = true;
     for (let i = 0; i < this.props.columns.length; i++) {
@@ -117,20 +148,31 @@ export default class Table extends React.Component {
 
   getSortingRows() {
     const sortingOrder = this.state.sortingDirection ? 'asc' : 'desc';
-    const iteratees = [ row => Util.upperCaseString(row[this.state.sortingField]) ];
+    const sortingField = this.state.sortingField;
+    const isEmptyValue = value => value === null || value === undefined || value === '';
+
+    // Rows without a value are always placed at the bottom, no matter the
+    // sorting direction, so "—" does not jump to the top on descending sorts.
+    const filteredRows = this.getFilteredRows();
+    const rowsWithValues = filteredRows.filter(row => !isEmptyValue(row[sortingField]));
+    const rowsWithoutValues = filteredRows.filter(row => isEmptyValue(row[sortingField]));
+
+    const iteratees = [ row => Util.upperCaseString(row[sortingField]) ];
     const orders = [ sortingOrder ];
 
-    const sortingColumn = this.props.columns.find(({ sortingKey }) => sortingKey === this.state.sortingField);
+    const sortingColumn = this.props.columns.find(({ sortingKey }) => sortingKey === sortingField);
     if (sortingColumn && sortingColumn.secondarySortingKey) {
       iteratees.push(row => Util.upperCaseString(row[sortingColumn.secondarySortingKey]));
       orders.push(sortingOrder);
     }
 
-    return orderBy(this.getFilteredRows(), iteratees, orders);
+    return orderBy(rowsWithValues, iteratees, orders).concat(rowsWithoutValues);
   }
 
   render() {
-    const headerNodes = this.props.columns.map(column => {
+    const visibleColumns = this.getVisibleColumns();
+
+    const headerNodes = visibleColumns.map(column => {
       let arrow = '\u25bc';
       let arrowClassName = 'arrow';
       if (column.key === this.state.sortingField ||
@@ -146,15 +188,18 @@ export default class Table extends React.Component {
           key={'column-' + column.key}
           onClick={() => this.handleSorting(column.sortingKey || column.key)}
         >
-          <ColumnFilter
-            column={column}
-            rows={this.props.rows}
-            value={(this.props.columnFilters || {})[column.key]}
-            onChange={this.handleColumnFilterChange}
-            currentPilotName={this.props.currentPilotName}
-          />
-          <span className='th-label'>{column.label}</span>
-          <span className={arrowClassName}>{arrow}</span>
+          <span className='th-content'>
+            {column.icon && <span className='th-icon'>{column.icon}</span>}
+            <span className='th-label'>{column.label}</span>
+            <ColumnFilter
+              column={column}
+              rows={this.props.rows}
+              value={(this.props.columnFilters || {})[column.key]}
+              onChange={this.handleColumnFilterChange}
+              currentPilotName={this.props.currentPilotName}
+            />
+            <span className={arrowClassName}>{arrow}</span>
+          </span>
         </th>
       );
     });
@@ -163,17 +208,19 @@ export default class Table extends React.Component {
 
     const rowNodes = sortedRows.map(row => {
       const rowToDisplay = [];
-      for (let i = 0; i < this.props.columns.length; i++) {
-        const columnKey = this.props.columns[i].key;
+      for (let i = 0; i < visibleColumns.length; i++) {
+        const columnKey = visibleColumns[i].key;
         rowToDisplay.push(
           <td key={'cell-' + row.id + '-' + columnKey}>
             {Util.formatText(row[columnKey])}
           </td>
         );
       }
+      const rowClassName = row.id === this.props.selectedRowId ? 'x-selected' : undefined;
       return (
         <tr
           key={'row-' + row.id}
+          className={rowClassName}
           onClick={() => this.handleRowClick(row.id)}
         >
           {rowToDisplay}
@@ -202,12 +249,15 @@ Table.propTypes = {
     label: string.isRequired,
     defaultSortingDirection: bool.isRequired,
     sortingKey: string,
-    filter: object
+    filter: object,
+    icon: element
   })).isRequired,
   columnFilters: object,
   onColumnFilterChange: func,
   currentPilotName: string,
+  hiddenColumns: arrayOf(string),
   initialSortingField: string.isRequired,
   storageKey: string,
+  selectedRowId: oneOfType([number, string]),
   onRowClick: func
 };

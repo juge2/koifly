@@ -14,6 +14,7 @@ const MapFacade = function(mapsApi) {
   this.elevator = null;
   this.geocoder = null;
   this.flightTrack = null;
+  this.flightOverlays = [];
   this.siteMarkers = {};
   this.siteInfowindows = {};
   this.infowindowOnClickFunctions = {};
@@ -177,6 +178,62 @@ MapFacade.prototype.zoomToFlightTrack = function() {
   points.forEach(point => bounds.extend(point));
 
   this.map.fitBounds(bounds);
+};
+
+MapFacade.prototype.zoomToFlightTrackRange = function(startIndex, endIndex) {
+  if (!this.flightTrack || !this.flightTrack.getPath) {
+    return;
+  }
+
+  const points = this.flightTrack.getPath().getArray();
+  const start = Math.max(0, startIndex);
+  const end = Math.min(points.length - 1, endIndex);
+
+  if (start > end) {
+    return;
+  }
+
+  const bounds = new this.mapsApi.LatLngBounds();
+  for (let i = start; i <= end; i++) {
+    bounds.extend(points[i]);
+  }
+
+  this.map.fitBounds(bounds);
+};
+
+MapFacade.prototype.clearFlightOverlays = function() {
+  this.flightOverlays.forEach(overlay => overlay.setMap(null));
+  this.flightOverlays = [];
+};
+
+MapFacade.prototype.updateFlightOverlays = function(trackCoords, circles, selectedThermal) {
+  this.clearFlightOverlays();
+
+  if (!this.map || !trackCoords || !circles) {
+    return;
+  }
+
+  circles.forEach(circle => {
+    const path = trackCoords.slice(circle.startIndex, circle.endIndex + 1);
+    if (path.length < 2) {
+      return;
+    }
+
+    const isSelected = selectedThermal &&
+      circle.startIndex >= selectedThermal.startIndex &&
+      circle.endIndex <= selectedThermal.endIndex;
+    const overlay = new this.mapsApi.Polyline({
+      path,
+      geodesic: true,
+      strokeColor: mapConstants.CIRCLE_COLORS[circle.type] || mapConstants.CIRCLE_COLORS.flat,
+      strokeOpacity: isSelected ? 1 : 0.8,
+      strokeWeight: isSelected ? 6 : 3,
+      zIndex: isSelected ? 2 : 1
+    });
+
+    overlay.setMap(this.map);
+    this.flightOverlays.push(overlay);
+  });
 };
 
 MapFacade.prototype.moveTrackMarker = function(coords) {

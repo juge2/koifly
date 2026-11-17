@@ -9,7 +9,7 @@ export default class RowContent extends React.Component {
   render() {
     return (
       <div>
-        <Label>{this.props.label}</Label>
+        <Label>{this.props.icon}{this.props.label}</Label>
         <ValueContainer>{this.props.value}</ValueContainer>
       </div>
     );
@@ -18,6 +18,7 @@ export default class RowContent extends React.Component {
 
 
 RowContent.propTypes = {
+  icon: element,
   label: string,
   value: oneOfType([element, string, number])
 };

@@ -221,4 +221,118 @@ describe('Table component', () => {
 
     expect(handleRowClick).to.have.been.calledWith(mocks.rows[1].id);
   });
+
+  it('renders column icons and highlights the selected row', () => {
+    const columns = mocks.columns.map((column, index) => (
+      index === 0
+        ? Object.assign({}, column, { icon: <span className='test-icon'>i</span> })
+        : column
+    ));
+    const { container } = render(
+      <Table
+        rows={mocks.rows}
+        columns={columns}
+        initialSortingField={mocks.columns[1].key}
+        selectedRowId={mocks.rows[1].id}
+        onRowClick={handleRowClick}
+      />
+    );
+
+    expect(container.querySelectorAll('th .test-icon')).to.have.lengthOf(1);
+    expect(container.querySelectorAll('tbody tr.x-selected')).to.have.lengthOf(1);
+    expect(container.querySelector('tbody tr.x-selected').textContent)
+      .to.contain(mocks.rows[1][mocks.columns[1].key]);
+  });
+
+  it('renders icon, label, filter and sorting arrow in this order', () => {
+    const columns = [ {
+      key: 'firstKey',
+      label: 'First',
+      defaultSortingDirection: true,
+      filter: { type: 'select' },
+      icon: <span className='order-icon'>i</span>
+    } ];
+    const { container } = render(
+      <Table
+        rows={[ { id: 0, firstKey: 'a' } ]}
+        columns={columns}
+        initialSortingField='firstKey'
+      />
+    );
+
+    const headerChildren = Array.from(container.querySelector('th .th-content').children)
+      .map(child => child.className);
+
+    expect(headerChildren[0]).to.contain('th-icon');
+    expect(headerChildren[1]).to.contain('th-label');
+    expect(headerChildren[2]).to.contain('column-filter-wrapper');
+    expect(headerChildren[3]).to.contain('arrow');
+  });
+
+  it('renders only visible columns but keeps filters of hidden columns active', () => {
+    const columns = [
+      { key: 'name', label: 'Name', defaultSortingDirection: true },
+      {
+        key: 'formattedGroup',
+        label: 'Group',
+        defaultSortingDirection: true,
+        sortingKey: 'group',
+        filter: { type: 'select' }
+      }
+    ];
+    const rows = [
+      { id: 0, name: 'A', group: 'one', formattedGroup: 'one' },
+      { id: 1, name: 'B', group: 'two', formattedGroup: 'two' }
+    ];
+
+    const { container } = render(
+      <Table
+        rows={rows}
+        columns={columns}
+        hiddenColumns={[ 'formattedGroup' ]}
+        columnFilters={{ formattedGroup: 'two' }}
+        initialSortingField='name'
+      />
+    );
+
+    expect(container.querySelectorAll('th')).to.have.lengthOf(1);
+    const bodyRows = container.querySelectorAll('tbody tr');
+    expect(bodyRows).to.have.lengthOf(1);
+    expect(bodyRows[0].querySelectorAll('td')).to.have.lengthOf(1);
+    expect(bodyRows[0].textContent).to.contain('B');
+  });
+
+  it('places rows without a value at the bottom in both sorting directions', () => {
+    const columns = [ {
+      key: 'value',
+      label: 'Value',
+      defaultSortingDirection: true,
+      sortingKey: 'sortValue'
+    } ];
+    const rows = [
+      { id: 0, value: '3', sortValue: 3 },
+      { id: 1, value: null, sortValue: null },
+      { id: 2, value: '1', sortValue: 1 },
+      { id: 3, value: '0', sortValue: 0 }
+    ];
+
+    const { container } = render(
+      <Table rows={rows} columns={columns} initialSortingField='sortValue'/>
+    );
+
+    let bodyRows = container.querySelectorAll('tbody tr');
+    expect(bodyRows).to.have.lengthOf(4);
+    expect(bodyRows[0].textContent).to.equal('0');
+    expect(bodyRows[1].textContent).to.equal('1');
+    expect(bodyRows[2].textContent).to.equal('3');
+    expect(bodyRows[3].textContent).to.equal('—');
+
+    fireEvent.click(container.querySelector('th'));
+
+    bodyRows = container.querySelectorAll('tbody tr');
+    expect(bodyRows[0].textContent).to.equal('3');
+    expect(bodyRows[1].textContent).to.equal('1');
+    expect(bodyRows[2].textContent).to.equal('0');
+    expect(bodyRows[3].textContent).to.equal('—');
+  });
 });

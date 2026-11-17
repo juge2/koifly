@@ -90,6 +90,13 @@ const Pilot = db.define(
       defaultValue: true
     },
 
+    metricIconStyle: {
+      type: Sequelize.ENUM('colored', 'monochrome'), // eslint-disable-line new-cap
+      allowNull: false,
+      defaultValue: 'colored',
+      validate: { isIn: [ ['colored', 'monochrome'] ] }
+    },
+
     token: {
       type: Sequelize.STRING(64), // eslint-disable-line new-cap
       allowNull: true,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { arrayOf, bool } from 'prop-types';
+import { arrayOf, bool, object } from 'prop-types';
 import { coordinatesPropType } from '../../../constants/prop-types';
 import mapConstants from '../../../constants/map-constants';
 import MapFacade from '../../../utils/map-facade';
@@ -22,12 +22,30 @@ export default class TrackMap extends React.Component {
   }
 
   componentDidUpdate(prevProps) {
-    if (this.mapFacade && prevProps.trackCoords !== this.props.trackCoords) {
+    const trackChanged = prevProps.trackCoords !== this.props.trackCoords;
+    if (this.mapFacade && trackChanged) {
       this.mapFacade.updateFlightTrack(this.props.trackCoords);
     }
 
     if (!this.mapFacade) {
       return;
+    }
+
+    const circlesChanged = prevProps.circles !== this.props.circles;
+    const selectionChanged = prevProps.selectedThermal !== this.props.selectedThermal;
+    if (trackChanged || circlesChanged || selectionChanged) {
+      this.mapFacade.updateFlightOverlays(
+        this.props.trackCoords,
+        this.props.circles,
+        this.props.selectedThermal
+      );
+    }
+
+    if (selectionChanged && this.props.selectedThermal) {
+      this.mapFacade.zoomToFlightTrackRange(
+        this.props.selectedThermal.startIndex,
+        this.props.selectedThermal.endIndex
+      );
     }
 
     if (!this.props.markerCoords) {
@@ -56,6 +74,11 @@ export default class TrackMap extends React.Component {
 
     if (this.props.trackCoords) {
       this.mapFacade.createFlightTrack(this.props.trackCoords);
+      this.mapFacade.updateFlightOverlays(
+        this.props.trackCoords,
+        this.props.circles,
+        this.props.selectedThermal
+      );
     }
     if (this.props.markerCoords) {
       this.mapFacade.moveTrackMarker(this.props.markerCoords);
@@ -75,11 +98,15 @@ export default class TrackMap extends React.Component {
 
 
 TrackMap.defaultProps = {
-  isFullScreen: false
+  circles: null,
+  isFullScreen: false,
+  selectedThermal: null
 };
 
 TrackMap.propTypes = {
+  circles: arrayOf(object),
   isFullScreen: bool,
   markerCoords: coordinatesPropType,
+  selectedThermal: object,
   trackCoords: arrayOf(coordinatesPropType).isRequired
 };

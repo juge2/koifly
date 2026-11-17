@@ -3,9 +3,12 @@ import Altitude from '../../utils/altitude';
 import Button from '../common/buttons/button';
 import dataService from '../../services/data-service';
 import DesktopTopGrid from '../common/grids/desktop-top-grid';
+import Distance from '../../utils/distance';
 import EmptyList from '../common/empty-list';
 import ErrorBox from '../common/notice/error-box';
 import FlightModel from '../../models/flight';
+import FlightListColumnsMenu from './flight-list-columns-menu';
+import MetricIcon from './metric-icon';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
 import navigationService from '../../services/navigation-service';
@@ -15,22 +18,50 @@ import Table, { getFilteredRows } from '../common/table';
 import Util from '../../utils/util';
 import View from '../common/view';
 
+require('./flight-list-view.less');
+
+const HIDDEN_COLUMNS_STORAGE_KEY = 'koifly-flight-hidden-columns';
+const COLUMN_ORDER_STORAGE_KEY = 'koifly-flight-column-order';
+
+// The overview opens with the classic logbook columns. Every additional
+// statistic is available through the "Columns" menu.
+const DEFAULT_VISIBLE_COLUMN_KEYS = [
+  'formattedDate',
+  'siteName',
+  'formattedAltitude',
+  'formattedAirtime'
+];
+
+const formatCount = value => (value !== null && value !== undefined) ? String(value) : null;
+
 
 export default class FlightListView extends React.Component {
   constructor() {
     super();
     let saved;
+    let hiddenColumns;
+    let columnOrder;
     try {
       saved = JSON.parse(localStorage.getItem('koifly-flight-column-filters'));
+
+      // `null` means the user never changed the columns, so use the default
+      // visible set. An empty array means the user chose to show everything.
+      const storedHiddenColumns = localStorage.getItem(HIDDEN_COLUMNS_STORAGE_KEY);
+      hiddenColumns = storedHiddenColumns === null ? null : JSON.parse(storedHiddenColumns);
+      columnOrder = JSON.parse(localStorage.getItem(COLUMN_ORDER_STORAGE_KEY));
     } catch (e) { /* ignore */ }
     this.state = {
       items: null,
       loadingError: null,
-      columnFilters: saved || {}
+      columnFilters: saved || {},
+      hiddenColumns: Array.isArray(hiddenColumns) ? hiddenColumns : null,
+      columnOrder: Array.isArray(columnOrder) ? columnOrder : []
     };
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.handleColumnFilterChange = this.handleColumnFilterChange.bind(this);
+    this.handleHiddenColumnsChange = this.handleHiddenColumnsChange.bind(this);
+    this.handleColumnOrderChange = this.handleColumnOrderChange.bind(this);
     this.handleRowClick = this.handleRowClick.bind(this);
   }
 
@@ -40,6 +71,20 @@ export default class FlightListView extends React.Component {
       localStorage.setItem('koifly-flight-column-filters', JSON.stringify(columnFilters));
       return { columnFilters };
     });
+  }
+
+  handleHiddenColumnsChange(hiddenColumns) {
+    try {
+      localStorage.setItem(HIDDEN_COLUMNS_STORAGE_KEY, JSON.stringify(hiddenColumns));
+    } catch (e) { /* ignore */ }
+    this.setState({ hiddenColumns });
+  }
+
+  handleColumnOrderChange(columnOrder) {
+    try {
+      localStorage.setItem(COLUMN_ORDER_STORAGE_KEY, JSON.stringify(columnOrder));
+    } catch (e) { /* ignore */ }
+    this.setState({ columnOrder });
   }
 
   /**
@@ -78,35 +123,212 @@ export default class FlightListView extends React.Component {
         defaultSortingDirection: false,
         sortingKey: 'dateNum',
         secondarySortingKey: 'time',
-        filter: { type: 'range', format: 'date' }
+        filter: { type: 'range', format: 'date' },
+        icon: <MetricIcon name='date' size='small'/>
       },
       {
         key: 'siteName',
         label: 'Site',
         defaultSortingDirection: true,
-        filter: { type: 'select' }
+        filter: { type: 'select' },
+        icon: <MetricIcon name='site' size='small'/>
       },
       {
         key: 'pilotName',
         label: 'Pilot',
         defaultSortingDirection: true,
-        filter: { type: 'select' }
+        filter: { type: 'select' },
+        icon: <MetricIcon name='pilot' size='small'/>
+      },
+      {
+        key: 'formattedGliderName',
+        label: 'Glider',
+        defaultSortingDirection: true,
+        sortingKey: 'gliderName',
+        filter: { type: 'select' },
+        icon: <MetricIcon name='glider' size='small'/>
       },
       {
         key: 'formattedAltitude',
         label: 'Altitude',
         defaultSortingDirection: false,
         sortingKey: 'altitude',
-        filter: { type: 'range' }
+        filter: { type: 'range' },
+        icon: <MetricIcon name='maxAltitude' size='small'/>
       },
       {
         key: 'formattedAirtime',
         label: 'Airtime',
         defaultSortingDirection: false,
         sortingKey: 'airtime',
-        filter: { type: 'range' }
+        filter: { type: 'range' },
+        icon: <MetricIcon name='airtime' size='small'/>
+      },
+      {
+        key: 'formattedMaxAltitude',
+        label: 'Max altitude',
+        defaultSortingDirection: false,
+        sortingKey: 'maxAltitude',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='maxAltitude' size='small'/>
+      },
+      {
+        key: 'formattedAltitudeAboveLaunch',
+        label: 'Above launch',
+        defaultSortingDirection: false,
+        sortingKey: 'altitudeAboveLaunch',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='aboveLaunch' size='small'/>
+      },
+      {
+        key: 'formattedAltitudeGain',
+        label: 'Altitude gain',
+        defaultSortingDirection: false,
+        sortingKey: 'altitudeGain',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='altitudeGain' size='small'/>
+      },
+      {
+        key: 'formattedTowClimb',
+        label: 'Tow climb',
+        defaultSortingDirection: false,
+        sortingKey: 'towClimb',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='towClimb' size='small'/>
+      },
+      {
+        key: 'formattedGroundDistance',
+        label: 'Ground distance',
+        defaultSortingDirection: false,
+        sortingKey: 'groundDistance',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='groundDistance' size='small'/>
+      },
+      {
+        key: 'formattedAverageGroundSpeed',
+        label: 'Avg ground speed',
+        defaultSortingDirection: false,
+        sortingKey: 'averageGroundSpeed',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='groundSpeed' size='small'/>
+      },
+      {
+        key: 'formattedCircleCount',
+        label: 'Circles',
+        defaultSortingDirection: false,
+        sortingKey: 'circleCount',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='totalCircles' size='small'/>
+      },
+      {
+        key: 'formattedLeftCircleCount',
+        label: 'Left circles',
+        defaultSortingDirection: false,
+        sortingKey: 'leftCircleCount',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='leftRightCircles' size='small'/>
+      },
+      {
+        key: 'formattedRightCircleCount',
+        label: 'Right circles',
+        defaultSortingDirection: false,
+        sortingKey: 'rightCircleCount',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='leftRightCircles' size='small'/>
+      },
+      {
+        key: 'formattedFlatCircleCount',
+        label: 'Flat circles',
+        defaultSortingDirection: false,
+        sortingKey: 'flatCircleCount',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='flatCircle' tone='flat' size='small'/>
+      },
+      {
+        key: 'formattedThermalCircleCount',
+        label: 'Thermal circles',
+        defaultSortingDirection: false,
+        sortingKey: 'thermalCircleCount',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='thermalCircle' tone='thermal' size='small'/>
+      },
+      {
+        key: 'formattedDownCircleCount',
+        label: 'Down circles',
+        defaultSortingDirection: false,
+        sortingKey: 'downCircleCount',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='downCircle' tone='down' size='small'/>
+      },
+      {
+        key: 'formattedSpiralCircleCount',
+        label: 'Spiral circles',
+        defaultSortingDirection: false,
+        sortingKey: 'spiralCircleCount',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='spiralCircle' tone='spiral' size='small'/>
+      },
+      {
+        key: 'formattedThermalEventCount',
+        label: 'Thermal events',
+        defaultSortingDirection: false,
+        sortingKey: 'thermalEventCount',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='thermalEvents' tone='thermal' size='small'/>
+      },
+      {
+        key: 'formattedThermalGainAvg',
+        label: 'Avg thermal gain',
+        defaultSortingDirection: false,
+        sortingKey: 'thermalGainAvg',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='avgThermalGain' tone='thermal' size='small'/>
+      },
+      {
+        key: 'formattedThermalGainMax',
+        label: 'Max thermal gain',
+        defaultSortingDirection: false,
+        sortingKey: 'thermalGainMax',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='maxThermalGain' tone='thermal' size='small'/>
       }
     ];
+  }
+
+  getHiddenColumns() {
+    if (this.state.hiddenColumns !== null) {
+      return this.state.hiddenColumns;
+    }
+
+    return this.getColumns()
+      .map(column => column.key)
+      .filter(key => DEFAULT_VISIBLE_COLUMN_KEYS.indexOf(key) === -1);
+  }
+
+  getOrderedColumns() {
+    const columns = this.getColumns();
+    const columnsByKey = {};
+    columns.forEach(column => {
+      columnsByKey[column.key] = column;
+    });
+
+    const orderedColumns = [];
+    (this.state.columnOrder || []).forEach(key => {
+      if (columnsByKey[key]) {
+        orderedColumns.push(columnsByKey[key]);
+        delete columnsByKey[key];
+      }
+    });
+
+    // Append columns that are missing from a saved order (e.g. after adding
+    // a new statistic column) so they still show up.
+    columns.forEach(column => {
+      if (columnsByKey[column.key]) {
+        orderedColumns.push(column);
+      }
+    });
+
+    return orderedColumns;
   }
 
   getRows() {
@@ -114,8 +336,25 @@ export default class FlightListView extends React.Component {
       Object.assign({}, flight, {
         dateNum: Number(flight.date.replace(/-/g, '')),
         formattedDate: Util.formatDateAndTime(flight.date, flight.time),
+        formattedGliderName: Util.formatText(flight.gliderName),
         formattedAltitude: Altitude.formatAltitudeShort(flight.altitude),
-        formattedAirtime: Util.formatTime(flight.airtime)
+        formattedAirtime: Util.formatTime(flight.airtime),
+        formattedMaxAltitude: Altitude.formatAltitudeShort(flight.maxAltitude),
+        formattedAltitudeAboveLaunch: Altitude.formatAltitudeShort(flight.altitudeAboveLaunch),
+        formattedAltitudeGain: Altitude.formatAltitudeShort(flight.altitudeGain),
+        formattedTowClimb: Altitude.formatAltitudeShort(flight.towClimb),
+        formattedGroundDistance: Distance.formatDistance(flight.groundDistance),
+        formattedAverageGroundSpeed: Distance.formatSpeed(flight.averageGroundSpeed),
+        formattedCircleCount: formatCount(flight.circleCount),
+        formattedLeftCircleCount: formatCount(flight.leftCircleCount),
+        formattedRightCircleCount: formatCount(flight.rightCircleCount),
+        formattedFlatCircleCount: formatCount(flight.flatCircleCount),
+        formattedThermalCircleCount: formatCount(flight.thermalCircleCount),
+        formattedDownCircleCount: formatCount(flight.downCircleCount),
+        formattedSpiralCircleCount: formatCount(flight.spiralCircleCount),
+        formattedThermalEventCount: formatCount(flight.thermalEventCount),
+        formattedThermalGainAvg: Altitude.formatAltitudeShort(flight.thermalGainAvg),
+        formattedThermalGainMax: Altitude.formatAltitudeShort(flight.thermalGainMax)
       })
     ));
   }
@@ -177,22 +416,37 @@ export default class FlightListView extends React.Component {
     );
   }
 
+  renderColumnsMenu() {
+    return (
+      <FlightListColumnsMenu
+        columns={this.getOrderedColumns()}
+        hiddenColumns={this.getHiddenColumns()}
+        columnFilters={this.state.columnFilters}
+        onChange={this.handleHiddenColumnsChange}
+        onReorder={this.handleColumnOrderChange}
+      />
+    );
+  }
+
   renderTable() {
-    const columns = this.getColumns();
+    const columns = this.getOrderedColumns();
     const rows = this.getRows();
     const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
 
     return (
-      <Table
-        columns={columns}
-        rows={rows}
-        columnFilters={this.state.columnFilters}
-        onColumnFilterChange={this.handleColumnFilterChange}
-        currentPilotName={currentPilotName}
-        initialSortingField='date'
-        storageKey='koifly-flight-sorting'
-        onRowClick={this.handleRowClick}
-      />
+      <div className='flight-list-table'>
+        <Table
+          columns={columns}
+          rows={rows}
+          hiddenColumns={this.getHiddenColumns()}
+          columnFilters={this.state.columnFilters}
+          onColumnFilterChange={this.handleColumnFilterChange}
+          currentPilotName={currentPilotName}
+          initialSortingField='date'
+          storageKey='koifly-flight-sorting'
+          onRowClick={this.handleRowClick}
+        />
+      </div>
     );
   }
 
@@ -214,10 +468,16 @@ export default class FlightListView extends React.Component {
         <Section>
           <DesktopTopGrid
             leftElement={this.renderAddItemButton()}
-            rightElement={this.renderFlightCounter()}
+            rightElement={(
+              <div className='flight-list-top-right'>
+                {this.renderColumnsMenu()}
+                {this.renderFlightCounter()}
+              </div>
+            )}
           />
           <div className='flight-count-row'>
             {this.renderFlightCounter()}
+            {this.renderColumnsMenu()}
           </div>
           {content}
           {this.renderLoader()}

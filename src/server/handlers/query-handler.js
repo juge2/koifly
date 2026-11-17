@@ -160,6 +160,16 @@ function addFlightMetrics(data, pilot) {
     data.averageGroundSpeed = null;
     data.altitudeGain = null;
     data.towClimb = null;
+    data.circleCount = null;
+    data.leftCircleCount = null;
+    data.rightCircleCount = null;
+    data.flatCircleCount = null;
+    data.thermalCircleCount = null;
+    data.downCircleCount = null;
+    data.spiralCircleCount = null;
+    data.thermalEventCount = null;
+    data.thermalGainAvg = null;
+    data.thermalGainMax = null;
     return Promise.resolve();
   }
 
@@ -315,6 +325,11 @@ function savePilotInfo(data, pilot) {
     ? previousExcludeTowClimb
     : (data.excludeTowClimb === true || data.excludeTowClimb === 'true');
 
+  const previousMetricIconStyle = pilot.metricIconStyle || 'colored';
+  const metricIconStyle = (data.metricIconStyle === 'colored' || data.metricIconStyle === 'monochrome')
+    ? data.metricIconStyle
+    : previousMetricIconStyle;
+
   // Make sure that we updating the information that user is allowed to update
   data = {
     userName: data.userName,
@@ -322,7 +337,8 @@ function savePilotInfo(data, pilot) {
     initialAirtime: data.initialAirtime,
     altitudeUnit: data.altitudeUnit,
     distanceUnit: data.distanceUnit,
-    excludeTowClimb
+    excludeTowClimb,
+    metricIconStyle
   };
 
   return pilot

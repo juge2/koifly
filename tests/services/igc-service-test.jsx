@@ -2,6 +2,349 @@
 import { expect } from 'chai';
 import igcService from '../../src/services/igc-service';
 
+const makeSquareTrack = ({
+  circles = 1,
+  direction = 'right',
+  altitudeStep = 20,
+  secondsPerLeg = 10,
+  sizeMeters = 100,
+  baseLat = 45,
+  baseLng = 10,
+  startAltitude = 100,
+  startTime = 0
+} = {}) => {
+  const latStep = sizeMeters / 111320;
+  const lngStep = sizeMeters / (111320 * Math.cos(baseLat * Math.PI / 180));
+  const turnDirections = direction === 'right'
+    ? [ 'east', 'south', 'west', 'north' ]
+    : [ 'west', 'south', 'east', 'north' ];
+  const legs = [ 'north' ];
+
+  for (let i = 0; i < circles; i++) {
+    legs.push(...turnDirections);
+  }
+
+  const altitudePerLeg = altitudeStep / 4;
+  const points = [ {
+    lat: baseLat,
+    lng: baseLng,
+    altitude: startAltitude,
+    airtimeInSeconds: startTime
+  } ];
+  let lat = baseLat;
+  let lng = baseLng;
+  let altitude = startAltitude;
+
+  legs.forEach((leg, index) => {
+    if (leg === 'north') {
+      lat += latStep;
+    } else if (leg === 'south') {
+      lat -= latStep;
+    } else if (leg === 'east') {
+      lng += lngStep;
+    } else {
+      lng -= lngStep;
+    }
+    altitude += altitudePerLeg;
+
+    points.push({
+      lat,
+      lng,
+      altitude,
+      airtimeInSeconds: startTime + (index + 1) * secondsPerLeg
+    });
+  });
+
+  return points;
+};
+
+const makeTurnTrack = (turns, { segmentMeters = 10, secondsPerSegment = 10, altitude = 100 } = {}) => {
+  const latStep = segmentMeters / 111320;
+  const points = [ { lat: 45, lng: 10, altitude, airtimeInSeconds: 0 } ];
+  let lat = 45;
+  let lng = 10;
+  let bearing = 0;
+
+  lat += latStep;
+  points.push({ lat, lng, altitude, airtimeInSeconds: secondsPerSegment });
+
+  turns.forEach((turn, index) => {
+    bearing += turn;
+    const bearingInRadians = bearing * Math.PI / 180;
+    lat += latStep * Math.cos(bearingInRadians);
+    lng += (segmentMeters / (111320 * Math.cos(lat * Math.PI / 180))) * Math.sin(bearingInRadians);
+
+    points.push({
+      lat,
+      lng,
+      altitude,
+      airtimeInSeconds: (index + 2) * secondsPerSegment
+    });
+  });
+
+  return points;
+};
+
+const makeAltitudePoints = altitudes => altitudes.map((altitude, index) => ({
+  altitude,
+  airtimeInSeconds: index * 10
+}));
+
+const makeThermalCircle = startIndex => ({
+  startIndex,
+  endIndex: startIndex + 2,
+  startTime: startIndex * 10,
+  endTime: (startIndex + 2) * 10,
+  direction: 'right',
+  type: 'thermal'
+});
+
+describe('igcService circle analysis', () => {
+  it('detects a right circle and classifies it as thermal', () => {
+    const circles = igcService.getCircles(makeSquareTrack({ circles: 1 }));
+
+    expect(circles).to.have.length(1);
+    expect(circles[0]).to.include({
+      startIndex: 1,
+      endIndex: 5,
+      direction: 'right',
+      type: 'thermal'
+    });
+    expect(circles[0].altitudeChange).to.be.closeTo(20, 0.000001);
+  });
+
+  it('detects a left circle', () => {
+    const circles = igcService.getCircles(makeSquareTrack({ circles: 1, direction: 'left' }));
+
+    expect(circles).to.have.length(1);
+    expect(circles[0].direction).to.equal('left');
+  });
+
+  it('resamples track points at least three seconds apart', () => {
+    const flightPoints = Array.from({ length: 7 }, (unused, airtimeInSeconds) => ({
+      lat: 45,
+      lng: 10,
+      altitude: 100,
+      airtimeInSeconds
+    }));
+
+    const trackPoints = igcService.getCircleTrackPoints(flightPoints);
+
+    expect(trackPoints.map(trackPoint => trackPoint.index)).to.deep.equal([0, 3, 6]);
+  });
+
+  it('calculates circle diameter after removing wind drift', () => {
+    const radius = 25;
+    const windSpeed = 2;
+    const lngScale = 111320 * Math.cos(45 * Math.PI / 180);
+    const flightPoints = [];
+
+    for (let time = 0; time <= 60; time += 5) {
+      const angle = (time / 60) * 2 * Math.PI;
+      flightPoints.push({
+        lat: 45 + (radius * Math.cos(angle)) / 111320,
+        lng: 10 + (radius * Math.sin(angle) + windSpeed * time) / lngScale,
+        altitude: 100,
+        airtimeInSeconds: time
+      });
+    }
+
+    const diameter = igcService.getCircleDiameter(flightPoints, 0, flightPoints.length - 1);
+
+    expect(diameter).to.be.closeTo(radius * 2, 1);
+  });
+
+  it('classifies flat, down, spiral and thermal circles by average climb rate', () => {
+    const cases = [
+      { altitudeStep: 0, type: 'flat' },
+      { altitudeStep: 12, type: 'flat' },
+      { altitudeStep: -12, type: 'flat' },
+      { altitudeStep: -20, type: 'down' },
+      { altitudeStep: -200, type: 'spiral' },
+      { altitudeStep: 20, type: 'thermal' }
+    ];
+
+    cases.forEach(({ altitudeStep, type }) => {
+      const circles = igcService.getCircles(makeSquareTrack({ circles: 1, altitudeStep }));
+      expect(circles[0].type).to.equal(type);
+    });
+  });
+
+  it('uses the exact average climb rate boundaries', () => {
+    expect(igcService.getCircleType(0.31)).to.equal('thermal');
+    expect(igcService.getCircleType(0.3)).to.equal('flat');
+    expect(igcService.getCircleType(-0.3)).to.equal('flat');
+    expect(igcService.getCircleType(-0.31)).to.equal('down');
+    expect(igcService.getCircleType(-4.99)).to.equal('down');
+    expect(igcService.getCircleType(-5)).to.equal('spiral');
+  });
+
+  it('detects a full circle when all consecutive turns go the same way', () => {
+    const circles = igcService.getCircles(makeTurnTrack([ 90, 90, 90, 90 ]));
+
+    expect(circles).to.have.length(1);
+    expect(circles[0].direction).to.equal('right');
+    expect(circles[0]).to.include({ startIndex: 1, endIndex: 5 });
+  });
+
+  it('stops a circle when the turn direction changes', () => {
+    const circles = igcService.getCircles(makeTurnTrack([ 100, 100, 100, 50, -60, 20 ]));
+
+    expect(circles).to.have.length(0);
+  });
+
+  it('tolerates a brief turn-direction glitch', () => {
+    const circles = igcService.getCircles(makeTurnTrack([ 100, 100, -10, 100, 100 ]));
+
+    expect(circles).to.have.length(1);
+    expect(circles[0].direction).to.equal('right');
+  });
+
+  it('starts a new circle after a direction change', () => {
+    const circles = igcService.getCircles(makeTurnTrack([ 100, 100, -10, -90, -90, -90, -90 ]));
+
+    expect(circles).to.have.length(1);
+    expect(circles[0].direction).to.equal('left');
+  });
+
+  it('groups three or more consecutive thermal circles into a thermal event', () => {
+    const points = makeSquareTrack({ circles: 3 });
+    const analysis = igcService.getCircleAnalysis(points);
+
+    expect(analysis.summary.circleCount).to.equal(3);
+    expect(analysis.summary.thermalEventCount).to.equal(1);
+    expect(analysis.summary.thermalGainMax).to.be.closeTo(60, 0.000001);
+    expect(analysis.thermals[0]).to.include({ circleCount: 3, direction: 'right' });
+  });
+
+  it('does not create a thermal event from two thermal circles', () => {
+    const analysis = igcService.getCircleAnalysis(makeSquareTrack({ circles: 2 }));
+
+    expect(analysis.summary.thermalCircleCount).to.equal(2);
+    expect(analysis.summary.thermalEventCount).to.equal(0);
+    expect(analysis.summary.thermalGainMax).to.equal(null);
+  });
+
+  it('summarizes circle counts and thermal gains', () => {
+    const circles = [
+      { direction: 'right', type: 'thermal' },
+      { direction: 'right', type: 'thermal' },
+      { direction: 'left', type: 'thermal' },
+      { direction: 'right', type: 'flat' },
+      { direction: 'left', type: 'down' },
+      { direction: 'right', type: 'spiral' }
+    ];
+    const summary = igcService.summarizeCircles(circles, [ { gain: 30 }, { gain: 50 } ]);
+
+    expect(summary).to.include({
+      circleCount: 6,
+      leftCircleCount: 2,
+      rightCircleCount: 4,
+      flatCircleCount: 1,
+      thermalCircleCount: 3,
+      downCircleCount: 1,
+      spiralCircleCount: 1,
+      thermalEventCount: 2
+    });
+    expect(summary.thermalGainAvg).to.equal(40);
+    expect(summary.thermalGainMax).to.equal(50);
+  });
+
+  it('summarizes average, minimum and maximum circle diameter', () => {
+    const circles = [
+      { direction: 'right', type: 'flat', diameter: 40 },
+      { direction: 'left', type: 'flat', diameter: 60 },
+      { direction: 'right', type: 'flat', diameter: 80 }
+    ];
+    const summary = igcService.summarizeCircles(circles, []);
+
+    expect(summary).to.include({
+      averageCircleDiameter: 60,
+      minCircleDiameter: 40,
+      maxCircleDiameter: 80
+    });
+  });
+
+  it('returns empty circle metrics when there are no circles', () => {
+    const metrics = igcService.getCircleMetrics([
+      { lat: 45, lng: 10, altitude: 100, airtimeInSeconds: 0 },
+      { lat: 45.001, lng: 10, altitude: 110, airtimeInSeconds: 10 }
+    ]);
+
+    expect(metrics).to.include({
+      circleCount: 0,
+      leftCircleCount: 0,
+      rightCircleCount: 0,
+      flatCircleCount: 0,
+      thermalCircleCount: 0,
+      downCircleCount: 0,
+      spiralCircleCount: 0,
+      thermalEventCount: 0
+    });
+    expect(metrics.thermalGainAvg).to.equal(null);
+    expect(metrics.thermalGainMax).to.equal(null);
+    expect(metrics.averageCircleDiameter).to.equal(null);
+    expect(metrics.minCircleDiameter).to.equal(null);
+    expect(metrics.maxCircleDiameter).to.equal(null);
+  });
+
+  it('ends a thermal event at the next altitude plateau', () => {
+    const points = makeAltitudePoints([
+      100, 105, 110, 115, 120, 125, 130,
+      130, 130, 130, 130, 130, 130, 130, 130
+    ]);
+    const circles = [ makeThermalCircle(0), makeThermalCircle(2), makeThermalCircle(4) ];
+
+    const thermals = igcService.getThermalEvents(circles, points);
+
+    expect(thermals).to.have.length(1);
+    expect(thermals[0]).to.include({ startIndex: 0, endIndex: 6, circleCount: 3 });
+    expect(thermals[0].gain).to.equal(30);
+  });
+
+  it('starts a new thermal event after a plateau', () => {
+    const points = makeAltitudePoints([
+      100, 105, 110, 115, 120, 125, 130,
+      130, 130, 130,
+      100, 100, 100,
+      100, 105, 110, 115, 120, 125, 130,
+      130, 130, 130
+    ]);
+    const circles = [
+      makeThermalCircle(0), makeThermalCircle(2), makeThermalCircle(4),
+      makeThermalCircle(13), makeThermalCircle(15), makeThermalCircle(17)
+    ];
+
+    const thermals = igcService.getThermalEvents(circles, points);
+
+    expect(thermals).to.have.length(2);
+    expect(thermals[0]).to.include({ startIndex: 0, endIndex: 6 });
+    expect(thermals[1]).to.include({ startIndex: 13, endIndex: 19 });
+    expect(thermals[1].gain).to.equal(30);
+  });
+
+  it('splits thermal events separated by a long glide', () => {
+    const points = makeAltitudePoints([
+      100, 105, 110, 115, 120, 125, 130,
+      130, 130, 130,
+      100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+      100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+      100, 105, 110, 115, 120, 125, 130,
+      130, 130, 130
+    ]);
+    const circles = [
+      makeThermalCircle(0), makeThermalCircle(2), makeThermalCircle(4),
+      makeThermalCircle(30), makeThermalCircle(32), makeThermalCircle(34)
+    ];
+
+    const thermals = igcService.getThermalEvents(circles, points);
+
+    expect(thermals).to.have.length(2);
+    expect(thermals[0]).to.include({ startIndex: 0, endIndex: 6 });
+    expect(thermals[1]).to.include({ startIndex: 30, endIndex: 36 });
+  });
+});
+
 describe('igcService.getFlightMetrics', () => {
   const metersPerDegree = 6371000 * Math.PI / 180;
 
@@ -138,6 +481,31 @@ describe('igcService.getFlightMetrics', () => {
       const { altitudeGain } = igcService.getFlightMetrics(plateauFlightPoints, { launchType: 'winch' });
 
       expect(altitudeGain).to.equal(50);
+    });
+
+    it('ends the tow at the first circle when the climb continues', () => {
+      const climbPoints = [
+        { lat: 45, lng: 10, altitude: 100, airtimeInSeconds: 0 },
+        { lat: 45.001, lng: 10, altitude: 150, airtimeInSeconds: 10 },
+        { lat: 45.002, lng: 10, altitude: 250, airtimeInSeconds: 20 },
+        { lat: 45.003, lng: 10, altitude: 350, airtimeInSeconds: 30 }
+      ];
+      const circlePoints = makeSquareTrack({
+        baseLat: 45.003,
+        baseLng: 10,
+        startAltitude: 350,
+        startTime: 30,
+        circles: 1,
+        altitudeStep: 10
+      });
+      const flightPoints = climbPoints.concat(circlePoints.slice(1));
+      const circles = igcService.getCircles(flightPoints);
+      const releaseIndex = circles[0].startIndex;
+      const { towClimb, altitudeGain } = igcService.getFlightMetrics(flightPoints, { launchType: 'winch' });
+
+      expect(circles).to.have.length(1);
+      expect(towClimb).to.be.closeTo(flightPoints[releaseIndex].altitude - flightPoints[0].altitude, 0.000001);
+      expect(altitudeGain).to.be.closeTo(10, 0.000001);
     });
   });
 });

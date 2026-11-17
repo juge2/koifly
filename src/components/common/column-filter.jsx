@@ -275,7 +275,11 @@ export default class ColumnFilter extends React.Component {
     let max = -Infinity;
 
     rows.forEach(row => {
-      const v = Number(row[dataKey]);
+      const rawValue = row[dataKey];
+      if (rawValue === null || rawValue === undefined || rawValue === '') {
+        return;
+      }
+      const v = Number(rawValue);
       if (!isNaN(v)) {
         if (v < min) min = v;
         if (v > max) max = v;

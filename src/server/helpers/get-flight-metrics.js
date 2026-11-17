@@ -12,5 +12,8 @@ import igcService from '../../services/igc-service';
  */
 export default function getFlightMetrics(igc, { altitudeUnit, launchType, excludeTowClimb }) {
   const { flightPoints } = igcService.getIgcTrackDetails(igc, altitudeUnit);
-  return igcService.getFlightMetrics(flightPoints, { launchType, excludeTowClimb });
+  const circles = igcService.getCircles(flightPoints);
+  const metrics = igcService.getFlightMetrics(flightPoints, { launchType, excludeTowClimb, circles });
+
+  return Object.assign(metrics, igcService.getCircleMetrics(flightPoints, { circles }));
 }

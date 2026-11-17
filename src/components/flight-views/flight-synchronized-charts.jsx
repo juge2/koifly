@@ -1,5 +1,5 @@
 import React from 'react';
-import { arrayOf, func, number, shape, string } from 'prop-types';
+import { arrayOf, func, number, object, shape, string } from 'prop-types';
 import Altitude from '../../utils/altitude';
 import chartService from '../../services/chart-service';
 import Distance from '../../utils/distance';
@@ -58,6 +58,12 @@ export default class FlightSynchronizedCharts extends React.Component {
     if (prevProps.flightPoints !== this.props.flightPoints) {
       this.recreateCharts();
       return;
+    }
+
+    if (prevProps.thermals !== this.props.thermals) {
+      this.recreateCharts();
+    } else if (prevProps.selectedThermalIndex !== this.props.selectedThermalIndex) {
+      this.updateSelectedThermalBand();
     }
 
     if (prevProps.highlightedIndex !== this.props.highlightedIndex) {
@@ -210,6 +216,70 @@ export default class FlightSynchronizedCharts extends React.Component {
     this.highlightPoint(this.props.highlightedIndex);
   }
 
+  getThermalBand(thermal, index, isSelected) {
+    const points = this.props.flightPoints || [];
+    const fromPoint = points[thermal.startIndex];
+    const toPoint = points[thermal.endIndex];
+
+    if (!fromPoint || !toPoint) {
+      return null;
+    }
+
+    return {
+      id: isSelected ? 'koi-selected-thermal' : `koi-thermal-${index}`,
+      from: fromPoint.airtimeInSeconds,
+      to: toPoint.airtimeInSeconds,
+      color: isSelected ? 'rgba(65, 166, 105, 0.35)' : 'rgba(65, 166, 105, 0.15)',
+      borderColor: isSelected ? '#41A669' : undefined,
+      borderWidth: isSelected ? 1 : 0,
+      zIndex: isSelected ? 1 : 0
+    };
+  }
+
+  getThermalPlotBands() {
+    const bands = (this.props.thermals || [])
+      .map((thermal, index) => this.getThermalBand(thermal, index, false))
+      .filter(band => band);
+    const selectedBand = this.getSelectedThermalBand();
+
+    if (selectedBand) {
+      bands.push(selectedBand);
+    }
+
+    return bands;
+  }
+
+  getSelectedThermalBand() {
+    const thermals = this.props.thermals || [];
+    const thermal = thermals[this.props.selectedThermalIndex];
+
+    if (!thermal) {
+      return null;
+    }
+
+    return this.getThermalBand(thermal, this.props.selectedThermalIndex, true);
+  }
+
+  updateSelectedThermalBand() {
+    if (!this.charts) {
+      return;
+    }
+
+    const selectedBand = this.getSelectedThermalBand();
+
+    this.charts.forEach(chart => {
+      const xAxis = chart.xAxis && chart.xAxis[0];
+      if (!xAxis) {
+        return;
+      }
+
+      xAxis.removePlotBand('koi-selected-thermal');
+      if (selectedBand) {
+        xAxis.addPlotBand(selectedBand);
+      }
+    });
+  }
+
   createCharts() {
     const minAirtime = this.props.flightPoints[0].airtimeInSeconds;
     const maxAirtime = this.props.flightPoints[this.props.flightPoints.length - 1].airtimeInSeconds;
@@ -298,6 +368,7 @@ export default class FlightSynchronizedCharts extends React.Component {
         },
         min: minAirtime,
         max: maxAirtime,
+        plotBands: this.getThermalPlotBands(),
         tickInterval: this.getTickInterval(maxAirtime)
       },
       yAxis: {
@@ -374,6 +445,11 @@ export default class FlightSynchronizedCharts extends React.Component {
 }
 
 
+FlightSynchronizedCharts.defaultProps = {
+  selectedThermalIndex: null,
+  thermals: []
+};
+
 FlightSynchronizedCharts.propTypes = {
   chartTypes: arrayOf(string),
   flightPoints: arrayOf(shape({
@@ -385,5 +461,7 @@ FlightSynchronizedCharts.propTypes = {
   highlightedIndex: number,
   minAltitude: number,
   onPointClick: func,
-  onPointHover: func.isRequired
+  onPointHover: func.isRequired,
+  selectedThermalIndex: number,
+  thermals: arrayOf(object)
 };

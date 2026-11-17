@@ -135,6 +135,66 @@ const Flight = db.define(
       defaultValue: null
     },
 
+    circleCount: {
+      type: Sequelize.INTEGER,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    leftCircleCount: {
+      type: Sequelize.INTEGER,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    rightCircleCount: {
+      type: Sequelize.INTEGER,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    flatCircleCount: {
+      type: Sequelize.INTEGER,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    thermalCircleCount: {
+      type: Sequelize.INTEGER,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    downCircleCount: {
+      type: Sequelize.INTEGER,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    spiralCircleCount: {
+      type: Sequelize.INTEGER,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    thermalEventCount: {
+      type: Sequelize.INTEGER,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    thermalGainAvg: {
+      type: Sequelize.FLOAT,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    thermalGainMax: {
+      type: Sequelize.FLOAT,
+      allowNull: true,
+      defaultValue: null
+    },
+
     see: {
       type: Sequelize.BOOLEAN,
       allowNull: false,

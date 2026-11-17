@@ -22,6 +22,22 @@ const TOW_RELEASE_DROP = 20;
 const TOW_PLATEAU_RANGE = 10;
 // How long altitude should stay on a plateau or below it to signal a tow release (seconds).
 const TOW_PLATEAU_DURATION = 15;
+const CIRCLE_MIN_SEGMENT_DISTANCE = 3;
+const CIRCLE_MIN_TURN = 0.5;
+const CIRCLE_MIN_SEGMENTS = 4;
+const CIRCLE_SAMPLE_SECONDS = 3;
+const CIRCLE_OPPOSITE_TURN_MARGIN = 40;
+const CIRCLE_OPPOSITE_SEGMENTS_MARGIN = 2;
+const CIRCLE_THERMAL_CLIMB_RATE = 0.3;
+const CIRCLE_DOWN_CLIMB_RATE = -0.3;
+const CIRCLE_SPIRAL_CLIMB_RATE = -5;
+const MIN_THERMAL_CIRCLES = 3;
+const THERMAL_MAX_GAP_SECONDS = 150;
+const THERMAL_PLATEAU_RANGE = 10;
+const THERMAL_PLATEAU_DURATION = 60;
+const THERMAL_RELEASE_DROP = 20;
+const VERTICAL_SPEED_WINDOW = 10;
+const METERS_PER_DEGREE_LAT = 111320;
 
 /**
  * @name igcService
@@ -447,7 +463,7 @@ const igcService = {
    * @param {boolean} [options.excludeTowClimb] – Whether to exclude the initial winch tow climb.
    * @return {{groundDistance: number, averageGroundSpeed: number|null, altitudeGain: number, towClimb: number|null}}
    */
-  getFlightMetrics(flightPoints, { launchType = 'foot', excludeTowClimb = true } = {}) {
+  getFlightMetrics(flightPoints, { launchType = 'foot', excludeTowClimb = true, circles } = {}) {
     let groundDistance = 0;
 
     for (let i = 1; i < flightPoints.length; i++) {
@@ -461,7 +477,8 @@ const igcService = {
       : 0;
     const averageGroundSpeed = (airtimeInSeconds > 0) ? groundDistance / airtimeInSeconds : null;
     const isWinchLaunch = launchType === 'winch';
-    const towReleaseIndex = isWinchLaunch ? this.findTowReleaseIndex(flightPoints) : 0;
+    const detectedCircles = isWinchLaunch ? (circles || this.getCircles(flightPoints)) : [];
+    const towReleaseIndex = isWinchLaunch ? this.findTowReleaseIndex(flightPoints, detectedCircles) : 0;
     const gainStartIndex = (isWinchLaunch && excludeTowClimb) ? towReleaseIndex : 0;
 
     return {
@@ -470,6 +487,429 @@ const igcService = {
       altitudeGain: this.getAltitudeGain(flightPoints, gainStartIndex),
       towClimb: isWinchLaunch ? this.getTowClimb(flightPoints, towReleaseIndex) : null
     };
+  },
+
+  getBearing(startPoint, endPoint) {
+    const toRadians = Math.PI / 180;
+    const lat1 = startPoint.lat * toRadians;
+    const lat2 = endPoint.lat * toRadians;
+    const lngDiff = (endPoint.lng - startPoint.lng) * toRadians;
+    const y = Math.sin(lngDiff) * Math.cos(lat2);
+    const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(lngDiff);
+    return Math.atan2(y, x) / toRadians;
+  },
+
+  normalizeTurn(turn) {
+    let normalized = turn % 360;
+    if (normalized > 180) {
+      normalized -= 360;
+    } else if (normalized < -180) {
+      normalized += 360;
+    }
+    return normalized;
+  },
+
+  getCircleType(climbRate) {
+    if (climbRate > CIRCLE_THERMAL_CLIMB_RATE) {
+      return 'thermal';
+    }
+    if (climbRate <= CIRCLE_SPIRAL_CLIMB_RATE) {
+      return 'spiral';
+    }
+    if (climbRate < CIRCLE_DOWN_CLIMB_RATE) {
+      return 'down';
+    }
+    return 'flat';
+  },
+
+  getCircleTrackPoints(flightPoints) {
+    const trackPoints = [];
+    let index = 0;
+    let nextTime = flightPoints[0].airtimeInSeconds;
+
+    while (index < flightPoints.length) {
+      while (index < flightPoints.length && flightPoints[index].airtimeInSeconds < nextTime) {
+        index++;
+      }
+      if (index >= flightPoints.length) {
+        break;
+      }
+
+      trackPoints.push({ index, point: flightPoints[index] });
+      nextTime = flightPoints[index].airtimeInSeconds + CIRCLE_SAMPLE_SECONDS;
+      index++;
+    }
+
+    return trackPoints;
+  },
+
+  getCircleDiameter(flightPoints, startIndex, endIndex) {
+    const points = flightPoints.slice(startIndex, endIndex + 1);
+    if (points.length < 3) {
+      return null;
+    }
+
+    const startPoint = points[0];
+    const endPoint = points[points.length - 1];
+    const duration = endPoint.airtimeInSeconds - startPoint.airtimeInSeconds;
+    if (duration <= 0) {
+      return null;
+    }
+
+    const lngScale = METERS_PER_DEGREE_LAT * Math.cos(startPoint.lat * Math.PI / 180);
+    const windX = (endPoint.lng - startPoint.lng) * lngScale / duration;
+    const windY = (endPoint.lat - startPoint.lat) * METERS_PER_DEGREE_LAT / duration;
+    const correctedPoints = points.map(point => {
+      const time = point.airtimeInSeconds - startPoint.airtimeInSeconds;
+      return {
+        x: (point.lng - startPoint.lng) * lngScale - windX * time,
+        y: (point.lat - startPoint.lat) * METERS_PER_DEGREE_LAT - windY * time
+      };
+    });
+
+    const centerX = correctedPoints.reduce((sum, point) => sum + point.x, 0) / correctedPoints.length;
+    const centerY = correctedPoints.reduce((sum, point) => sum + point.y, 0) / correctedPoints.length;
+    const radius = correctedPoints.reduce((sum, point) => {
+      return sum + Math.hypot(point.x - centerX, point.y - centerY);
+    }, 0) / correctedPoints.length;
+
+    return radius * 2;
+  },
+
+  getVerticalSpeedRange(flightPoints, startIndex, endIndex) {
+    const duration = flightPoints[endIndex].airtimeInSeconds - flightPoints[startIndex].airtimeInSeconds;
+    const window = Math.min(VERTICAL_SPEED_WINDOW, duration);
+    if (window <= 0) {
+      return { maxClimb: null, maxSink: null };
+    }
+
+    let maxClimb = null;
+    let maxSink = null;
+    let windowStartIndex = startIndex;
+
+    for (let i = startIndex + 1; i <= endIndex; i++) {
+      while (flightPoints[i].airtimeInSeconds - flightPoints[windowStartIndex].airtimeInSeconds > window) {
+        windowStartIndex++;
+      }
+
+      const timeDiff = flightPoints[i].airtimeInSeconds - flightPoints[windowStartIndex].airtimeInSeconds;
+      if (timeDiff <= 0) {
+        continue;
+      }
+
+      const speed = (flightPoints[i].altitude - flightPoints[windowStartIndex].altitude) / timeDiff;
+      if (maxClimb === null || speed > maxClimb) {
+        maxClimb = speed;
+      }
+      if (maxSink === null || speed < maxSink) {
+        maxSink = speed;
+      }
+    }
+
+    return { maxClimb, maxSink };
+  },
+
+  getCircles(flightPoints) {
+    const circles = [];
+    if (!flightPoints || flightPoints.length < 2) {
+      return circles;
+    }
+
+    const trackPoints = this.getCircleTrackPoints(flightPoints);
+    let previousBearing = null;
+    let startSample = null;
+    let cumulativeTurn = 0;
+    let turnDirection = 0;
+    let oppositeSegments = 0;
+    let oppositeStartSample = null;
+    let oppositeTurn = 0;
+
+    const resetOppositeTurn = () => {
+      oppositeSegments = 0;
+      oppositeStartSample = null;
+      oppositeTurn = 0;
+    };
+
+    for (let i = 1; i < trackPoints.length; i++) {
+      const previousPoint = trackPoints[i - 1].point;
+      const point = trackPoints[i].point;
+      const distance = Distance.getDistance(previousPoint.lat, previousPoint.lng, point.lat, point.lng);
+      const timeDiff = point.airtimeInSeconds - previousPoint.airtimeInSeconds;
+
+      if (distance < CIRCLE_MIN_SEGMENT_DISTANCE || timeDiff <= 0) {
+        resetOppositeTurn();
+        continue;
+      }
+
+      const bearing = this.getBearing(previousPoint, point);
+      if (previousBearing === null) {
+        previousBearing = bearing;
+        continue;
+      }
+
+      const turn = this.normalizeTurn(bearing - previousBearing);
+      previousBearing = bearing;
+
+      if (Math.abs(turn) < CIRCLE_MIN_TURN) {
+        resetOppositeTurn();
+        continue;
+      }
+
+      const turnSign = Math.sign(turn);
+
+      if (turnDirection === 0) {
+        startSample = i - 1;
+        cumulativeTurn = turn;
+        turnDirection = turnSign;
+        resetOppositeTurn();
+      } else if (turnSign === turnDirection) {
+        cumulativeTurn += turn;
+        resetOppositeTurn();
+      } else {
+        if (oppositeSegments === 0) {
+          oppositeStartSample = i - 1;
+        }
+        oppositeSegments++;
+        oppositeTurn += Math.abs(turn);
+
+        if (oppositeSegments >= CIRCLE_OPPOSITE_SEGMENTS_MARGIN ||
+            oppositeTurn > CIRCLE_OPPOSITE_TURN_MARGIN) {
+          startSample = oppositeStartSample;
+          cumulativeTurn = turnSign * oppositeTurn;
+          turnDirection = turnSign;
+          resetOppositeTurn();
+        }
+      }
+
+      if (Math.abs(cumulativeTurn) >= 360) {
+        if (startSample !== null && i - startSample >= CIRCLE_MIN_SEGMENTS) {
+          const startIndex = trackPoints[startSample].index;
+          const endIndex = trackPoints[i].index;
+          const startTime = flightPoints[startIndex].airtimeInSeconds;
+          const endTime = flightPoints[endIndex].airtimeInSeconds;
+          const duration = endTime - startTime;
+          const altitudeChange = flightPoints[endIndex].altitude - flightPoints[startIndex].altitude;
+          const climbRate = duration > 0 ? altitudeChange / duration : null;
+          const diameter = this.getCircleDiameter(flightPoints, startIndex, endIndex);
+          const verticalSpeed = this.getVerticalSpeedRange(flightPoints, startIndex, endIndex);
+          circles.push({
+            startIndex,
+            endIndex,
+            startTime,
+            endTime,
+            duration,
+            direction: cumulativeTurn > 0 ? 'right' : 'left',
+            altitudeChange,
+            climbRate,
+            diameter,
+            maxClimb: verticalSpeed.maxClimb === null ? null : Math.max(0, verticalSpeed.maxClimb),
+            maxSink: verticalSpeed.maxSink === null ? null : Math.min(0, verticalSpeed.maxSink),
+            type: this.getCircleType(climbRate)
+          });
+        }
+        startSample = null;
+        cumulativeTurn = 0;
+        turnDirection = 0;
+        resetOppositeTurn();
+      }
+    }
+
+    return circles;
+  },
+
+  findThermalPeakIndex(flightPoints, startIndex) {
+    let highestAltitude = flightPoints[startIndex].altitude;
+    let highestIndex = startIndex;
+    let plateauStartTime = null;
+    let descentStartTime = null;
+
+    for (let i = startIndex + 1; i < flightPoints.length; i++) {
+      const point = flightPoints[i];
+
+      if (point.altitude > highestAltitude) {
+        highestAltitude = point.altitude;
+        highestIndex = i;
+        plateauStartTime = null;
+        descentStartTime = null;
+        continue;
+      }
+
+      const altitudeBelowHighest = highestAltitude - point.altitude;
+
+      if (altitudeBelowHighest >= THERMAL_RELEASE_DROP) {
+        return highestIndex;
+      }
+
+      if (altitudeBelowHighest > THERMAL_PLATEAU_RANGE) {
+        plateauStartTime = null;
+        if (descentStartTime === null) {
+          descentStartTime = point.airtimeInSeconds;
+        } else if (point.airtimeInSeconds - descentStartTime >= THERMAL_PLATEAU_DURATION) {
+          return highestIndex;
+        }
+      } else {
+        descentStartTime = null;
+        if (plateauStartTime === null) {
+          plateauStartTime = point.airtimeInSeconds;
+        } else if (point.airtimeInSeconds - plateauStartTime >= THERMAL_PLATEAU_DURATION) {
+          return highestIndex;
+        }
+      }
+    }
+
+    return highestIndex;
+  },
+
+  getThermalEvents(circles, flightPoints) {
+    const thermals = [];
+    if (!circles || !circles.length || !flightPoints || !flightPoints.length) {
+      return thermals;
+    }
+
+    let index = 0;
+
+    while (index < circles.length) {
+      if (circles[index].type !== 'thermal') {
+        index++;
+        continue;
+      }
+
+      let runEnd = index + 1;
+      while (runEnd < circles.length &&
+             circles[runEnd].type === 'thermal' &&
+             circles[runEnd].startTime - circles[runEnd - 1].endTime <= THERMAL_MAX_GAP_SECONDS) {
+        runEnd++;
+      }
+
+      if (runEnd - index < MIN_THERMAL_CIRCLES) {
+        index = runEnd;
+        continue;
+      }
+
+      const firstCircle = circles[index];
+      const confirmationCircle = circles[index + MIN_THERMAL_CIRCLES - 1];
+      const peakIndex = this.findThermalPeakIndex(flightPoints, confirmationCircle.startIndex);
+      const eventCircles = circles.filter(circle => {
+        return circle.startIndex >= firstCircle.startIndex && circle.startIndex <= peakIndex;
+      });
+      const directions = eventCircles.reduce((result, circle) => {
+        result[circle.direction] = true;
+        return result;
+      }, {});
+      const directionKeys = Object.keys(directions);
+      const endTime = flightPoints[peakIndex].airtimeInSeconds;
+      const gain = flightPoints[peakIndex].altitude - flightPoints[firstCircle.startIndex].altitude;
+      const duration = endTime - firstCircle.startTime;
+      const verticalSpeed = this.getVerticalSpeedRange(flightPoints, firstCircle.startIndex, peakIndex);
+
+      thermals.push({
+        startIndex: firstCircle.startIndex,
+        endIndex: peakIndex,
+        startTime: firstCircle.startTime,
+        endTime,
+        duration,
+        circleCount: eventCircles.length,
+        gain,
+        climbRate: duration > 0 ? gain / duration : null,
+        maxClimb: verticalSpeed.maxClimb === null ? null : Math.max(0, verticalSpeed.maxClimb),
+        maxSink: verticalSpeed.maxSink === null ? null : Math.min(0, verticalSpeed.maxSink),
+        direction: directionKeys.length === 1 ? directionKeys[0] : 'mixed'
+      });
+
+      while (index < circles.length && circles[index].startIndex <= peakIndex) {
+        index++;
+      }
+    }
+
+    return thermals;
+  },
+
+  summarizeCircles(circles, thermals) {
+    const summary = {
+      circleCount: circles.length,
+      leftCircleCount: 0,
+      rightCircleCount: 0,
+      flatCircleCount: 0,
+      thermalCircleCount: 0,
+      downCircleCount: 0,
+      spiralCircleCount: 0,
+      thermalEventCount: thermals.length,
+      thermalGainAvg: null,
+      thermalGainMax: null,
+      averageCircleDiameter: null,
+      minCircleDiameter: null,
+      maxCircleDiameter: null,
+      maxThermalClimb: null,
+      maxThermalSink: null,
+      maxSpiralClimb: null,
+      maxSpiralSink: null
+    };
+
+    circles.forEach(circle => {
+      summary[circle.direction === 'left' ? 'leftCircleCount' : 'rightCircleCount']++;
+      summary[`${circle.type}CircleCount`]++;
+    });
+
+    if (thermals.length) {
+      const totalGain = thermals.reduce((sum, thermal) => sum + thermal.gain, 0);
+      summary.thermalGainAvg = totalGain / thermals.length;
+      summary.thermalGainMax = Math.max(...thermals.map(thermal => thermal.gain));
+    }
+
+    const diameters = circles
+      .map(circle => circle.diameter)
+      .filter(diameter => diameter !== null && diameter !== undefined);
+    if (diameters.length) {
+      summary.averageCircleDiameter = diameters.reduce((sum, diameter) => sum + diameter, 0) / diameters.length;
+      summary.minCircleDiameter = Math.min(...diameters);
+      summary.maxCircleDiameter = Math.max(...diameters);
+    }
+
+    const thermalClimbs = thermals
+      .map(thermal => thermal.maxClimb)
+      .filter(climb => climb !== null && climb !== undefined);
+    if (thermalClimbs.length) {
+      summary.maxThermalClimb = Math.max(...thermalClimbs);
+    }
+
+    const thermalSinks = thermals
+      .map(thermal => thermal.maxSink)
+      .filter(sink => sink !== null && sink !== undefined);
+    if (thermalSinks.length) {
+      summary.maxThermalSink = Math.min(...thermalSinks);
+    }
+
+    const spiralCircles = circles.filter(circle => circle.type === 'spiral');
+    const spiralClimbs = spiralCircles
+      .map(circle => circle.maxClimb)
+      .filter(climb => climb !== null && climb !== undefined);
+    if (spiralClimbs.length) {
+      summary.maxSpiralClimb = Math.max(...spiralClimbs);
+    }
+
+    const spiralSinks = spiralCircles
+      .map(circle => circle.maxSink)
+      .filter(sink => sink !== null && sink !== undefined);
+    if (spiralSinks.length) {
+      summary.maxSpiralSink = Math.min(...spiralSinks);
+    }
+
+    return summary;
+  },
+
+  getCircleAnalysis(flightPoints, { circles } = {}) {
+    const detectedCircles = circles || this.getCircles(flightPoints);
+    const thermals = this.getThermalEvents(detectedCircles, flightPoints);
+
+    return {
+      circles: detectedCircles,
+      thermals,
+      summary: this.summarizeCircles(detectedCircles, thermals)
+    };
+  },
+
+  getCircleMetrics(flightPoints, options) {
+    return this.getCircleAnalysis(flightPoints, options).summary;
   },
 
   /**
@@ -520,13 +960,14 @@ const igcService = {
    * @param {igcRecord[]} flightPoints
    * @return {number} – Index of the release point or 0.
    */
-  findTowReleaseIndex(flightPoints) {
+  findTowReleaseIndex(flightPoints, circles) {
     if (flightPoints.length < 2) {
       return 0;
     }
 
     const startTime = flightPoints[0].airtimeInSeconds;
     const startAltitude = flightPoints[0].altitude;
+    const detectedCircles = circles || this.getCircles(flightPoints);
     let climbStartIndex = -1;
 
     for (let i = 1; i < flightPoints.length; i++) {
@@ -589,6 +1030,17 @@ const igcService = {
           break;
         }
       }
+    }
+
+    const firstCircle = detectedCircles.find(circle => {
+      const time = flightPoints[circle.startIndex].airtimeInSeconds - startTime;
+      return circle.startIndex >= climbStartIndex && time <= TOW_RELEASE_MAX_TIME;
+    });
+
+    if (firstCircle) {
+      releaseIndex = (releaseIndex === -1)
+        ? firstCircle.startIndex
+        : Math.min(releaseIndex, firstCircle.startIndex);
     }
 
     if (releaseIndex === -1) {

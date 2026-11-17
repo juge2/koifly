@@ -74,6 +74,7 @@ let PilotModel = {
       altitudeUnit: pilot.altitudeUnit,
       distanceUnit: pilot.distanceUnit,
       excludeTowClimb: pilot.excludeTowClimb,
+      metricIconStyle: pilot.metricIconStyle || 'colored',
       daysSinceLastFlight: pilot.daysSinceLastFlight
     };
   },
@@ -102,6 +103,7 @@ let PilotModel = {
       altitudeUnit: pilot.altitudeUnit,
       distanceUnit: pilot.distanceUnit,
       excludeTowClimb: pilot.excludeTowClimb ? 'true' : 'false',
+      metricIconStyle: pilot.metricIconStyle || 'colored',
       hours: hoursMinutes.hours ? hoursMinutes.hours.toString() : '',
       minutes: hoursMinutes.minutes ? hoursMinutes.minutes.toString() : ''
     };
@@ -124,7 +126,8 @@ let PilotModel = {
       initialAirtime: parseInt(newPilotInfo.hours) * 60 + parseInt(newPilotInfo.minutes),
       altitudeUnit: newPilotInfo.altitudeUnit,
       distanceUnit: newPilotInfo.distanceUnit,
-      excludeTowClimb: newPilotInfo.excludeTowClimb === true || newPilotInfo.excludeTowClimb === 'true'
+      excludeTowClimb: newPilotInfo.excludeTowClimb === true || newPilotInfo.excludeTowClimb === 'true',
+      metricIconStyle: newPilotInfo.metricIconStyle === 'monochrome' ? 'monochrome' : 'colored'
     };
   },
 

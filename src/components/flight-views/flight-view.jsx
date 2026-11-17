@@ -9,8 +9,10 @@ import DesktopBottomGrid from '../common/grids/desktop-bottom-grid';
 import Distance from '../../utils/distance';
 import ErrorBox from '../common/notice/error-box';
 import FightMapAndCharts from './flight-map-and-charts';
+import FlightCircleAnalysis from './flight-circle-analysis';
 import FlightModel from '../../models/flight';
 import igcService from '../../services/igc-service';
+import MetricIcon from './metric-icon';
 import MobileButton from '../common/buttons/mobile-button';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
@@ -33,14 +35,18 @@ export default class FlightView extends React.Component {
     super();
     this.state = {
       item: null, // no data received
-      loadingError: null
+      loadingError: null,
+      selectedThermalIndex: null
     };
+    this.circleAnalysis = null;
+    this.circleAnalysisIgc = null;
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.handleEditItem = this.handleEditItem.bind(this);
     this.handleDownloadIGC = this.handleDownloadIGC.bind(this);
     this.handleGoToPrev = this.handleGoToPrev.bind(this);
     this.handleGoToNext = this.handleGoToNext.bind(this);
+    this.handleThermalSelect = this.handleThermalSelect.bind(this);
   }
   componentDidUpdate(prevProps) {
     if (prevProps.match.params.id !== this.props.match.params.id) {
@@ -61,9 +67,16 @@ export default class FlightView extends React.Component {
     } else {
       this.setState({
         item: storeContent,
-        loadingError: null
+        loadingError: null,
+        selectedThermalIndex: null
       });
     }
+  }
+
+  handleThermalSelect(index) {
+    this.setState(prevState => ({
+      selectedThermalIndex: prevState.selectedThermalIndex === index ? null : index
+    }));
   }
 
   handleGoToListView() {
@@ -99,6 +112,30 @@ export default class FlightView extends React.Component {
     const idx = ids.indexOf(currentId);
     if (idx >= 0 && idx < ids.length - 1) {
       navigationService.goToItemView(FlightModel.keys.single, ids[idx + 1]);
+    }
+  }
+
+  getCircleAnalysis() {
+    const item = this.state.item;
+    if (!item || !item.igc) {
+      this.circleAnalysis = null;
+      this.circleAnalysisIgc = null;
+      return null;
+    }
+
+    if (this.circleAnalysis && this.circleAnalysisIgc === item.igc) {
+      return this.circleAnalysis;
+    }
+
+    try {
+      const { flightPoints } = igcService.getIgcTrackDetails(item.igc);
+      this.circleAnalysis = igcService.getCircleAnalysis(flightPoints);
+      this.circleAnalysisIgc = item.igc;
+      return this.circleAnalysis;
+    } catch (error) {
+      this.circleAnalysis = null;
+      this.circleAnalysisIgc = null;
+      return null;
     }
   }
 
@@ -235,6 +272,7 @@ export default class FlightView extends React.Component {
 
     rows.push(this.renderMetricsRow(
       <RowContent
+        icon={<MetricIcon name='flightNumber'/>}
         label='Flight number:'
         value={[
           Util.addOrdinalSuffix(item.flightNum),
@@ -245,6 +283,7 @@ export default class FlightView extends React.Component {
         ].join('')}
       />,
       <RowContent
+        icon={<MetricIcon name='glider'/>}
         label='Glider:'
         value={Util.formatText(item.gliderName)}
       />,
@@ -253,6 +292,7 @@ export default class FlightView extends React.Component {
 
     rows.push(this.renderMetricsRow(
       <RowContent
+        icon={<MetricIcon name='airtime'/>}
         label='Airtime:'
         value={Util.formatTime(item.airtime)}
       />,
@@ -264,12 +304,14 @@ export default class FlightView extends React.Component {
       rows.push(this.renderMetricsRow(
         item.groundDistance !== null ? (
           <RowContent
+            icon={<MetricIcon name='groundDistance'/>}
             label='Ground distance:'
             value={Util.formatText(Distance.formatDistance(item.groundDistance))}
           />
         ) : null,
         item.averageGroundSpeed !== null ? (
           <RowContent
+            icon={<MetricIcon name='groundSpeed'/>}
             label='Average ground speed:'
             value={Util.formatText(Distance.formatSpeed(item.averageGroundSpeed))}
           />
@@ -280,10 +322,12 @@ export default class FlightView extends React.Component {
 
     rows.push(this.renderMetricsRow(
       <RowContent
+        icon={<MetricIcon name='maxAltitude'/>}
         label='Max altitude:'
         value={Altitude.formatAltitude(item.altitude)}
       />,
       <RowContent
+        icon={<MetricIcon name='aboveLaunch'/>}
         label='Above launch:'
         value={Altitude.formatAltitude(item.altitudeAboveLaunch)}
       />,
@@ -292,12 +336,14 @@ export default class FlightView extends React.Component {
 
     const altitudeGain = item.altitudeGain !== null ? (
       <RowContent
+        icon={<MetricIcon name='altitudeGain'/>}
         label='Altitude gain:'
         value={Altitude.formatAltitude(item.altitudeGain)}
       />
     ) : null;
     const towClimb = (item.launchType === 'winch' && item.towClimb !== null) ? (
       <RowContent
+        icon={<MetricIcon name='towClimb'/>}
         label='Tow climb:'
         value={Altitude.formatAltitude(item.towClimb)}
       />
@@ -337,6 +383,7 @@ export default class FlightView extends React.Component {
 
     const { date, flightNumDay, numOfFlightsThatDay } = this.state.item;
     const flightName = `${date} (${flightNumDay}/${numOfFlightsThatDay})`;
+    const circleAnalysis = this.getCircleAnalysis();
 
     return (
       <View onStoreModified={this.handleStoreModified}>
@@ -365,9 +412,17 @@ export default class FlightView extends React.Component {
 
           <RemarksRow value={this.state.item.remarks}/>
 
+          <FlightCircleAnalysis
+            analysis={circleAnalysis}
+            selectedThermalIndex={this.state.selectedThermalIndex}
+            onSelectThermal={this.handleThermalSelect}
+          />
+
           <FightMapAndCharts
             igc={this.state.item.igc}
             siteId={this.state.item.siteId}
+            circleAnalysis={circleAnalysis}
+            selectedThermalIndex={this.state.selectedThermalIndex}
           />
 
           {this.renderDownloadIGCButton()}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { arrayOf, func, number, oneOfType, string } from 'prop-types';
+import { arrayOf, func, number, object, oneOfType, string } from 'prop-types';
 import FlightSynchronizedCharts from './flight-synchronized-charts';
 import igcService from '../../services/igc-service';
 import mapConstants from '../../constants/map-constants';
@@ -52,7 +52,19 @@ export default class FightMapAndCharts extends React.Component {
     }
   }
 
+  getSelectedThermal() {
+    const { circleAnalysis, selectedThermalIndex } = this.props;
+    if (!circleAnalysis || selectedThermalIndex === null || selectedThermalIndex === undefined) {
+      return null;
+    }
+    return circleAnalysis.thermals[selectedThermalIndex] || null;
+  }
+
   getHighlightedIndex() {
+    const selectedThermal = this.getSelectedThermal();
+    if (selectedThermal) {
+      return selectedThermal.startIndex;
+    }
     return this.props.highlightedIndex !== undefined
       ? this.props.highlightedIndex
       : this.state.highlightedIndex;
@@ -81,6 +93,7 @@ export default class FightMapAndCharts extends React.Component {
     }
 
     const highlightedIndex = this.getHighlightedIndex();
+    const selectedThermal = this.getSelectedThermal();
     let highlightedCoords;
     if (highlightedIndex !== null && highlightedIndex !== undefined) {
       highlightedCoords = this.trackCoords[highlightedIndex];
@@ -91,6 +104,8 @@ export default class FightMapAndCharts extends React.Component {
         <TrackMap
           trackCoords={this.trackCoords}
           markerCoords={highlightedCoords}
+          circles={this.props.circleAnalysis ? this.props.circleAnalysis.circles : null}
+          selectedThermal={selectedThermal}
         />
         <FlightSynchronizedCharts
           key={this.props.chartRevision}
@@ -100,6 +115,8 @@ export default class FightMapAndCharts extends React.Component {
           minAltitude={this.state.trackDetails.minAltitude}
           onPointClick={this.props.onPointClick}
           onPointHover={this.handleChartPointHover}
+          selectedThermalIndex={this.props.selectedThermalIndex}
+          thermals={this.props.circleAnalysis ? this.props.circleAnalysis.thermals : []}
         />
       </div>
     );
@@ -107,12 +124,18 @@ export default class FightMapAndCharts extends React.Component {
 }
 
 
+FightMapAndCharts.defaultProps = {
+  selectedThermalIndex: null
+};
+
 FightMapAndCharts.propTypes = {
   chartRevision: number,
   chartTypes: arrayOf(string),
+  circleAnalysis: object,
   highlightedIndex: number,
   igc: string,
   onPointClick: func,
   onPointHover: func,
+  selectedThermalIndex: number,
   siteId: oneOfType([number, string])
 };

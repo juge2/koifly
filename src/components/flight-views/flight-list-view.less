@@ -1,0 +1,51 @@
+@import (reference) '../constants';
+
+.flight-list-top-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+
+  .flight-count {
+    line-height: @row-height;
+  }
+}
+
+.flight-list-table {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+
+  @media (min-width: @medium-viewport) {
+    // Keep the horizontal scrollbar within reach on long flight lists and
+    // keep the header (with all column filters) visible while scrolling.
+    max-height: calc(100vh - 190px);
+    overflow-y: auto;
+  }
+
+  table.koifly-table {
+    table-layout: auto;
+    width: auto;
+    min-width: 100%;
+
+    th,
+    td {
+      white-space: nowrap;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      background-color: @soft-white;
+    }
+  }
+}
+
+.flight-count-row {
+  @media (max-width: (@medium-viewport - 1)) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+}

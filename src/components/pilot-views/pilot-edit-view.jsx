@@ -30,6 +30,11 @@ const yesNoOptions = [
   { value: 'false', text: 'No' }
 ];
 
+const metricIconStyleOptions = [
+  { value: 'colored', text: 'Colored' },
+  { value: 'monochrome', text: 'Monochrome' }
+];
+
 
 export default class PilotEditView extends React.Component {
   constructor() {
@@ -41,6 +46,7 @@ export default class PilotEditView extends React.Component {
       altitudeUnit: null,
       distanceUnit: null,
       excludeTowClimb: null,
+      metricIconStyle: null,
       hours: null,
       minutes: null
     };
@@ -383,12 +389,23 @@ export default class PilotEditView extends React.Component {
                 onBlur={this.handleInputBlur}
               />
             </SectionRow>
-            <SectionRow isLast={true}>
+            <SectionRow>
               <DropdownInput
                 selectedValue={this.state.item.excludeTowClimb}
                 options={yesNoOptions}
                 labelText='Exclude winch tow climb from altitude gain:'
                 inputName='excludeTowClimb'
+                onChangeFunc={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+            <SectionRow isLast={true}>
+              <DropdownInput
+                selectedValue={this.state.item.metricIconStyle}
+                options={metricIconStyleOptions}
+                labelText='Metric icons:'
+                inputName='metricIconStyle'
                 onChangeFunc={this.handleInputChange}
                 onFocus={this.handleInputFocus}
                 onBlur={this.handleInputBlur}

@@ -78,15 +78,35 @@ let FlightModel = {
     }
 
     return Object.values(storeContent).map(flight => {
+      const maxAltitudeOrLaunch = flight.maxAltitude !== null && flight.maxAltitude !== undefined
+        ? flight.maxAltitude
+        : flight.altitude;
+
       return {
         id: flight.id,
         date: flight.date.substring(0, 10),
         time: flight.time ? flight.time.substring(0, 5) : '',
         siteName: flight.siteId ? SiteModel.getSiteName(flight.siteId) : null,
-        altitude: Altitude.getAltitudeInPilotUnits(flight.maxAltitude !== null && flight.maxAltitude !== undefined ? flight.maxAltitude : flight.altitude),
+        gliderName: flight.gliderId ? GliderModel.getGliderName(flight.gliderId) : null,
+        altitude: Altitude.getAltitudeInPilotUnits(maxAltitudeOrLaunch),
         maxAltitude: flight.maxAltitude !== null && flight.maxAltitude !== undefined ? Altitude.getAltitudeInPilotUnits(flight.maxAltitude) : null,
         minAltitude: flight.minAltitude !== null && flight.minAltitude !== undefined ? Altitude.getAltitudeInPilotUnits(flight.minAltitude) : null,
+        altitudeAboveLaunch: this.getAltitudeAboveLaunch(flight.siteId, maxAltitudeOrLaunch),
         airtime: flight.airtime,
+        groundDistance: (flight.groundDistance !== null && flight.groundDistance !== undefined) ? Distance.getDistanceInPilotUnits(flight.groundDistance) : null,
+        averageGroundSpeed: (flight.averageGroundSpeed !== null && flight.averageGroundSpeed !== undefined) ? Distance.getSpeedInPilotUnits(flight.averageGroundSpeed) : null,
+        altitudeGain: (flight.altitudeGain !== null && flight.altitudeGain !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.altitudeGain) : null,
+        towClimb: (flight.towClimb !== null && flight.towClimb !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.towClimb) : null,
+        circleCount: (flight.circleCount !== null && flight.circleCount !== undefined) ? flight.circleCount : null,
+        leftCircleCount: (flight.leftCircleCount !== null && flight.leftCircleCount !== undefined) ? flight.leftCircleCount : null,
+        rightCircleCount: (flight.rightCircleCount !== null && flight.rightCircleCount !== undefined) ? flight.rightCircleCount : null,
+        flatCircleCount: (flight.flatCircleCount !== null && flight.flatCircleCount !== undefined) ? flight.flatCircleCount : null,
+        thermalCircleCount: (flight.thermalCircleCount !== null && flight.thermalCircleCount !== undefined) ? flight.thermalCircleCount : null,
+        downCircleCount: (flight.downCircleCount !== null && flight.downCircleCount !== undefined) ? flight.downCircleCount : null,
+        spiralCircleCount: (flight.spiralCircleCount !== null && flight.spiralCircleCount !== undefined) ? flight.spiralCircleCount : null,
+        thermalEventCount: (flight.thermalEventCount !== null && flight.thermalEventCount !== undefined) ? flight.thermalEventCount : null,
+        thermalGainAvg: (flight.thermalGainAvg !== null && flight.thermalGainAvg !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainAvg) : null,
+        thermalGainMax: (flight.thermalGainMax !== null && flight.thermalGainMax !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainMax) : null,
         pilotName: flight.pilotName,
         createdAt: flight.createdAt
       };
@@ -135,6 +155,16 @@ let FlightModel = {
       averageGroundSpeed: (flight.averageGroundSpeed !== null && flight.averageGroundSpeed !== undefined) ? Distance.getSpeedInPilotUnits(flight.averageGroundSpeed) : null,
       altitudeGain: (flight.altitudeGain !== null && flight.altitudeGain !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.altitudeGain) : null,
       towClimb: (flight.towClimb !== null && flight.towClimb !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.towClimb) : null,
+      circleCount: (flight.circleCount !== null && flight.circleCount !== undefined) ? flight.circleCount : null,
+      leftCircleCount: (flight.leftCircleCount !== null && flight.leftCircleCount !== undefined) ? flight.leftCircleCount : null,
+      rightCircleCount: (flight.rightCircleCount !== null && flight.rightCircleCount !== undefined) ? flight.rightCircleCount : null,
+      flatCircleCount: (flight.flatCircleCount !== null && flight.flatCircleCount !== undefined) ? flight.flatCircleCount : null,
+      thermalCircleCount: (flight.thermalCircleCount !== null && flight.thermalCircleCount !== undefined) ? flight.thermalCircleCount : null,
+      downCircleCount: (flight.downCircleCount !== null && flight.downCircleCount !== undefined) ? flight.downCircleCount : null,
+      spiralCircleCount: (flight.spiralCircleCount !== null && flight.spiralCircleCount !== undefined) ? flight.spiralCircleCount : null,
+      thermalEventCount: (flight.thermalEventCount !== null && flight.thermalEventCount !== undefined) ? flight.thermalEventCount : null,
+      thermalGainAvg: (flight.thermalGainAvg !== null && flight.thermalGainAvg !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainAvg) : null,
+      thermalGainMax: (flight.thermalGainMax !== null && flight.thermalGainMax !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainMax) : null,
       remarks: flight.remarks,
       igc: flight.igc,
       igcFileName: flight.igcFileName,

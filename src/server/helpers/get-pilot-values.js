@@ -12,6 +12,7 @@ export default function getPilotValuesForFrontend(pilot) {
     altitudeUnit: pilot.get('altitudeUnit'),
     distanceUnit: pilot.get('distanceUnit'),
     excludeTowClimb: pilot.get('excludeTowClimb'),
+    metricIconStyle: pilot.get('metricIconStyle'),
     updatedAt: pilot.get('updatedAt'),
     isActivated: pilot.get('isActivated') // true / false
   };
