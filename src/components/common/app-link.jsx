@@ -39,8 +39,13 @@ class AppLink extends React.Component {
   }
 
   render() {
+    let className = 'app-link';
+    if (this.props.className) {
+      className += ` ${this.props.className}`;
+    }
+
     return (
-      <a href={this.props.href} className='app-link' onClick={this.handleClick}>
+      <a href={this.props.href} className={className} onClick={this.handleClick}>
         {this.props.children}
       </a>
     );
@@ -49,6 +54,7 @@ class AppLink extends React.Component {
 
 
 AppLink.propTypes = {
+  className: string,
   history: shape({ // from withRouter, thus isRequired
     push: func.isRequired
   }).isRequired,

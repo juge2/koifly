@@ -7,6 +7,7 @@ import getFlightMetrics from '../helpers/get-flight-metrics';
 import KoiflyError from '../../errors/error';
 import normalizeError from '../../errors/normalize-error';
 import recalculatePilotMetrics from '../helpers/recalculate-pilot-metrics';
+import recalculateSiteFlights from '../helpers/recalculate-site-flights';
 import Flight from '../../orm/models/flights';
 import Glider from '../../orm/models/gliders';
 import Pilot from '../../orm/models/pilots';
@@ -161,6 +162,7 @@ function addFlightMetrics(data, pilot) {
     data.averageGroundSpeed = null;
     data.altitudeGain = null;
     data.towClimb = null;
+    data.towTime = null;
     data.circleCount = null;
     data.leftCircleCount = null;
     data.rightCircleCount = null;
@@ -227,8 +229,10 @@ function getSiteLaunchType(siteId) {
  * @returns {Promise} - sequelize site instance
  */
 function saveSite(data, pilotId) {
+  const isDelete = data.see === false;
+
   // if new data have property see and it's falsy
-  if (data.see === false) {
+  if (isDelete) {
     data = {
       id: data.id,
       see: false
@@ -255,14 +259,30 @@ function saveSite(data, pilotId) {
   // Start transaction
   // in order to delete site with all its references in flight records
   return db.transaction(t => {
+    // Sites are shared: any pilot may edit a visible site, but only the
+    // owner may delete it.
+    const where = isDelete
+      ? { id: data.id, pilotId: pilotId, see: true }
+      : { id: data.id, see: true };
+
     return Site
-      .findOne({ where: { id: data.id, pilotId: pilotId }, transaction: t })
+      .findOne({ where, transaction: t })
       .then(site => {
         if (!site || site.id.toString() !== data.id.toString()) {
           throw new KoiflyError(errorTypes.RECORD_NOT_FOUND);
         }
 
-        return site.update(data, { transaction: t });
+        const previousLaunchType = site.launchType;
+
+        return site
+          .update(data, { transaction: t })
+          .then(updatedSite => {
+            if (!isDelete && updatedSite.launchType !== previousLaunchType) {
+              return recalculateSiteFlights(updatedSite.id, { transaction: t })
+                .then(() => updatedSite);
+            }
+            return updatedSite;
+          });
       })
       .then(site => {
         if (!site.see) {

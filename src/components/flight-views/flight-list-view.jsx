@@ -1,4 +1,5 @@
 import React from 'react';
+import { func, shape, string } from 'prop-types';
 import Altitude from '../../utils/altitude';
 import Button from '../common/buttons/button';
 import dataService from '../../services/data-service';
@@ -23,27 +24,23 @@ require('./flight-list-view.less');
 const HIDDEN_COLUMNS_STORAGE_KEY = 'koifly-flight-hidden-columns';
 const COLUMN_ORDER_STORAGE_KEY = 'koifly-flight-column-order';
 
-// The overview opens with the classic logbook columns plus the XC summary.
-// Every additional statistic is available through the "Columns" menu.
+// Keep the default overview to the basic logbook columns. Additional
+// statistics must stay opt-in through the "Columns" menu; do not add new
+// statistics to this list by default.
 const DEFAULT_VISIBLE_COLUMN_KEYS = [
   'formattedDate',
   'siteName',
   'formattedAltitude',
   'formattedAirtime',
-  'formattedXcDistance',
-  'xcCategory',
-  'formattedXcScoreXcontest',
-  'formattedXcScoreDhvxc',
-  'formattedXcScoreOlcphg',
-  'formattedXcScoreFfvl'
+  'formattedXcDistance'
 ];
 
 const formatCount = value => (value !== null && value !== undefined) ? String(value) : null;
 
 
 export default class FlightListView extends React.Component {
-  constructor() {
-    super();
+  constructor(props) {
+    super(props);
     let saved;
     let hiddenColumns;
     let columnOrder;
@@ -56,10 +53,31 @@ export default class FlightListView extends React.Component {
       hiddenColumns = storedHiddenColumns === null ? null : JSON.parse(storedHiddenColumns);
       columnOrder = JSON.parse(localStorage.getItem(COLUMN_ORDER_STORAGE_KEY));
     } catch (e) { /* ignore */ }
+
+    // Links from site/glider detail pages pre-filter the list.
+    const search = props.location ? props.location.search : '';
+    const urlParams = new URLSearchParams(search);
+    const siteName = urlParams.get('siteName');
+    const gliderName = urlParams.get('gliderName');
+    const columnFilters = {};
+
+    if (siteName || gliderName) {
+      // A link from a site/glider detail page should show exactly that
+      // subset. Ignore any other filters the pilot saved previously.
+      if (siteName) {
+        columnFilters.siteName = [ siteName ];
+      }
+      if (gliderName) {
+        columnFilters.formattedGliderName = [ gliderName ];
+      }
+    } else {
+      Object.assign(columnFilters, saved || {});
+    }
+
     this.state = {
       items: null,
       loadingError: null,
-      columnFilters: saved || {},
+      columnFilters,
       hiddenColumns: Array.isArray(hiddenColumns) ? hiddenColumns : null,
       columnOrder: Array.isArray(columnOrder) ? columnOrder : []
     };
@@ -71,7 +89,17 @@ export default class FlightListView extends React.Component {
     this.handleRowClick = this.handleRowClick.bind(this);
   }
 
+  componentDidUpdate(prevProps) {
+    if (prevProps.location && this.props.location &&
+      prevProps.location.search !== this.props.location.search
+    ) {
+      this.applyLocationFilters();
+    }
+  }
+
   handleColumnFilterChange(columnKey, filterValue) {
+    this.removeLocationFilterFromUrl(columnKey);
+
     this.setState(prev => {
       const columnFilters = Object.assign({}, prev.columnFilters, { [columnKey]: filterValue });
       localStorage.setItem('koifly-flight-column-filters', JSON.stringify(columnFilters));
@@ -121,6 +149,58 @@ export default class FlightListView extends React.Component {
     navigationService.goToItemView(FlightModel.keys.single, itemId);
   }
 
+  applyLocationFilters() {
+    const urlParams = new URLSearchParams(this.props.location.search);
+    const siteName = urlParams.get('siteName');
+    const gliderName = urlParams.get('gliderName');
+
+    if (!siteName && !gliderName) {
+      return;
+    }
+
+    this.setState(() => {
+      const columnFilters = {};
+
+      if (siteName) {
+        columnFilters.siteName = [ siteName ];
+      }
+      if (gliderName) {
+        columnFilters.formattedGliderName = [ gliderName ];
+      }
+
+      return { columnFilters };
+    });
+  }
+
+  removeLocationFilterFromUrl(columnKey) {
+    if (!this.props.location || !this.props.history) {
+      return;
+    }
+
+    let param = null;
+    if (columnKey === 'siteName') {
+      param = 'siteName';
+    } else if (columnKey === 'formattedGliderName') {
+      param = 'gliderName';
+    }
+
+    if (!param) {
+      return;
+    }
+
+    const urlParams = new URLSearchParams(this.props.location.search);
+    if (!urlParams.has(param)) {
+      return;
+    }
+
+    urlParams.delete(param);
+    const search = urlParams.toString();
+    this.props.history.replace({
+      pathname: this.props.location.pathname,
+      search: search ? `?${search}` : ''
+    });
+  }
+
   getColumns() {
     return [
       {
@@ -155,20 +235,20 @@ export default class FlightListView extends React.Component {
         icon: <MetricIcon name='glider' size='small'/>
       },
       {
-        key: 'formattedAltitude',
-        label: 'Altitude',
-        defaultSortingDirection: false,
-        sortingKey: 'altitude',
-        filter: { type: 'range' },
-        icon: <MetricIcon name='maxAltitude' size='small'/>
-      },
-      {
         key: 'formattedAirtime',
         label: 'Airtime',
         defaultSortingDirection: false,
         sortingKey: 'airtime',
         filter: { type: 'range' },
         icon: <MetricIcon name='airtime' size='small'/>
+      },
+      {
+        key: 'formattedAltitude',
+        label: 'Altitude',
+        defaultSortingDirection: false,
+        sortingKey: 'altitude',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='maxAltitude' size='small'/>
       },
       {
         key: 'formattedMaxAltitude',
@@ -201,6 +281,14 @@ export default class FlightListView extends React.Component {
         sortingKey: 'towClimb',
         filter: { type: 'range' },
         icon: <MetricIcon name='towClimb' size='small'/>
+      },
+      {
+        key: 'formattedTowTime',
+        label: 'Tow time',
+        defaultSortingDirection: false,
+        sortingKey: 'towTime',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='towTime' size='small'/>
       },
       {
         key: 'formattedXcDistance',
@@ -396,6 +484,7 @@ export default class FlightListView extends React.Component {
         formattedAltitudeAboveLaunch: Altitude.formatAltitudeShort(flight.altitudeAboveLaunch),
         formattedAltitudeGain: Altitude.formatAltitudeShort(flight.altitudeGain),
         formattedTowClimb: Altitude.formatAltitudeShort(flight.towClimb),
+        formattedTowTime: Util.formatDuration(flight.towTime),
         formattedXcDistance: Distance.formatDistance(flight.xcDistance),
         formattedXcScoreXcontest: formatCount(flight.xcScoreXcontest),
         formattedXcScoreDhvxc: formatCount(flight.xcScoreDhvxc),
@@ -545,3 +634,14 @@ export default class FlightListView extends React.Component {
     );
   }
 }
+
+
+FlightListView.propTypes = {
+  history: shape({
+    replace: func.isRequired
+  }),
+  location: shape({
+    pathname: string,
+    search: string
+  })
+};

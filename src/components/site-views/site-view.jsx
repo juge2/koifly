@@ -2,8 +2,8 @@ import React from 'react';
 import { shape, string } from 'prop-types';
 import { Link } from 'react-router-dom';
 import Altitude from '../../utils/altitude';
+import AppLink from '../common/app-link';
 import BreadCrumbs from '../common/bread-crumbs';
-import dataService from '../../services/data-service';
 import ErrorBox from '../common/notice/error-box';
 import mapConstants from '../../constants/map-constants';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
@@ -87,13 +87,12 @@ export default class SiteView extends React.Component {
   }
 
   renderMobileTopMenu() {
-    const isOwnItem = this.state.item.pilotId === dataService.store.pilot.id;
     return (
       <MobileTopMenu
         leftButtonCaption='Back'
-        rightButtonCaption={isOwnItem ? 'Edit' : undefined}
+        rightButtonCaption='Edit'
         onLeftClick={this.handleGoToListView}
-        onRightClick={isOwnItem ? this.handleEditItem : undefined}
+        onRightClick={this.handleEditItem}
       />
     );
   }
@@ -119,17 +118,17 @@ export default class SiteView extends React.Component {
       return this.renderLoader();
     }
 
-    let { flightNum } = this.state.item;
-    if (this.state.item.flightNumThisYear) {
-      flightNum += `, incl. this year: ${this.state.item.flightNumThisYear}`;
-    }
+    const flightsThisYearSuffix = this.state.item.flightNumThisYear
+      ? `, incl. this year: ${this.state.item.flightNumThisYear}`
+      : '';
+    const flightsHref = `/flights?siteName=${encodeURIComponent(this.state.item.name)}`;
 
     return (
       <View onStoreModified={this.handleStoreModified}>
         {this.renderMobileTopMenu()}
         {this.renderNavigationMenu()}
 
-        <Section onEditClick={this.state.item.pilotId === dataService.store.pilot.id ? this.handleEditItem : undefined}>
+        <Section onEditClick={this.handleEditItem}>
           <BreadCrumbs
             elements={[
               <Link to='/sites'>Sites</Link>,
@@ -172,7 +171,12 @@ export default class SiteView extends React.Component {
           <SectionRow>
             <RowContent
               label='Flights:'
-              value={flightNum}
+              value={(
+                <span>
+                  <AppLink className='x-no-underline' href={flightsHref}>{this.state.item.flightNum}</AppLink>
+                  {flightsThisYearSuffix}
+                </span>
+              )}
             />
           </SectionRow>
 

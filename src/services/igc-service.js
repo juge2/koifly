@@ -467,7 +467,7 @@ const igcService = {
    * @param {object} [options]
    * @param {string} [options.launchType] – 'winch' or 'foot'.
    * @param {boolean} [options.excludeTowClimb] – Whether to exclude the initial winch tow climb.
-   * @return {{groundDistance: number, averageGroundSpeed: number|null, altitudeGain: number, towClimb: number|null}}
+   * @return {{groundDistance: number, averageGroundSpeed: number|null, altitudeGain: number, towClimb: number|null, towTime: number|null}}
    */
   getFlightMetrics(flightPoints, { launchType = 'foot', excludeTowClimb = true, circles } = {}) {
     let groundDistance = 0;
@@ -491,7 +491,10 @@ const igcService = {
       groundDistance,
       averageGroundSpeed,
       altitudeGain: this.getAltitudeGain(flightPoints, gainStartIndex),
-      towClimb: isWinchLaunch ? this.getTowClimb(flightPoints, towReleaseIndex) : null
+      towClimb: isWinchLaunch ? this.getTowClimb(flightPoints, towReleaseIndex) : null,
+      towTime: (isWinchLaunch && towReleaseIndex > 0)
+        ? flightPoints[towReleaseIndex].airtimeInSeconds - flightPoints[0].airtimeInSeconds
+        : null
     };
   },
 

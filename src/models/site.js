@@ -167,7 +167,8 @@ let SiteModel = {
       launchAltitude: launchAltitude.toString(),
       altitudeUnit: Altitude.getUserAltitudeUnit(),
       launchType: site.launchType,
-      remarks: site.remarks
+      remarks: site.remarks,
+      pilotId: site.pilotId
     };
   },
 

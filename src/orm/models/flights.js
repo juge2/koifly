@@ -135,6 +135,12 @@ const Flight = db.define(
       defaultValue: null
     },
 
+    towTime: {
+      type: Sequelize.INTEGER,
+      allowNull: true,
+      defaultValue: null
+    },
+
     circleCount: {
       type: Sequelize.INTEGER,
       allowNull: true,

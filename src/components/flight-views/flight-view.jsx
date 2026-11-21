@@ -350,7 +350,16 @@ export default class FlightView extends React.Component {
       <RowContent
         icon={<MetricIcon name='glider'/>}
         label='Glider:'
-        value={Util.formatText(item.gliderName)}
+        value={item.gliderId
+          ? (
+            <Link
+              className='flight-detail-link'
+              to={`/glider/${item.gliderId}`}
+            >
+              {Util.formatText(item.gliderName)}
+            </Link>
+          )
+          : Util.formatText(item.gliderName)}
       />,
       'glider'
     ));
@@ -437,6 +446,17 @@ export default class FlightView extends React.Component {
       ));
     }
 
+    if (item.launchType === 'winch' && item.towTime !== null) {
+      metrics.push(this.renderMetric(
+        <RowContent
+          icon={<MetricIcon name='towTime'/>}
+          label='Tow time:'
+          value={Util.formatDuration(item.towTime)}
+        />,
+        'tow-time'
+      ));
+    }
+
     return <div className='flight-metrics flight-metrics-grid'>{metrics}</div>;
   }
 
@@ -487,7 +507,18 @@ export default class FlightView extends React.Component {
                     this.state.item.pilotName + ': '}
                   {Util.formatDateAndTime(this.state.item.date, this.state.item.time)}
                 </div>
-                <div>{this.state.item.siteName}</div>
+                <div>
+                  {this.state.item.siteId
+                    ? (
+                      <Link
+                        className='flight-detail-link'
+                        to={`/site/${this.state.item.siteId}`}
+                      >
+                        {this.state.item.siteName}
+                      </Link>
+                    )
+                    : this.state.item.siteName}
+                </div>
               </div>
               {this.renderArrow('next')}
             </div>
@@ -519,6 +550,7 @@ export default class FlightView extends React.Component {
             circleAnalysis={circleAnalysis}
             selectedThermalIndex={this.state.selectedThermalIndex}
             xcProfile={this.state.isXcVisible ? selectedXcProfile : null}
+            towTime={this.state.item.towTime}
           />
 
           {this.renderDownloadIGCButton()}

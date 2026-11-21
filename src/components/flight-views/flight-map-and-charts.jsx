@@ -118,6 +118,7 @@ export default class FightMapAndCharts extends React.Component {
           onPointHover={this.handleChartPointHover}
           selectedThermalIndex={this.props.selectedThermalIndex}
           thermals={this.props.circleAnalysis ? this.props.circleAnalysis.thermals : []}
+          towTime={this.props.towTime}
           xcRoute={this.props.xcProfile ? this.props.xcProfile.route : null}
         />
       </div>
@@ -128,6 +129,7 @@ export default class FightMapAndCharts extends React.Component {
 
 FightMapAndCharts.defaultProps = {
   selectedThermalIndex: null,
+  towTime: null,
   xcProfile: null
 };
 
@@ -141,5 +143,6 @@ FightMapAndCharts.propTypes = {
   onPointHover: func,
   selectedThermalIndex: number,
   siteId: oneOfType([number, string]),
+  towTime: number,
   xcProfile: object
 };

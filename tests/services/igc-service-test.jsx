@@ -515,6 +515,18 @@ describe('igcService.getFlightMetrics', () => {
       expect(towClimb).to.equal(250);
     });
 
+    it('reports the time spent towing', () => {
+      const { towTime } = igcService.getFlightMetrics(flightPoints, { launchType: 'winch' });
+
+      expect(towTime).to.equal(40);
+    });
+
+    it('reports no tow time for foot launches', () => {
+      const { towTime } = igcService.getFlightMetrics(flightPoints, { launchType: 'foot' });
+
+      expect(towTime).to.equal(null);
+    });
+
     it('reports the tow climb regardless of the exclusion setting', () => {
       const { towClimb } = igcService.getFlightMetrics(flightPoints, {
         launchType: 'winch',

@@ -70,6 +70,10 @@ export default class FlightSynchronizedCharts extends React.Component {
       this.updateXcPlotLines();
     }
 
+    if (prevProps.towTime !== this.props.towTime) {
+      this.updateTowBand();
+    }
+
     if (prevProps.highlightedIndex !== this.props.highlightedIndex) {
       this.highlightPoint(this.props.highlightedIndex);
     }
@@ -256,6 +260,67 @@ export default class FlightSynchronizedCharts extends React.Component {
     }
 
     return bands;
+  }
+
+  getTowBand() {
+    const { towTime, flightPoints } = this.props;
+    if (!towTime || !flightPoints || !flightPoints.length) {
+      return null;
+    }
+
+    const start = flightPoints[0].airtimeInSeconds;
+
+    return {
+      id: 'koi-tow',
+      from: start,
+      to: start + towTime,
+      color: 'rgba(224, 138, 46, 0.18)',
+      borderColor: '#E08A2E',
+      borderWidth: 1,
+      zIndex: 0,
+      label: {
+        text: 'Tow',
+        align: 'left',
+        x: 3,
+        y: 12,
+        style: {
+          color: '#E08A2E',
+          fontSize: '11px',
+          fontWeight: 'bold'
+        }
+      }
+    };
+  }
+
+  getPlotBands() {
+    const bands = [];
+    const towBand = this.getTowBand();
+
+    if (towBand) {
+      bands.push(towBand);
+    }
+
+    return bands.concat(this.getThermalPlotBands());
+  }
+
+  updateTowBand() {
+    if (!this.charts) {
+      return;
+    }
+
+    const band = this.getTowBand();
+
+    this.charts.forEach(chart => {
+      const xAxis = chart.xAxis && chart.xAxis[0];
+      if (!xAxis) {
+        return;
+      }
+
+      xAxis.removePlotBand('koi-tow');
+      if (band) {
+        xAxis.addPlotBand(band);
+      }
+    });
   }
 
   getXcRoutePlotLines() {
@@ -445,7 +510,7 @@ export default class FlightSynchronizedCharts extends React.Component {
         },
         min: minAirtime,
         max: maxAirtime,
-        plotBands: this.getThermalPlotBands(),
+        plotBands: this.getPlotBands(),
         plotLines: this.getXcRoutePlotLines(),
         tickInterval: this.getTickInterval(maxAirtime)
       },
@@ -537,6 +602,7 @@ export default class FlightSynchronizedCharts extends React.Component {
 FlightSynchronizedCharts.defaultProps = {
   selectedThermalIndex: null,
   thermals: [],
+  towTime: null,
   xcRoute: null
 };
 
@@ -554,5 +620,6 @@ FlightSynchronizedCharts.propTypes = {
   onPointHover: func.isRequired,
   selectedThermalIndex: number,
   thermals: arrayOf(object),
+  towTime: number,
   xcRoute: arrayOf(object)
 };

@@ -206,6 +206,30 @@ const Util = {
 
 
   /**
+   * @param {number} timeInSeconds
+   * @returns {string|null} - duration like '2 min 30 s' or '45 s'
+   */
+  formatDuration(timeInSeconds) {
+    if (timeInSeconds === null || timeInSeconds === undefined) {
+      return null;
+    }
+
+    const total = Math.max(0, Math.round(timeInSeconds));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+
+    if (hours) {
+      return `${hours} h ${minutes} min`;
+    }
+    if (minutes) {
+      return `${minutes} min ${seconds} s`;
+    }
+    return `${seconds} s`;
+  },
+
+
+  /**
    * @param {number} timeInMinutes
    * @returns {string} - time in '3:45' format
    */

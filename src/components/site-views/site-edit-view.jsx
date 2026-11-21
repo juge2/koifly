@@ -342,6 +342,11 @@ export default class SiteEditView extends React.Component {
     return this.state.isSaving || this.state.isDeleting;
   }
 
+  isOwnItem() {
+    return this.state.item &&
+      this.state.item.pilotId === dataService.store.pilot.id;
+  }
+
   renderNavigationMenu() {
     return (
       <NavigationMenu
@@ -398,7 +403,7 @@ export default class SiteEditView extends React.Component {
   }
 
   renderMobileDeleteButton() {
-    if (this.props.match.params.id) {
+    if (this.props.match.params.id && this.isOwnItem()) {
       return (
         <MobileButton
           caption={this.state.isDeleting ? 'Deleting...' : 'Delete'}
@@ -446,7 +451,7 @@ export default class SiteEditView extends React.Component {
   }
 
   renderDeleteButton() {
-    if (this.props.match.params.id) {
+    if (this.props.match.params.id && this.isOwnItem()) {
       return (
         <Button
           caption={this.state.isDeleting ? 'Deleting...' : 'Delete'}

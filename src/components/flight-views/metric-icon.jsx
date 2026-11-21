@@ -19,6 +19,7 @@ const ICON_SOURCES = {
   aboveLaunch: '/static/icons/metrics/above-launch.svg',
   altitudeGain: '/static/icons/metrics/altitude-gain.svg',
   towClimb: '/static/icons/metrics/tow-climb.svg',
+  towTime: '/static/icons/metrics/tow-time.svg',
   totalCircles: '/static/icons/metrics/total-circles.svg',
   leftRightCircles: '/static/icons/metrics/left-right-circles.svg',
   flatCircle: '/static/icons/metrics/flat-circle.svg',

@@ -1,6 +1,7 @@
 import React from 'react';
 import { shape, string } from 'prop-types';
 import { Link } from 'react-router-dom';
+import AppLink from '../common/app-link';
 import BreadCrumbs from '../common/bread-crumbs';
 import dataService from '../../services/data-service';
 import ErrorBox from '../common/notice/error-box';
@@ -104,10 +105,10 @@ export default class GliderView extends React.Component {
       return this.renderLoader();
     }
 
-    let { trueFlightNum } = this.state.item;
-    if (this.state.item.flightNumThisYear) {
-      trueFlightNum += `, incl. this year: ${this.state.item.flightNumThisYear}`;
-    }
+    const flightsThisYearSuffix = this.state.item.flightNumThisYear
+      ? `, incl. this year: ${this.state.item.flightNumThisYear}`
+      : '';
+    const flightsHref = `/flights?gliderName=${encodeURIComponent(this.state.item.name)}`;
 
     return (
       <View onStoreModified={this.handleStoreModified}>
@@ -129,7 +130,12 @@ export default class GliderView extends React.Component {
           <SectionRow>
             <RowContent
               label='Total flights:'
-              value={trueFlightNum}
+              value={(
+                <span>
+                  <AppLink className='x-no-underline' href={flightsHref}>{this.state.item.trueFlightNum}</AppLink>
+                  {flightsThisYearSuffix}
+                </span>
+              )}
             />
           </SectionRow>
 
