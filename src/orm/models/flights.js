@@ -195,6 +195,48 @@ const Flight = db.define(
       defaultValue: null
     },
 
+    xcDistance: {
+      type: Sequelize.FLOAT,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    xcCategory: {
+      type: Sequelize.STRING(50),
+      allowNull: true,
+      defaultValue: null
+    },
+
+    xcScoreXcontest: {
+      type: Sequelize.FLOAT,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    xcScoreDhvxc: {
+      type: Sequelize.FLOAT,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    xcScoreOlcphg: {
+      type: Sequelize.FLOAT,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    xcScoreFfvl: {
+      type: Sequelize.FLOAT,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    xcResults: {
+      type: Sequelize.TEXT,
+      allowNull: true,
+      defaultValue: null
+    },
+
     see: {
       type: Sequelize.BOOLEAN,
       allowNull: false,
@@ -223,7 +265,7 @@ const Flight = db.define(
           see: true
         },
         attributes: {
-          exclude: ['igc', 'igcFileName']
+          exclude: ['igc', 'igcFileName', 'xcResults']
         }
       }
     },

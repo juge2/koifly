@@ -11,6 +11,7 @@ import Flight from '../../orm/models/flights';
 import Glider from '../../orm/models/gliders';
 import Pilot from '../../orm/models/pilots';
 import Site from '../../orm/models/sites';
+import xcScoringService from '../../services/xc-scoring-service';
 
 /**
  * Saves data in case of POST request
@@ -170,6 +171,13 @@ function addFlightMetrics(data, pilot) {
     data.thermalEventCount = null;
     data.thermalGainAvg = null;
     data.thermalGainMax = null;
+    data.xcDistance = null;
+    data.xcCategory = null;
+    data.xcScoreXcontest = null;
+    data.xcScoreDhvxc = null;
+    data.xcScoreOlcphg = null;
+    data.xcScoreFfvl = null;
+    data.xcResults = null;
     return Promise.resolve();
   }
 
@@ -187,6 +195,12 @@ function addFlightMetrics(data, pilot) {
         }));
       } catch (error) {
         // Keep existing metrics if the IGC file can't be parsed.
+      }
+
+      try {
+        Object.assign(data, xcScoringService.getMetricsForIgc(data.igc, { launchType }));
+      } catch (error) {
+        // Keep existing XC metrics if the IGC file can't be scored.
       }
     });
 }

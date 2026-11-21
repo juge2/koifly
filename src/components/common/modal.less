@@ -1,0 +1,55 @@
+@import (reference) '../constants';
+
+.modal-backdrop {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: (@row-height * 0.4);
+  background-color: rgba(0, 0, 0, 0.45);
+}
+
+.modal {
+  width: 100%;
+  max-width: 620px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background-color: @soft-white;
+  border-radius: 3px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: (@row-height * 0.4) (@row-height * 0.6);
+  border-bottom: 1px solid @dark-base;
+}
+
+.modal-title {
+  color: @main-blue;
+  font-size: 1.1em;
+  font-weight: bold;
+}
+
+.modal-close {
+  border: none;
+  background: transparent;
+  color: @dark-base;
+  cursor: pointer;
+  font-size: 1.6em;
+  line-height: 1;
+  padding: 0 (@row-height * 0.15);
+}
+
+.modal-body {
+  padding: (@row-height * 0.4) (@row-height * 0.6);
+  overflow-y: auto;
+}

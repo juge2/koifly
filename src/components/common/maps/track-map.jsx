@@ -31,6 +31,11 @@ export default class TrackMap extends React.Component {
       return;
     }
 
+    const xcChanged = prevProps.xcProfile !== this.props.xcProfile;
+    if (xcChanged) {
+      this.mapFacade.updateXcOverlay(this.props.xcProfile);
+    }
+
     const circlesChanged = prevProps.circles !== this.props.circles;
     const selectionChanged = prevProps.selectedThermal !== this.props.selectedThermal;
     if (trackChanged || circlesChanged || selectionChanged) {
@@ -83,6 +88,7 @@ export default class TrackMap extends React.Component {
     if (this.props.markerCoords) {
       this.mapFacade.moveTrackMarker(this.props.markerCoords);
     }
+    this.mapFacade.updateXcOverlay(this.props.xcProfile);
   }
 
   render() {
@@ -100,7 +106,8 @@ export default class TrackMap extends React.Component {
 TrackMap.defaultProps = {
   circles: null,
   isFullScreen: false,
-  selectedThermal: null
+  selectedThermal: null,
+  xcProfile: null
 };
 
 TrackMap.propTypes = {
@@ -108,5 +115,6 @@ TrackMap.propTypes = {
   isFullScreen: bool,
   markerCoords: coordinatesPropType,
   selectedThermal: object,
-  trackCoords: arrayOf(coordinatesPropType).isRequired
+  trackCoords: arrayOf(coordinatesPropType).isRequired,
+  xcProfile: object
 };

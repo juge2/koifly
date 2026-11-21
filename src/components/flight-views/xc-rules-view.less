@@ -1,0 +1,71 @@
+@import (reference) '../constants';
+
+.xc-rules {
+  padding-bottom: @row-height;
+}
+
+.xc-rules p {
+  margin: 0 0 (@row-height * 0.35);
+  line-height: 1.5;
+}
+
+.xc-rules > p {
+  padding: 0 (@row-height * 0.6);
+}
+
+.xc-rules-block {
+  padding: 0 (@row-height * 0.6);
+
+  h3 {
+    margin: (@row-height * 0.35) 0 (@row-height * 0.15);
+    color: @main-blue;
+    font-size: 1em;
+  }
+}
+
+.xc-rules-table-wrapper {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 (@row-height * 0.6) (@row-height * 0.4);
+}
+
+.xc-rules-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  background-color: @soft-white;
+
+  th,
+  td {
+    padding: (@row-height * 0.25) (@row-height * 0.35);
+    border-top: 1px solid @dark-base;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    border-top: none;
+    border-bottom: 1px solid @dark-base;
+    color: @main-blue;
+  }
+
+  tbody tr:nth-child(odd) {
+    background-color: lighten(@main-blue, 52%);
+  }
+
+  td:first-child {
+    font-weight: bold;
+    white-space: nowrap;
+  }
+}
+
+.xc-rules-back {
+  display: inline-block;
+  background: none;
+  border: none;
+  color: @main-blue;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  margin: (@row-height * 0.4) (@row-height * 0.6) 0;
+}

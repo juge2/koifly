@@ -10,6 +10,7 @@ import FlightEditView from './components/flight-views/flight-edit-view';
 import FlightIgcEditView from './components/flight-views/flight-igc-edit-view';
 import FlightListView from './components/flight-views/flight-list-view';
 import FlightView from './components/flight-views/flight-view';
+import XcRulesView from './components/flight-views/xc-rules-view';
 import SiteEditView from './components/site-views/site-edit-view';
 import SiteListMapView from './components/site-views/site-list-map-view';
 import SiteListView from './components/site-views/site-list-view';
@@ -46,6 +47,7 @@ function mainApp() {
               <Route path='/flight/:id/igc/edit' component={FlightIgcEditView}/>
               <Route path='/flight/:id/edit' component={FlightEditView}/>
               <Route path='/flight/:id' component={FlightView}/>
+              <Route path='/xc-rules' component={XcRulesView}/>
               <Route path='/sites/map' component={SiteListMapView}/>
               <Route path='/sites' component={SiteListView}/>
               <Route path='/site/0/edit' component={SiteEditView}/>

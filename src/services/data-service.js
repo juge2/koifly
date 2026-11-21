@@ -9,6 +9,8 @@ const DataService = function() {
   this.lastModified = null;
   this.loadingError = null;
   this.pendingFlightDetailFetches = new Set();
+  this.xcScoreCache = {};
+  this.pendingXcFetches = {};
   this.store = {
     pilot: null,
     flights: null,
@@ -90,6 +92,42 @@ DataService.prototype.fetchFlightDetails = function(flightId) {
 
 
 /**
+ * Fetches XC scores and optimized routes for a flight. Results are cached per
+ * flight so switching profiles does not trigger another request.
+ * @param {string|number} flightId
+ * @returns {Promise.<object[]>} - profile scores
+ */
+DataService.prototype.fetchFlightXcScores = function(flightId) {
+  if (this.xcScoreCache[flightId]) {
+    return Promise.resolve(this.xcScoreCache[flightId]);
+  }
+
+  if (this.pendingXcFetches[flightId]) {
+    return this.pendingXcFetches[flightId];
+  }
+
+  const promise = ajaxService
+    .send({
+      url: '/api/flights/' + flightId + '/xc',
+      method: 'get',
+      timeout: 20000
+    })
+    .then(serverResponse => {
+      delete this.pendingXcFetches[flightId];
+      this.xcScoreCache[flightId] = serverResponse.profiles;
+      return serverResponse.profiles;
+    })
+    .catch(error => {
+      delete this.pendingXcFetches[flightId];
+      throw error;
+    });
+
+  this.pendingXcFetches[flightId] = promise;
+  return promise;
+};
+
+
+/**
  * Logs out user
  * basically requests server to delete cookie since it couldn't be done from script
  * @returns {Promise} - whether logout was successful
@@ -114,6 +152,10 @@ DataService.prototype.logout = function() {
  * @returns {Promise} - whether request was successful
  */
 DataService.prototype.saveData = function(data, dataType) {
+  if (dataType === 'flight' && data.id) {
+    delete this.xcScoreCache[data.id];
+  }
+
   data = {
     data: data,
     dataType: dataType,
@@ -354,6 +396,8 @@ DataService.prototype.clearStore = function() {
   this.lastModified = null;
   this.loadingError = null;
   this.pendingFlightDetailFetches = new Set();
+  this.xcScoreCache = {};
+  this.pendingXcFetches = {};
 };
 
 

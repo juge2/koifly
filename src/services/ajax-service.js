@@ -45,7 +45,7 @@ const ajaxService = {
 
     return new Promise((resolve, reject) => {
       const ajaxRequest = new XMLHttpRequest();
-      ajaxRequest.timeout = dataServiceConstants.TIMEOUT;
+      ajaxRequest.timeout = options.timeout || dataServiceConstants.TIMEOUT;
 
       // If we got response from the server
       ajaxRequest.addEventListener('load', () => {

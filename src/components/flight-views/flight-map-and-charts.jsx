@@ -106,6 +106,7 @@ export default class FightMapAndCharts extends React.Component {
           markerCoords={highlightedCoords}
           circles={this.props.circleAnalysis ? this.props.circleAnalysis.circles : null}
           selectedThermal={selectedThermal}
+          xcProfile={this.props.xcProfile}
         />
         <FlightSynchronizedCharts
           key={this.props.chartRevision}
@@ -117,6 +118,7 @@ export default class FightMapAndCharts extends React.Component {
           onPointHover={this.handleChartPointHover}
           selectedThermalIndex={this.props.selectedThermalIndex}
           thermals={this.props.circleAnalysis ? this.props.circleAnalysis.thermals : []}
+          xcRoute={this.props.xcProfile ? this.props.xcProfile.route : null}
         />
       </div>
     );
@@ -125,7 +127,8 @@ export default class FightMapAndCharts extends React.Component {
 
 
 FightMapAndCharts.defaultProps = {
-  selectedThermalIndex: null
+  selectedThermalIndex: null,
+  xcProfile: null
 };
 
 FightMapAndCharts.propTypes = {
@@ -137,5 +140,6 @@ FightMapAndCharts.propTypes = {
   onPointClick: func,
   onPointHover: func,
   selectedThermalIndex: number,
-  siteId: oneOfType([number, string])
+  siteId: oneOfType([number, string]),
+  xcProfile: object
 };

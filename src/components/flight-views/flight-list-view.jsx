@@ -23,13 +23,19 @@ require('./flight-list-view.less');
 const HIDDEN_COLUMNS_STORAGE_KEY = 'koifly-flight-hidden-columns';
 const COLUMN_ORDER_STORAGE_KEY = 'koifly-flight-column-order';
 
-// The overview opens with the classic logbook columns. Every additional
-// statistic is available through the "Columns" menu.
+// The overview opens with the classic logbook columns plus the XC summary.
+// Every additional statistic is available through the "Columns" menu.
 const DEFAULT_VISIBLE_COLUMN_KEYS = [
   'formattedDate',
   'siteName',
   'formattedAltitude',
-  'formattedAirtime'
+  'formattedAirtime',
+  'formattedXcDistance',
+  'xcCategory',
+  'formattedXcScoreXcontest',
+  'formattedXcScoreDhvxc',
+  'formattedXcScoreOlcphg',
+  'formattedXcScoreFfvl'
 ];
 
 const formatCount = value => (value !== null && value !== undefined) ? String(value) : null;
@@ -197,6 +203,53 @@ export default class FlightListView extends React.Component {
         icon: <MetricIcon name='towClimb' size='small'/>
       },
       {
+        key: 'formattedXcDistance',
+        label: 'XC distance',
+        defaultSortingDirection: false,
+        sortingKey: 'xcDistance',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='xcDistance' size='small'/>
+      },
+      {
+        key: 'xcCategory',
+        label: 'XC category',
+        defaultSortingDirection: true,
+        filter: { type: 'select' },
+        icon: <MetricIcon name='xcCategory' size='small'/>
+      },
+      {
+        key: 'formattedXcScoreXcontest',
+        label: 'XContest score',
+        defaultSortingDirection: false,
+        sortingKey: 'xcScoreXcontest',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='xcScore' size='small'/>
+      },
+      {
+        key: 'formattedXcScoreDhvxc',
+        label: 'DHV-XC score',
+        defaultSortingDirection: false,
+        sortingKey: 'xcScoreDhvxc',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='xcScore' size='small'/>
+      },
+      {
+        key: 'formattedXcScoreOlcphg',
+        label: 'OLC-PHG score',
+        defaultSortingDirection: false,
+        sortingKey: 'xcScoreOlcphg',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='xcScore' size='small'/>
+      },
+      {
+        key: 'formattedXcScoreFfvl',
+        label: 'FFVL score',
+        defaultSortingDirection: false,
+        sortingKey: 'xcScoreFfvl',
+        filter: { type: 'range' },
+        icon: <MetricIcon name='xcScore' size='small'/>
+      },
+      {
         key: 'formattedGroundDistance',
         label: 'Ground distance',
         defaultSortingDirection: false,
@@ -343,6 +396,11 @@ export default class FlightListView extends React.Component {
         formattedAltitudeAboveLaunch: Altitude.formatAltitudeShort(flight.altitudeAboveLaunch),
         formattedAltitudeGain: Altitude.formatAltitudeShort(flight.altitudeGain),
         formattedTowClimb: Altitude.formatAltitudeShort(flight.towClimb),
+        formattedXcDistance: Distance.formatDistance(flight.xcDistance),
+        formattedXcScoreXcontest: formatCount(flight.xcScoreXcontest),
+        formattedXcScoreDhvxc: formatCount(flight.xcScoreDhvxc),
+        formattedXcScoreOlcphg: formatCount(flight.xcScoreOlcphg),
+        formattedXcScoreFfvl: formatCount(flight.xcScoreFfvl),
         formattedGroundDistance: Distance.formatDistance(flight.groundDistance),
         formattedAverageGroundSpeed: Distance.formatSpeed(flight.averageGroundSpeed),
         formattedCircleCount: formatCount(flight.circleCount),

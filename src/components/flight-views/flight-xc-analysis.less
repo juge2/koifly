@@ -1,0 +1,249 @@
+@import (reference) '../constants';
+
+.flight-xc-analysis {
+  padding-bottom: (@row-height * 0.2);
+}
+
+.flight-xc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: (@row-height * 0.15) (@row-height * 0.3);
+  padding-right: (@row-height * 0.3);
+
+  @media (min-width: @medium-viewport) {
+    padding-right: (@row-height * 0.6);
+  }
+}
+
+.flight-xc-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: (@row-height * 0.15);
+}
+
+.flight-xc-rules-link {
+  color: @main-blue;
+  font-size: @row-height * 0.35;
+  white-space: nowrap;
+}
+
+.flight-xc-toggle {
+  border: 1px solid @main-blue;
+  border-radius: 2px;
+  background: transparent;
+  color: @main-blue;
+  cursor: pointer;
+  font-size: @row-height * 0.35;
+  padding: 0.2em 0.6em;
+  white-space: nowrap;
+
+  &:hover {
+    background: lighten(@main-blue, 55%);
+  }
+
+  &.x-active {
+    background: @main-blue;
+    color: @soft-white;
+
+    &:hover {
+      background: darken(@main-blue, 7%);
+    }
+  }
+}
+
+.flight-xc-profiles {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background-color: @soft-white;
+}
+
+.flight-xc-profile {
+  display: grid;
+  grid-template-columns: minmax(130px, 200px) minmax(70px, 90px) minmax(130px, 1fr) minmax(90px, 120px) minmax(110px, 1fr);
+  gap: (@row-height * 0.2);
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 620px;
+  padding: (@row-height * 0.25) (@row-height * 0.6);
+  border: none;
+  border-top: 1px solid @dark-base;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+
+  &:nth-child(odd) {
+    background-color: lighten(@main-blue, 52%);
+  }
+
+  &:not(.flight-xc-profile-header) {
+    cursor: pointer;
+
+    &:hover {
+      background-color: lighten(@main-blue, 47%);
+    }
+
+    &.x-selected {
+      background-color: lighten(@main-blue, 42%);
+      color: @link-color;
+    }
+  }
+}
+
+.flight-xc-profile-header {
+  font-weight: bold;
+  border-top: none;
+  border-bottom: 1px solid @dark-base;
+  background-color: transparent;
+
+  & > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+}
+
+.flight-xc-profile-name {
+  font-weight: bold;
+}
+
+.flight-xc-profile-category,
+.flight-xc-profile-distance,
+.flight-xc-profile-closure {
+  white-space: nowrap;
+}
+
+.flight-xc-profile-score {
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.flight-xc-message,
+.flight-xc-warnings {
+  padding: (@row-height * 0.2) (@row-height * 0.6);
+}
+
+.flight-xc-warnings {
+  color: @dark-base;
+  font-style: italic;
+}
+
+.flight-xc-explanation {
+  h4 {
+    margin: (@row-height * 0.4) 0 (@row-height * 0.15);
+    color: @main-blue;
+    font-size: 1em;
+  }
+
+  p {
+    margin: 0 0 (@row-height * 0.25);
+    line-height: 1.45;
+  }
+}
+
+.flight-xc-explanation-summary {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: (@row-height * 0.15) (@row-height * 0.3);
+  align-items: baseline;
+  margin-bottom: (@row-height * 0.2);
+
+  & > span {
+    color: @dark-base;
+  }
+}
+
+.flight-xc-explanation-rows {
+  & > div {
+    display: flex;
+    justify-content: space-between;
+    gap: (@row-height * 0.3);
+    padding: (@row-height * 0.12) 0;
+    border-top: 1px solid lighten(@dark-base, 55%);
+
+    & > span:first-child {
+      color: @dark-base;
+    }
+
+    & > span:last-child {
+      text-align: right;
+    }
+  }
+}
+
+.flight-xc-formula {
+  padding: (@row-height * 0.25) (@row-height * 0.35);
+  background-color: lighten(@main-blue, 52%);
+  color: @main-blue;
+  font-weight: bold;
+}
+
+.flight-xc-explanation-note {
+  color: @dark-base;
+  font-style: italic;
+  margin-top: (@row-height * 0.25);
+}
+
+.flight-xc-explanation-link {
+  display: inline-block;
+  margin-top: (@row-height * 0.25);
+}
+
+@media (max-width: (@medium-viewport - 1)) {
+  .flight-xc-profiles {
+    overflow-x: visible;
+  }
+
+  .flight-xc-profile {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'name score'
+      'category category'
+      'distance closure';
+    gap: 2px (@row-height * 0.25);
+    min-width: 0;
+  }
+
+  .flight-xc-profile-header {
+    display: none;
+  }
+
+  .flight-xc-profile-name {
+    grid-area: name;
+  }
+
+  .flight-xc-profile-score {
+    grid-area: score;
+  }
+
+  .flight-xc-profile-score::before {
+    content: 'Score: ';
+    font-weight: normal;
+  }
+
+  .flight-xc-profile-category {
+    grid-area: category;
+    color: @dark-base;
+    white-space: normal;
+  }
+
+  .flight-xc-profile-distance {
+    grid-area: distance;
+  }
+
+  .flight-xc-profile-distance::before {
+    content: 'Distance: ';
+  }
+
+  .flight-xc-profile-closure {
+    grid-area: closure;
+  }
+
+  .flight-xc-profile-closure::before {
+    content: 'Closure: ';
+  }
+}

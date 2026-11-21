@@ -10,6 +10,7 @@ import Distance from '../../utils/distance';
 import ErrorBox from '../common/notice/error-box';
 import FightMapAndCharts from './flight-map-and-charts';
 import FlightCircleAnalysis from './flight-circle-analysis';
+import FlightXcAnalysis from './flight-xc-analysis';
 import FlightModel from '../../models/flight';
 import igcService from '../../services/igc-service';
 import MetricIcon from './metric-icon';
@@ -36,10 +37,16 @@ export default class FlightView extends React.Component {
     this.state = {
       item: null, // no data received
       loadingError: null,
-      selectedThermalIndex: null
+      selectedThermalIndex: null,
+      xcProfiles: null,
+      xcLoading: false,
+      xcError: null,
+      selectedXcProfileId: 'xcontest',
+      isXcVisible: true
     };
     this.circleAnalysis = null;
     this.circleAnalysisIgc = null;
+    this.xcLoadedFor = null;
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.handleEditItem = this.handleEditItem.bind(this);
@@ -47,6 +54,8 @@ export default class FlightView extends React.Component {
     this.handleGoToPrev = this.handleGoToPrev.bind(this);
     this.handleGoToNext = this.handleGoToNext.bind(this);
     this.handleThermalSelect = this.handleThermalSelect.bind(this);
+    this.handleXcProfileSelect = this.handleXcProfileSelect.bind(this);
+    this.handleXcVisibilityToggle = this.handleXcVisibilityToggle.bind(this);
   }
   componentDidUpdate(prevProps) {
     if (prevProps.match.params.id !== this.props.match.params.id) {
@@ -70,7 +79,16 @@ export default class FlightView extends React.Component {
         loadingError: null,
         selectedThermalIndex: null
       });
+      this.loadXcScores(this.props.match.params.id);
     }
+  }
+
+  handleXcProfileSelect(profileId) {
+    this.setState({ selectedXcProfileId: profileId });
+  }
+
+  handleXcVisibilityToggle() {
+    this.setState(prevState => ({ isXcVisible: !prevState.isXcVisible }));
   }
 
   handleThermalSelect(index) {
@@ -113,6 +131,48 @@ export default class FlightView extends React.Component {
     if (idx >= 0 && idx < ids.length - 1) {
       navigationService.goToItemView(FlightModel.keys.single, ids[idx + 1]);
     }
+  }
+
+  loadXcScores(flightId) {
+    if (this.xcLoadedFor === flightId) {
+      return;
+    }
+
+    this.xcLoadedFor = flightId;
+    this.setState({
+      xcProfiles: null,
+      xcLoading: true,
+      xcError: null,
+      selectedXcProfileId: 'xcontest'
+    });
+
+    dataService
+      .fetchFlightXcScores(flightId)
+      .then(profiles => {
+        if (this.xcLoadedFor !== flightId) {
+          return;
+        }
+
+        const selectedProfile = (profiles || []).find(({ id }) => id === 'xcontest') || (profiles || [])[0];
+
+        this.setState({
+          xcProfiles: profiles,
+          xcLoading: false,
+          xcError: null,
+          selectedXcProfileId: selectedProfile ? selectedProfile.id : null
+        });
+      })
+      .catch(error => {
+        if (this.xcLoadedFor !== flightId) {
+          return;
+        }
+
+        this.setState({
+          xcProfiles: null,
+          xcLoading: false,
+          xcError: error
+        });
+      });
   }
 
   getCircleAnalysis() {
@@ -162,6 +222,12 @@ export default class FlightView extends React.Component {
       hasPrev: idx > 0,
       hasNext: idx >= 0 && idx < ids.length - 1
     };
+  }
+
+  getSelectedXcProfile() {
+    const profiles = this.state.xcProfiles || [];
+    const selected = profiles.find(({ id }) => id === this.state.selectedXcProfileId);
+    return selected || profiles[0] || null;
   }
 
   renderNavigationMenu() {
@@ -298,6 +364,17 @@ export default class FlightView extends React.Component {
       'airtime'
     ));
 
+    if (item.xcDistance !== null && item.xcDistance !== undefined) {
+      metrics.push(this.renderMetric(
+        <RowContent
+          icon={<MetricIcon name='xcDistance'/>}
+          label='XC distance:'
+          value={Util.formatText(Distance.formatDistance(item.xcDistance))}
+        />,
+        'xc-distance'
+      ));
+    }
+
     if (item.groundDistance !== null) {
       metrics.push(this.renderMetric(
         <RowContent
@@ -391,6 +468,7 @@ export default class FlightView extends React.Component {
     const { date, flightNumDay, numOfFlightsThatDay } = this.state.item;
     const flightName = `${date} (${flightNumDay}/${numOfFlightsThatDay})`;
     const circleAnalysis = this.getCircleAnalysis();
+    const selectedXcProfile = this.getSelectedXcProfile();
 
     return (
       <View onStoreModified={this.handleStoreModified}>
@@ -419,6 +497,16 @@ export default class FlightView extends React.Component {
 
           <RemarksRow value={this.state.item.remarks}/>
 
+          <FlightXcAnalysis
+            profiles={this.state.xcProfiles}
+            isLoading={this.state.xcLoading}
+            error={this.state.xcError}
+            selectedProfileId={this.state.selectedXcProfileId}
+            isXcVisible={this.state.isXcVisible}
+            onSelectProfile={this.handleXcProfileSelect}
+            onToggleXcVisibility={this.handleXcVisibilityToggle}
+          />
+
           <FlightCircleAnalysis
             analysis={circleAnalysis}
             selectedThermalIndex={this.state.selectedThermalIndex}
@@ -430,6 +518,7 @@ export default class FlightView extends React.Component {
             siteId={this.state.item.siteId}
             circleAnalysis={circleAnalysis}
             selectedThermalIndex={this.state.selectedThermalIndex}
+            xcProfile={this.state.isXcVisible ? selectedXcProfile : null}
           />
 
           {this.renderDownloadIGCButton()}

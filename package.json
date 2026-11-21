@@ -43,6 +43,8 @@
     "hapi-react-views": "10.0.1",
     "highcharts": "7.0.2",
     "history": "4.9.0",
+    "igc-parser": "1.1.0",
+    "igc-xc-score": "1.8.0",
     "less": "3.9.0",
     "lodash.escape": "4.0.1",
     "lodash.isequal": "4.5.0",

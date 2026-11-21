@@ -24,6 +24,7 @@ const checkCsrfToken = require('./server/auth-handlers/check-csrf-token').defaul
 
 const changePasswordHandler = require('./server/handlers/change-password-handler').default;
 const flightHandler = require('./server/handlers/flight-handler').default;
+const flightXcHandler = require('./server/handlers/flight-xc-handler').default;
 const importFlightsHandler = require('./server/handlers/import-flights-handler').default;
 const locationHandler = require('./server/handlers/location-handler').default;
 const loginHandler = require('./server/handlers/login-handler').default;
@@ -247,6 +248,16 @@ async function start() {
       }
     },
     handler: queryHandler
+  });
+
+  server.route({
+    method: 'GET',
+    path: '/api/flights/{flightId}/xc',
+    options: {
+      auth: 'session',
+      pre: [ checkCsrfToken ]
+    },
+    handler: flightXcHandler
   });
 
   server.route({

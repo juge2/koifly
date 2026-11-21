@@ -66,6 +66,10 @@ export default class FlightSynchronizedCharts extends React.Component {
       this.updateSelectedThermalBand();
     }
 
+    if (prevProps.xcRoute !== this.props.xcRoute) {
+      this.updateXcPlotLines();
+    }
+
     if (prevProps.highlightedIndex !== this.props.highlightedIndex) {
       this.highlightPoint(this.props.highlightedIndex);
     }
@@ -254,6 +258,74 @@ export default class FlightSynchronizedCharts extends React.Component {
     return bands;
   }
 
+  getXcRoutePlotLines() {
+    const route = this.props.xcRoute || [];
+    const points = this.props.flightPoints || [];
+    const colors = {
+      start: '#41A669',
+      turnpoint: '#1F95C7',
+      finish: '#C95050'
+    };
+
+    return route.map((point, index) => {
+      const flightPoint = points[point.index];
+      if (!flightPoint) {
+        return null;
+      }
+
+      let label;
+      if (point.role === 'start') {
+        label = 'S';
+      } else if (point.role === 'finish') {
+        label = 'F';
+      } else {
+        label = point.label.replace('TP', '');
+      }
+      const color = colors[point.role] || colors.turnpoint;
+
+      return {
+        id: `koi-xc-${index}`,
+        value: flightPoint.airtimeInSeconds,
+        color,
+        width: 1,
+        dashStyle: 'Dash',
+        zIndex: 3,
+        label: {
+          text: label,
+          align: 'left',
+          x: 3,
+          y: 12,
+          style: {
+            color,
+            fontSize: '11px',
+            fontWeight: 'bold'
+          }
+        }
+      };
+    }).filter(line => line);
+  }
+
+  updateXcPlotLines() {
+    if (!this.charts) {
+      return;
+    }
+
+    const lines = this.getXcRoutePlotLines();
+
+    this.charts.forEach(chart => {
+      const xAxis = chart.xAxis && chart.xAxis[0];
+      if (!xAxis) {
+        return;
+      }
+
+      (xAxis.plotLinesAndBands || [])
+        .filter(line => line.id && line.id.indexOf('koi-xc-') === 0)
+        .forEach(line => xAxis.removePlotLine(line.id));
+
+      lines.forEach(line => xAxis.addPlotLine(line));
+    });
+  }
+
   getSelectedThermalBand() {
     const thermals = this.props.thermals || [];
     const thermal = thermals[this.props.selectedThermalIndex];
@@ -374,6 +446,7 @@ export default class FlightSynchronizedCharts extends React.Component {
         min: minAirtime,
         max: maxAirtime,
         plotBands: this.getThermalPlotBands(),
+        plotLines: this.getXcRoutePlotLines(),
         tickInterval: this.getTickInterval(maxAirtime)
       },
       yAxis: {
@@ -463,7 +536,8 @@ export default class FlightSynchronizedCharts extends React.Component {
 
 FlightSynchronizedCharts.defaultProps = {
   selectedThermalIndex: null,
-  thermals: []
+  thermals: [],
+  xcRoute: null
 };
 
 FlightSynchronizedCharts.propTypes = {
@@ -479,5 +553,6 @@ FlightSynchronizedCharts.propTypes = {
   onPointClick: func,
   onPointHover: func.isRequired,
   selectedThermalIndex: number,
-  thermals: arrayOf(object)
+  thermals: arrayOf(object),
+  xcRoute: arrayOf(object)
 };

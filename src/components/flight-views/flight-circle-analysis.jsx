@@ -342,16 +342,16 @@ export default class FlightCircleAnalysis extends React.Component {
     return (
       <div className='flight-circle-analysis'>
         <div className='flight-circle-analysis-section'>
-          <SectionTitle isSubtitle={true}>Circles</SectionTitle>
-          {this.renderCircleMetrics()}
-        </div>
-        <div className='flight-circle-analysis-section'>
           <SectionTitle isSubtitle={true}>Thermals</SectionTitle>
           {this.renderThermalMetrics()}
           <div className='flight-thermal-events'>
             <div className='flight-thermal-events-title'>Thermal events</div>
             {this.renderThermalEvents()}
           </div>
+        </div>
+        <div className='flight-circle-analysis-section'>
+          <SectionTitle isSubtitle={true}>Circles</SectionTitle>
+          {this.renderCircleMetrics()}
         </div>
       </div>
     );

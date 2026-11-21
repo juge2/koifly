@@ -15,6 +15,7 @@ const MapFacade = function(mapsApi) {
   this.geocoder = null;
   this.flightTrack = null;
   this.flightOverlays = [];
+  this.xcOverlays = [];
   this.siteMarkers = {};
   this.siteInfowindows = {};
   this.infowindowOnClickFunctions = {};
@@ -204,6 +205,80 @@ MapFacade.prototype.zoomToFlightTrackRange = function(startIndex, endIndex) {
 MapFacade.prototype.clearFlightOverlays = function() {
   this.flightOverlays.forEach(overlay => overlay.setMap(null));
   this.flightOverlays = [];
+};
+
+MapFacade.prototype.clearXcOverlays = function() {
+  this.xcOverlays.forEach(overlay => overlay.setMap(null));
+  this.xcOverlays = [];
+};
+
+/**
+ * Draws the selected XC profile's optimized route on top of the flight track.
+ * @param {object|null} xcProfile - profile with a route array of {lat, lng, role, label}
+ */
+MapFacade.prototype.updateXcOverlay = function(xcProfile) {
+  this.clearXcOverlays();
+
+  if (!this.map || !xcProfile || !xcProfile.route || xcProfile.route.length < 2) {
+    return;
+  }
+
+  const path = xcProfile.route.map(({ lat, lng }) => ({ lat, lng }));
+  const routeOverlay = new this.mapsApi.Polyline({
+    path,
+    geodesic: true,
+    strokeColor: '#1F95C7',
+    strokeOpacity: 0.9,
+    strokeWeight: 4,
+    zIndex: 3
+  });
+  routeOverlay.setMap(this.map);
+  this.xcOverlays.push(routeOverlay);
+
+  if (xcProfile.category !== 'od') {
+    const closingOverlay = new this.mapsApi.Polyline({
+      path: [path[path.length - 1], path[0]],
+      geodesic: true,
+      strokeColor: '#1F95C7',
+      strokeOpacity: 0.8,
+      strokeWeight: 2,
+      zIndex: 2,
+      icons: [ {
+        icon: {
+          path: 'M 0,-1 0,1',
+          strokeOpacity: 0.8,
+          scale: 4
+        },
+        offset: '0',
+        repeat: '16px'
+      } ]
+    });
+    closingOverlay.setMap(this.map);
+    this.xcOverlays.push(closingOverlay);
+  }
+
+  let turnpointNumber = 0;
+  xcProfile.route.forEach(point => {
+    let label;
+
+    if (point.role === 'start') {
+      label = 'S';
+    } else if (point.role === 'finish') {
+      label = 'F';
+    } else {
+      turnpointNumber++;
+      label = String(turnpointNumber);
+    }
+
+    const marker = new this.mapsApi.Marker({
+      position: { lat: point.lat, lng: point.lng },
+      map: this.map,
+      label,
+      title: point.label,
+      zIndex: 4
+    });
+    this.xcOverlays.push(marker);
+  });
 };
 
 MapFacade.prototype.updateFlightOverlays = function(trackCoords, circles, selectedThermal) {
