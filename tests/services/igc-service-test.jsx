@@ -207,7 +207,7 @@ describe('igcService circle analysis', () => {
     expect(circles[0].direction).to.equal('left');
   });
 
-  it('groups three or more consecutive thermal circles into a thermal event', () => {
+  it('groups consecutive thermal circles into a thermal event', () => {
     const points = makeSquareTrack({ circles: 3 });
     const analysis = igcService.getCircleAnalysis(points);
 
@@ -217,7 +217,16 @@ describe('igcService circle analysis', () => {
     expect(analysis.thermals[0]).to.include({ circleCount: 3, direction: 'right' });
   });
 
-  it('does not create a thermal event from two thermal circles', () => {
+  it('creates a thermal event from two thermal circles gaining at least 50 meters', () => {
+    const analysis = igcService.getCircleAnalysis(makeSquareTrack({ circles: 2, altitudeStep: 30 }));
+
+    expect(analysis.summary.thermalCircleCount).to.equal(2);
+    expect(analysis.summary.thermalEventCount).to.equal(1);
+    expect(analysis.summary.thermalGainMax).to.be.closeTo(60, 0.000001);
+    expect(analysis.thermals[0]).to.include({ circleCount: 2, direction: 'right' });
+  });
+
+  it('does not create a thermal event when two thermal circles gain less than 50 meters', () => {
     const analysis = igcService.getCircleAnalysis(makeSquareTrack({ circles: 2 }));
 
     expect(analysis.summary.thermalCircleCount).to.equal(2);
@@ -290,8 +299,8 @@ describe('igcService circle analysis', () => {
 
   it('ends a thermal event at the next altitude plateau', () => {
     const points = makeAltitudePoints([
-      100, 105, 110, 115, 120, 125, 130,
-      130, 130, 130, 130, 130, 130, 130, 130
+      100, 110, 120, 130, 140, 150, 160,
+      160, 160, 160, 160, 160, 160, 160, 160
     ]);
     const circles = [ makeThermalCircle(0), makeThermalCircle(2), makeThermalCircle(4) ];
 
@@ -299,16 +308,16 @@ describe('igcService circle analysis', () => {
 
     expect(thermals).to.have.length(1);
     expect(thermals[0]).to.include({ startIndex: 0, endIndex: 6, circleCount: 3 });
-    expect(thermals[0].gain).to.equal(30);
+    expect(thermals[0].gain).to.equal(60);
   });
 
   it('starts a new thermal event after a plateau', () => {
     const points = makeAltitudePoints([
-      100, 105, 110, 115, 120, 125, 130,
-      130, 130, 130,
+      100, 110, 120, 130, 140, 150, 160,
+      160, 160, 160,
       100, 100, 100,
-      100, 105, 110, 115, 120, 125, 130,
-      130, 130, 130
+      100, 110, 120, 130, 140, 150, 160,
+      160, 160, 160
     ]);
     const circles = [
       makeThermalCircle(0), makeThermalCircle(2), makeThermalCircle(4),
@@ -320,17 +329,17 @@ describe('igcService circle analysis', () => {
     expect(thermals).to.have.length(2);
     expect(thermals[0]).to.include({ startIndex: 0, endIndex: 6 });
     expect(thermals[1]).to.include({ startIndex: 13, endIndex: 19 });
-    expect(thermals[1].gain).to.equal(30);
+    expect(thermals[1].gain).to.equal(60);
   });
 
   it('splits thermal events separated by a long glide', () => {
     const points = makeAltitudePoints([
-      100, 105, 110, 115, 120, 125, 130,
-      130, 130, 130,
+      100, 110, 120, 130, 140, 150, 160,
+      160, 160, 160,
       100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
       100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
-      100, 105, 110, 115, 120, 125, 130,
-      130, 130, 130
+      100, 110, 120, 130, 140, 150, 160,
+      160, 160, 160
     ]);
     const circles = [
       makeThermalCircle(0), makeThermalCircle(2), makeThermalCircle(4),
@@ -342,6 +351,70 @@ describe('igcService circle analysis', () => {
     expect(thermals).to.have.length(2);
     expect(thermals[0]).to.include({ startIndex: 0, endIndex: 6 });
     expect(thermals[1]).to.include({ startIndex: 30, endIndex: 36 });
+  });
+
+  it('groups thermal circles up to 60 seconds apart and splits longer gaps', () => {
+    const points = makeAltitudePoints([
+      100, 100, 100, 100, 100, 100, 100, 100, 140, 150, 150
+    ]);
+    const grouped = igcService.getThermalEvents(
+      [ makeThermalCircle(0), makeThermalCircle(8) ],
+      points
+    );
+    const split = igcService.getThermalEvents(
+      [ makeThermalCircle(0), makeThermalCircle(9) ],
+      points
+    );
+
+    expect(grouped).to.have.length(1);
+    expect(grouped[0]).to.include({ startIndex: 0, endIndex: 9, circleCount: 2 });
+    expect(split).to.have.length(0);
+  });
+
+  it('keeps a thermal event together across a short sink', () => {
+    const points = makeAltitudePoints([
+      100, 110, 120, 130, 140, 150, 160,
+      155, 140, 137, 140, 145, 155,
+      170, 180, 190,
+      190, 190, 190, 190, 190, 190, 190
+    ]);
+    const circles = [ makeThermalCircle(0), makeThermalCircle(2) ];
+
+    const thermals = igcService.getThermalEvents(circles, points);
+
+    expect(thermals).to.have.length(1);
+    expect(thermals[0]).to.include({ startIndex: 0, endIndex: 15, circleCount: 2 });
+    expect(thermals[0].gain).to.equal(90);
+  });
+
+  it('ends a thermal event when a sink is deeper than allowed', () => {
+    const points = makeAltitudePoints([
+      100, 110, 120, 130, 140, 150, 160,
+      150, 110,
+      160, 170, 180, 180, 180, 180, 180, 180, 180
+    ]);
+    const circles = [ makeThermalCircle(0), makeThermalCircle(2) ];
+
+    const thermals = igcService.getThermalEvents(circles, points);
+
+    expect(thermals).to.have.length(1);
+    expect(thermals[0]).to.include({ startIndex: 0, endIndex: 6 });
+    expect(thermals[0].gain).to.equal(60);
+  });
+
+  it('ends a thermal event when a short sink lasts too long', () => {
+    const points = makeAltitudePoints([
+      100, 110, 120, 130, 140, 150, 160,
+      140, 136, 136, 136, 136, 136, 150,
+      160, 170, 170, 170, 170, 170, 170, 170
+    ]);
+    const circles = [ makeThermalCircle(0), makeThermalCircle(2) ];
+
+    const thermals = igcService.getThermalEvents(circles, points);
+
+    expect(thermals).to.have.length(1);
+    expect(thermals[0]).to.include({ startIndex: 0, endIndex: 6 });
+    expect(thermals[0].gain).to.equal(60);
   });
 });
 

@@ -140,13 +140,15 @@ export default class FlightSynchronizedCharts extends React.Component {
     const pilotAltUnit = Altitude.getUserAltitudeUnitShort();
     const pilotAltVelocityUnit = Altitude.getUserVelocityUnit();
     const pilotDistanceUnit = Distance.getUserDistanceUnitShort();
+    const formatAirtime = seconds => this.formatAirtime(seconds);
 
     const altChartConfig = {
       type: 'altitude',
       renderTo: 'altitude-chart',
       title: 'Altitude',
       tooltipPointFormatter: function() {
-        return `<span>${this.y} ${pilotAltUnit}</span>`;
+        return `<span class='chart-tooltip-time'>${formatAirtime(this.x)}</span><br/>` +
+          `<span>${this.y} ${pilotAltUnit}</span>`;
       },
       minYAxis: this.props.minAltitude,
       series: chartService.getAltitudeSeries(this.props.flightPoints)
@@ -157,7 +159,8 @@ export default class FlightSynchronizedCharts extends React.Component {
       renderTo: 'lift-chart',
       title: 'Lift',
       tooltipPointFormatter: function() {
-        return `<span>${this.y} ${pilotAltVelocityUnit}</span>`;
+        return `<span class='chart-tooltip-time'>${formatAirtime(this.x)}</span><br/>` +
+          `<span>${this.y} ${pilotAltVelocityUnit}</span>`;
       },
       series: chartService.getLiftSeries(this.props.flightPoints, pilotAltVelocityUnit)
     };
@@ -167,7 +170,8 @@ export default class FlightSynchronizedCharts extends React.Component {
       renderTo: 'launch-distance-chart',
       title: 'Distance from launch',
       tooltipPointFormatter: function() {
-        return `<span>${this.y.toFixed(3)} ${pilotDistanceUnit}</span>`;
+        return `<span class='chart-tooltip-time'>${formatAirtime(this.x)}</span><br/>` +
+          `<span>${this.y.toFixed(3)} ${pilotDistanceUnit}</span>`;
       },
       series: chartService.getDistanceFromLaunchSeries(this.props.flightPoints, pilotDistanceUnit)
     };
@@ -177,7 +181,8 @@ export default class FlightSynchronizedCharts extends React.Component {
       renderTo: 'glide-ratio-chart',
       title: 'Glide ratio to landing spot',
       tooltipPointFormatter: function() {
-        return this.y ? `<span>1 / ${Math.round(this.y)}</span>` : '0';
+        const value = this.y ? `<span>1 / ${Math.round(this.y)}</span>` : '<span>0</span>';
+        return `<span class='chart-tooltip-time'>${formatAirtime(this.x)}</span><br/>${value}`;
       },
       yAxisLabels: {
         formatter: function() {
@@ -425,6 +430,17 @@ export default class FlightSynchronizedCharts extends React.Component {
     // Depending on how many hours was the flight, tick every 5 min, 10 min, 15 min, etc.
     const hour = Math.floor(maxAirtime / 3600);
     return (hour + 1) * 5 * 60 * (isSmallScreen ? 2 : 1);
+  }
+
+  formatAirtime(seconds) {
+    const total = Math.max(0, Math.round(seconds));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const remainingSeconds = total % 60;
+    const pad = value => (value < 10 ? `0${value}` : value);
+    const time = `${minutes}:${pad(remainingSeconds)}`;
+
+    return hours ? `${hours}:${pad(minutes)}:${pad(remainingSeconds)}` : time;
   }
 
   render() {

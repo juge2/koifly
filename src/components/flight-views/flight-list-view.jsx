@@ -270,7 +270,7 @@ export default class FlightListView extends React.Component {
       },
       {
         key: 'formattedThermalEventCount',
-        label: 'Thermal events',
+        label: 'Thermals',
         defaultSortingDirection: false,
         sortingKey: 'thermalEventCount',
         filter: { type: 'range' },

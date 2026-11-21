@@ -42,21 +42,16 @@
   }
 }
 
-.flight-metrics-row {
-  @media (min-width: @medium-viewport) {
-    display: flex;
+.flight-metrics-grid {
+  display: grid;
+  grid-template-columns: 1fr;
 
-    & > .section-row {
-      flex: 0 0 (@row-height * 8);
-      min-width: 0;
-      max-width: 50%;
-    }
+  @media (min-width: @medium-viewport) {
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   }
 
-  @media (max-width: (@medium-viewport - 1)) {
-    & > .section-row:empty {
-      display: none;
-    }
+  & > .section-row {
+    min-width: 0;
   }
 }
 

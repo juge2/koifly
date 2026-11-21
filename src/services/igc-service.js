@@ -31,11 +31,17 @@ const CIRCLE_OPPOSITE_SEGMENTS_MARGIN = 2;
 const CIRCLE_THERMAL_CLIMB_RATE = 0.3;
 const CIRCLE_DOWN_CLIMB_RATE = -0.3;
 const CIRCLE_SPIRAL_CLIMB_RATE = -5;
-const MIN_THERMAL_CIRCLES = 3;
-const THERMAL_MAX_GAP_SECONDS = 150;
+const MIN_THERMAL_CIRCLES = 2;
+// Minimal altitude gain that makes a run of thermal circles a thermal event (meters).
+const MIN_THERMAL_GAIN = 50;
+const THERMAL_MAX_GAP_SECONDS = 60;
 const THERMAL_PLATEAU_RANGE = 10;
 const THERMAL_PLATEAU_DURATION = 60;
 const THERMAL_RELEASE_DROP = 20;
+// How long a sink deeper than THERMAL_RELEASE_DROP may last before the thermal ends (seconds).
+const THERMAL_SHORT_SINK_DURATION = 45;
+// Deepest sink that can still be part of the same thermal (meters).
+const THERMAL_MAX_SINK = 45;
 const VERTICAL_SPEED_WINDOW = 10;
 const METERS_PER_DEGREE_LAT = 111320;
 
@@ -722,6 +728,7 @@ const igcService = {
     let highestIndex = startIndex;
     let plateauStartTime = null;
     let descentStartTime = null;
+    let shortSinkStartTime = null;
 
     for (let i = startIndex + 1; i < flightPoints.length; i++) {
       const point = flightPoints[i];
@@ -731,14 +738,31 @@ const igcService = {
         highestIndex = i;
         plateauStartTime = null;
         descentStartTime = null;
+        shortSinkStartTime = null;
         continue;
       }
 
       const altitudeBelowHighest = highestAltitude - point.altitude;
 
-      if (altitudeBelowHighest >= THERMAL_RELEASE_DROP) {
+      // A sink deeper than the allowed short sink ends the thermal immediately.
+      if (altitudeBelowHighest >= THERMAL_MAX_SINK) {
         return highestIndex;
       }
+
+      // A short sink is tolerated for a limited time so that small losses inside a
+      // thermal do not split it into separate events.
+      if (altitudeBelowHighest >= THERMAL_RELEASE_DROP) {
+        plateauStartTime = null;
+        descentStartTime = null;
+        if (shortSinkStartTime === null) {
+          shortSinkStartTime = point.airtimeInSeconds;
+        } else if (point.airtimeInSeconds - shortSinkStartTime >= THERMAL_SHORT_SINK_DURATION) {
+          return highestIndex;
+        }
+        continue;
+      }
+
+      shortSinkStartTime = null;
 
       if (altitudeBelowHighest > THERMAL_PLATEAU_RANGE) {
         plateauStartTime = null;
@@ -781,7 +805,9 @@ const igcService = {
         runEnd++;
       }
 
-      if (runEnd - index < MIN_THERMAL_CIRCLES) {
+      const runLength = runEnd - index;
+
+      if (runLength < MIN_THERMAL_CIRCLES) {
         index = runEnd;
         continue;
       }
@@ -789,6 +815,13 @@ const igcService = {
       const firstCircle = circles[index];
       const confirmationCircle = circles[index + MIN_THERMAL_CIRCLES - 1];
       const peakIndex = this.findThermalPeakIndex(flightPoints, confirmationCircle.startIndex);
+      const gain = flightPoints[peakIndex].altitude - flightPoints[firstCircle.startIndex].altitude;
+
+      if (gain < MIN_THERMAL_GAIN) {
+        index = runEnd;
+        continue;
+      }
+
       const eventCircles = circles.filter(circle => {
         return circle.startIndex >= firstCircle.startIndex && circle.startIndex <= peakIndex;
       });
@@ -798,7 +831,6 @@ const igcService = {
       }, {});
       const directionKeys = Object.keys(directions);
       const endTime = flightPoints[peakIndex].airtimeInSeconds;
-      const gain = flightPoints[peakIndex].altitude - flightPoints[firstCircle.startIndex].altitude;
       const duration = endTime - firstCircle.startTime;
       const verticalSpeed = this.getVerticalSpeedRange(flightPoints, firstCircle.startIndex, peakIndex);
 

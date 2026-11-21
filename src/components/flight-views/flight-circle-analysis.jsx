@@ -83,113 +83,6 @@ export default class FlightCircleAnalysis extends React.Component {
       `(${format(minimum)}–${format(maximum)} ${unit})`;
   }
 
-  buildSummary() {
-    const { summary, thermals } = this.props.analysis;
-    const climbRates = thermals
-      .map(thermal => thermal.climbRate)
-      .filter(climbRate => climbRate !== null && climbRate !== undefined);
-    const averageClimbRate = climbRates.length
-      ? climbRates.reduce((sum, climbRate) => sum + climbRate, 0) / climbRates.length
-      : null;
-
-    return (
-      <div className='flight-metrics'>
-        {this.renderRow(
-          <RowContent
-            icon={<MetricIcon name='totalCircles'/>}
-            label='Total circles:'
-            value={summary.circleCount}
-          />,
-          <RowContent
-            icon={<MetricIcon name='leftRightCircles'/>}
-            label='Left / right:'
-            value={`${this.formatCountWithPercentage(summary.leftCircleCount)} / ` +
-              this.formatCountWithPercentage(summary.rightCircleCount)}
-          />,
-          'circle-count'
-        )}
-        {this.renderRow(
-          <RowContent
-            icon={<MetricIcon name='flatCircle' tone='flat'/>}
-            label='Flat circles:'
-            value={this.formatCountWithPercentage(summary.flatCircleCount)}
-          />,
-          <RowContent
-            icon={<MetricIcon name='thermalCircle' tone='thermal'/>}
-            label='Thermal circles:'
-            value={this.formatCountWithPercentage(summary.thermalCircleCount)}
-          />,
-          'flat-thermal'
-        )}
-        {this.renderRow(
-          <RowContent
-            icon={<MetricIcon name='downCircle' tone='down'/>}
-            label='Down circles:'
-            value={this.formatCountWithPercentage(summary.downCircleCount)}
-          />,
-          <RowContent
-            icon={<MetricIcon name='spiralCircle' tone='spiral'/>}
-            label='Spiral circles:'
-            value={this.formatCountWithPercentage(summary.spiralCircleCount)}
-          />,
-          'down-spiral'
-        )}
-        {this.renderRow(
-          <RowContent
-            icon={<MetricIcon name='thermalEvents' tone='thermal'/>}
-            label='Thermal events:'
-            value={summary.thermalEventCount}
-          />,
-          <RowContent
-            icon={<MetricIcon name='avgThermalGain' tone='thermal'/>}
-            label='Avg thermal gain:'
-            value={this.formatGain(summary.thermalGainAvg)}
-          />,
-          'thermal-events'
-        )}
-        {this.renderRow(
-          <RowContent
-            icon={<MetricIcon name='maxThermalGain' tone='thermal'/>}
-            label='Max thermal gain:'
-            value={this.formatGain(summary.thermalGainMax)}
-          />,
-          <RowContent
-            icon={<MetricIcon name='avgThermalClimb' tone='thermal'/>}
-            label='Avg thermal climb:'
-            value={this.formatClimbRate(averageClimbRate)}
-          />,
-          'thermal-gain'
-        )}
-        {this.renderRow(
-          <RowContent
-            icon={<MetricIcon name='circleDiameter'/>}
-            label='Circle diameter:'
-            value={this.formatDiameter()}
-          />,
-          <RowContent
-            icon={<MetricIcon name='maxThermalClimb' tone='thermal'/>}
-            label='Max thermal climb:'
-            value={this.formatClimbRate(summary.maxThermalClimb)}
-          />,
-          'circle-diameter-thermal-climb'
-        )}
-        {this.renderRow(
-          <RowContent
-            icon={<MetricIcon name='maxThermalSink' tone='sink'/>}
-            label='Max thermal sink:'
-            value={this.formatSinkRate(summary.maxThermalSink)}
-          />,
-          <RowContent
-            icon={<MetricIcon name='maxSpiralSink' tone='sink'/>}
-            label='Max spiral sink:'
-            value={this.formatSinkRate(summary.maxSpiralSink)}
-          />,
-          'thermal-sink-spiral-sink'
-        )}
-      </div>
-    );
-  }
-
   getThermalEventColumns() {
     return [
       {
@@ -274,13 +167,8 @@ export default class FlightCircleAnalysis extends React.Component {
     }));
   }
 
-  renderRow(leftContent, rightContent, key) {
-    return (
-      <div className='flight-metrics-row' key={key}>
-        <SectionRow>{leftContent}</SectionRow>
-        <SectionRow>{rightContent}</SectionRow>
-      </div>
-    );
+  renderMetric(content, key) {
+    return <SectionRow key={key}>{content}</SectionRow>;
   }
 
   renderThermalEvents() {
@@ -289,7 +177,7 @@ export default class FlightCircleAnalysis extends React.Component {
     if (!thermals.length) {
       return (
         <div className='flight-thermal-events-empty'>
-          No thermal events detected.
+          No thermals detected.
         </div>
       );
     }
@@ -307,6 +195,143 @@ export default class FlightCircleAnalysis extends React.Component {
     );
   }
 
+  renderCircleMetrics() {
+    const { summary } = this.props.analysis;
+
+    return (
+      <div className='flight-metrics flight-metrics-grid'>
+        {this.renderMetric(
+          <RowContent
+            icon={<MetricIcon name='totalCircles'/>}
+            label='Total circles:'
+            value={summary.circleCount}
+          />,
+          'circle-count'
+        )}
+        {this.renderMetric(
+          <RowContent
+            icon={<MetricIcon name='leftRightCircles'/>}
+            label='Left / right:'
+            value={`${this.formatCountWithPercentage(summary.leftCircleCount)} / ` +
+              this.formatCountWithPercentage(summary.rightCircleCount)}
+          />,
+          'left-right'
+        )}
+        {this.renderMetric(
+          <RowContent
+            icon={<MetricIcon name='flatCircle' tone='flat'/>}
+            label='Flat circles:'
+            value={this.formatCountWithPercentage(summary.flatCircleCount)}
+          />,
+          'flat'
+        )}
+        {this.renderMetric(
+          <RowContent
+            icon={<MetricIcon name='thermalCircle' tone='thermal'/>}
+            label='Thermal circles:'
+            value={this.formatCountWithPercentage(summary.thermalCircleCount)}
+          />,
+          'thermal'
+        )}
+        {this.renderMetric(
+          <RowContent
+            icon={<MetricIcon name='downCircle' tone='down'/>}
+            label='Down circles:'
+            value={this.formatCountWithPercentage(summary.downCircleCount)}
+          />,
+          'down'
+        )}
+        {this.renderMetric(
+          <RowContent
+            icon={<MetricIcon name='spiralCircle' tone='spiral'/>}
+            label='Spiral circles:'
+            value={this.formatCountWithPercentage(summary.spiralCircleCount)}
+          />,
+          'spiral'
+        )}
+        {this.renderMetric(
+          <RowContent
+            icon={<MetricIcon name='circleDiameter'/>}
+            label='Circle diameter:'
+            value={this.formatDiameter()}
+          />,
+          'circle-diameter'
+        )}
+        {this.renderMetric(
+          <RowContent
+            icon={<MetricIcon name='maxSpiralSink' tone='sink'/>}
+            label='Max spiral sink:'
+            value={this.formatSinkRate(summary.maxSpiralSink)}
+          />,
+          'spiral-sink'
+        )}
+      </div>
+    );
+  }
+
+  renderThermalMetrics() {
+    const { summary, thermals } = this.props.analysis;
+    const climbRates = thermals
+      .map(thermal => thermal.climbRate)
+      .filter(climbRate => climbRate !== null && climbRate !== undefined);
+    const averageClimbRate = climbRates.length
+      ? climbRates.reduce((sum, climbRate) => sum + climbRate, 0) / climbRates.length
+      : null;
+
+    return (
+      <div className='flight-metrics flight-metrics-grid'>
+        {this.renderMetric(
+          <RowContent
+            icon={<MetricIcon name='thermalEvents' tone='thermal'/>}
+            label='Thermals:'
+            value={summary.thermalEventCount}
+          />,
+          'thermal-events'
+        )}
+        {this.renderMetric(
+          <RowContent
+            icon={<MetricIcon name='avgThermalGain' tone='thermal'/>}
+            label='Avg thermal gain:'
+            value={this.formatGain(summary.thermalGainAvg)}
+          />,
+          'avg-thermal-gain'
+        )}
+        {this.renderMetric(
+          <RowContent
+            icon={<MetricIcon name='maxThermalGain' tone='thermal'/>}
+            label='Max thermal gain:'
+            value={this.formatGain(summary.thermalGainMax)}
+          />,
+          'max-thermal-gain'
+        )}
+        {this.renderMetric(
+          <RowContent
+            icon={<MetricIcon name='avgThermalClimb' tone='thermal'/>}
+            label='Avg thermal climb:'
+            value={this.formatClimbRate(averageClimbRate)}
+          />,
+          'avg-thermal-climb'
+        )}
+        {this.renderMetric(
+          <RowContent
+            icon={<MetricIcon name='maxThermalClimb' tone='thermal'/>}
+            label='Max thermal climb:'
+            value={this.formatClimbRate(summary.maxThermalClimb)}
+          />,
+          'max-thermal-climb'
+        )}
+        {this.renderMetric(
+          <RowContent
+            icon={<MetricIcon name='maxThermalSink' tone='sink'/>}
+            label='Max thermal sink:'
+            value={this.formatSinkRate(summary.maxThermalSink)}
+          />,
+          'max-thermal-sink'
+        )}
+      </div>
+    );
+  }
+
   render() {
     const { analysis } = this.props;
 
@@ -316,11 +341,17 @@ export default class FlightCircleAnalysis extends React.Component {
 
     return (
       <div className='flight-circle-analysis'>
-        <SectionTitle isSubtitle={true}>Circles and thermals</SectionTitle>
-        {this.buildSummary()}
-        <div className='flight-thermal-events'>
-          <div className='flight-thermal-events-title'>Thermal events</div>
-          {this.renderThermalEvents()}
+        <div className='flight-circle-analysis-section'>
+          <SectionTitle isSubtitle={true}>Circles</SectionTitle>
+          {this.renderCircleMetrics()}
+        </div>
+        <div className='flight-circle-analysis-section'>
+          <SectionTitle isSubtitle={true}>Thermals</SectionTitle>
+          {this.renderThermalMetrics()}
+          <div className='flight-thermal-events'>
+            <div className='flight-thermal-events-title'>Thermal events</div>
+            {this.renderThermalEvents()}
+          </div>
         </div>
       </div>
     );

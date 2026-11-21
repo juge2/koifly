@@ -257,20 +257,15 @@ export default class FlightView extends React.Component {
     );
   }
 
-  renderMetricsRow(leftContent, rightContent, key) {
-    return (
-      <div className='flight-metrics-row' key={key}>
-        <SectionRow>{leftContent}</SectionRow>
-        <SectionRow>{rightContent}</SectionRow>
-      </div>
-    );
+  renderMetric(content, key) {
+    return <SectionRow key={key}>{content}</SectionRow>;
   }
 
   renderFlightMetrics() {
     const item = this.state.item;
-    const rows = [];
+    const metrics = [];
 
-    rows.push(this.renderMetricsRow(
+    metrics.push(this.renderMetric(
       <RowContent
         icon={<MetricIcon name='flightNumber'/>}
         label='Flight number:'
@@ -282,78 +277,90 @@ export default class FlightView extends React.Component {
           Util.addOrdinalSuffix(item.flightNumYear)
         ].join('')}
       />,
+      'flight-number'
+    ));
+
+    metrics.push(this.renderMetric(
       <RowContent
         icon={<MetricIcon name='glider'/>}
         label='Glider:'
         value={Util.formatText(item.gliderName)}
       />,
-      'flight-number'
+      'glider'
     ));
 
-    rows.push(this.renderMetricsRow(
+    metrics.push(this.renderMetric(
       <RowContent
         icon={<MetricIcon name='airtime'/>}
         label='Airtime:'
         value={Util.formatTime(item.airtime)}
       />,
-      null,
       'airtime'
     ));
 
-    if (item.groundDistance !== null || item.averageGroundSpeed !== null) {
-      rows.push(this.renderMetricsRow(
-        item.groundDistance !== null ? (
-          <RowContent
-            icon={<MetricIcon name='groundDistance'/>}
-            label='Ground distance:'
-            value={Util.formatText(Distance.formatDistance(item.groundDistance))}
-          />
-        ) : null,
-        item.averageGroundSpeed !== null ? (
-          <RowContent
-            icon={<MetricIcon name='groundSpeed'/>}
-            label='Average ground speed:'
-            value={Util.formatText(Distance.formatSpeed(item.averageGroundSpeed))}
-          />
-        ) : null,
-        'distance-speed'
+    if (item.groundDistance !== null) {
+      metrics.push(this.renderMetric(
+        <RowContent
+          icon={<MetricIcon name='groundDistance'/>}
+          label='Ground distance:'
+          value={Util.formatText(Distance.formatDistance(item.groundDistance))}
+        />,
+        'ground-distance'
       ));
     }
 
-    rows.push(this.renderMetricsRow(
+    if (item.averageGroundSpeed !== null) {
+      metrics.push(this.renderMetric(
+        <RowContent
+          icon={<MetricIcon name='groundSpeed'/>}
+          label='Average ground speed:'
+          value={Util.formatText(Distance.formatSpeed(item.averageGroundSpeed))}
+        />,
+        'ground-speed'
+      ));
+    }
+
+    metrics.push(this.renderMetric(
       <RowContent
         icon={<MetricIcon name='maxAltitude'/>}
         label='Max altitude:'
         value={Altitude.formatAltitude(item.altitude)}
       />,
+      'max-altitude'
+    ));
+
+    metrics.push(this.renderMetric(
       <RowContent
         icon={<MetricIcon name='aboveLaunch'/>}
         label='Above launch:'
         value={Altitude.formatAltitude(item.altitudeAboveLaunch)}
       />,
-      'altitude'
+      'above-launch'
     ));
 
-    const altitudeGain = item.altitudeGain !== null ? (
-      <RowContent
-        icon={<MetricIcon name='altitudeGain'/>}
-        label='Altitude gain:'
-        value={Altitude.formatAltitude(item.altitudeGain)}
-      />
-    ) : null;
-    const towClimb = (item.launchType === 'winch' && item.towClimb !== null) ? (
-      <RowContent
-        icon={<MetricIcon name='towClimb'/>}
-        label='Tow climb:'
-        value={Altitude.formatAltitude(item.towClimb)}
-      />
-    ) : null;
-
-    if (altitudeGain || towClimb) {
-      rows.push(this.renderMetricsRow(altitudeGain, towClimb, 'altitude-gain'));
+    if (item.altitudeGain !== null) {
+      metrics.push(this.renderMetric(
+        <RowContent
+          icon={<MetricIcon name='altitudeGain'/>}
+          label='Altitude gain:'
+          value={Altitude.formatAltitude(item.altitudeGain)}
+        />,
+        'altitude-gain'
+      ));
     }
 
-    return <div className='flight-metrics'>{rows}</div>;
+    if (item.launchType === 'winch' && item.towClimb !== null) {
+      metrics.push(this.renderMetric(
+        <RowContent
+          icon={<MetricIcon name='towClimb'/>}
+          label='Tow climb:'
+          value={Altitude.formatAltitude(item.towClimb)}
+        />,
+        'tow-climb'
+      ));
+    }
+
+    return <div className='flight-metrics flight-metrics-grid'>{metrics}</div>;
   }
 
   renderBreadCrumbs(flightName) {
