@@ -13,11 +13,15 @@ export default class Notice extends React.Component {
   }
 
   componentDidMount() {
-    DomUtil.scrollToTheTop();
+    if (this.props.isScrollToTopEnabled) {
+      DomUtil.scrollToTheTop();
+    }
   }
 
   componentDidUpdate() {
-    DomUtil.scrollToTheTop();
+    if (this.props.isScrollToTopEnabled) {
+      DomUtil.scrollToTheTop();
+    }
   }
 
   handleClick(event) {
@@ -71,13 +75,15 @@ export default class Notice extends React.Component {
 
 
 Notice.defaultProps = {
-  isButtonEnabled: true
+  isButtonEnabled: true,
+  isScrollToTopEnabled: true
 };
 
 Notice.propTypes = {
   buttonText: string,
   isButtonEnabled: bool,
   isPadded: bool, // adds margin around notice, use it for rendering Notice on the top of content container
+  isScrollToTopEnabled: bool,
   text: oneOfType([element, string]).isRequired,
   type: string,
   onClick: func, // if not provided button won't be rendered no matter if buttonText or isButtonEnabled present

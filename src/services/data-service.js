@@ -16,6 +16,7 @@ const DataService = function() {
     flights: null,
     sites: null,
     gliders: null,
+    gliderInspections: null,
     buddies: null
   };
 };

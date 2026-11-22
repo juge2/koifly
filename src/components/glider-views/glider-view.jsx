@@ -6,6 +6,7 @@ import BreadCrumbs from '../common/bread-crumbs';
 import dataService from '../../services/data-service';
 import ErrorBox from '../common/notice/error-box';
 import GliderModel from '../../models/glider';
+import GliderInspection from './glider-inspection';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
 import navigationService from '../../services/navigation-service';
@@ -163,6 +164,8 @@ export default class GliderView extends React.Component {
               value={Util.formatTime(this.state.item.initialAirtime)}
             />
           </SectionRow>
+
+          <GliderInspection glider={this.state.item}/>
 
           <RemarksRow value={this.state.item.remarks}/>
 

@@ -113,6 +113,20 @@ const Util = {
   },
 
   /**
+   * @param {string} date - in yyyy-mm-dd format
+   * @param {number} months - months to add
+   * @returns {string} - date in yyyy-mm-dd format
+   */
+  addMonths(date, months) {
+    const parts = date.split('-').map(Number);
+    const target = new Date(parts[0], parts[1] - 1 + months, 1);
+    const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+    target.setDate(Math.min(parts[2], lastDay));
+    return this.dateToString(target);
+  },
+
+
+  /**
    * @param {string} date
    * @returns {number} - four digit year
    */

@@ -1,5 +1,6 @@
 import BaseModel from './base-model';
 import dataService from '../services/data-service';
+import GliderInspectionModel from './glider-inspection';
 import Util from '../utils/util';
 
 
@@ -46,6 +47,24 @@ let GliderModel = {
         field: 'Initial Airtime'
       }
     },
+    inspectionIntervalMonths: {
+      method: 'number',
+      rules: {
+        min: 1,
+        round: true,
+        defaultVal: 24,
+        field: 'Inspection interval (months)'
+      }
+    },
+    inspectionIntervalHours: {
+      method: 'number',
+      rules: {
+        min: 1,
+        round: true,
+        defaultVal: 150,
+        field: 'Inspection interval (hours)'
+      }
+    },
     remarks: {
       method: 'text',
       rules: {
@@ -54,6 +73,101 @@ let GliderModel = {
         field: 'Remarks'
       }
     }
+  },
+
+  /**
+   * Builds inspection status from the glider schedule and its inspections.
+   * @param {object} glider - raw glider record
+   * @param {number} totalAirtime - total glider airtime in minutes
+   * @returns {object}
+   */
+  getInspectionStatus(glider, totalAirtime) {
+    const intervalMonths = (glider.inspectionIntervalMonths !== null && glider.inspectionIntervalMonths !== undefined)
+      ? glider.inspectionIntervalMonths
+      : 24;
+    const intervalHours = (glider.inspectionIntervalHours !== null && glider.inspectionIntervalHours !== undefined)
+      ? glider.inspectionIntervalHours
+      : 150;
+    const intervalMinutes = intervalHours * 60;
+    const inspections = GliderInspectionModel.getInspectionsForGlider(glider.id);
+    const lastInspection = inspections.length ? inspections[0] : null;
+    const airtimeAtInspection = lastInspection && lastInspection.airtimeAtInspection !== null
+      ? lastInspection.airtimeAtInspection
+      : 0;
+    const airtimeSinceInspection = Math.max(0, totalAirtime - airtimeAtInspection);
+    const nextDueAirtime = airtimeAtInspection + intervalMinutes;
+    const dueByAirtime = totalAirtime >= nextDueAirtime;
+    const nextDueDate = lastInspection ? Util.addMonths(lastInspection.date, intervalMonths) : null;
+    const dueByDate = !!nextDueDate && nextDueDate <= Util.today();
+    const inspectionDue = dueByDate || dueByAirtime;
+    const reasons = [];
+    const formattedInspections = inspections.map(inspection => Object.assign({}, inspection, {
+      formattedDate: Util.formatDate(inspection.date),
+      formattedAirtimeAtInspection: Util.formatTime(inspection.airtimeAtInspection)
+    }));
+
+    if (dueByDate) {
+      reasons.push(`time limit exceeded (${intervalMonths}-month interval ended on ${Util.formatDate(nextDueDate)})`);
+    }
+    if (dueByAirtime) {
+      reasons.push(lastInspection
+        ? `airtime limit exceeded (${Util.formatTime(airtimeSinceInspection)} of ${intervalHours} h flown since the last inspection)`
+        : `airtime limit exceeded (${Util.formatTime(airtimeSinceInspection)} of ${intervalHours} h flown in total)`);
+    }
+    if (!lastInspection && dueByAirtime) {
+      reasons.unshift('no inspection is recorded');
+    }
+
+    return {
+      inspectionIntervalMonths: intervalMonths,
+      inspectionIntervalHours: intervalHours,
+      inspectionIntervalMinutes: intervalMinutes,
+      lastInspection: lastInspection ? formattedInspections[0] : null,
+      inspections: formattedInspections,
+      airtimeAtInspection,
+      airtimeSinceInspection,
+      nextDueDate,
+      nextDueAirtime,
+      dueByDate,
+      dueByAirtime,
+      inspectionDue,
+      inspectionDueReason: reasons.join('; '),
+      inspectionSignature: [
+        lastInspection ? lastInspection.id : 'none',
+        nextDueDate || '',
+        nextDueAirtime
+      ].join(':')
+    };
+  },
+
+  /**
+   * @returns {Object[]} - own gliders with a due inspection
+   */
+  getDueInspections() {
+    const storeContent = this.getStoreContent();
+    if (!storeContent || storeContent.error) {
+      return [];
+    }
+
+    // require FlightModel here so as to avoid circle requirements
+    const FlightModel = require('./flight').default;
+    const pilotId = dataService.store.pilot && dataService.store.pilot.id;
+
+    return Object.values(storeContent)
+      .filter(glider => glider.pilotId === pilotId)
+      .map(glider => {
+        const trueAirtime = glider.initialAirtime + FlightModel.getGliderAirtime(glider.id);
+        const inspection = this.getInspectionStatus(glider, trueAirtime);
+
+        return {
+          id: glider.id,
+          name: glider.name,
+          inspectionDue: inspection.inspectionDue,
+          inspectionDueReason: inspection.inspectionDueReason,
+          inspectionSignature: inspection.inspectionSignature
+        };
+      })
+      .filter(glider => glider.inspectionDue);
   },
 
   /**
@@ -72,12 +186,20 @@ let GliderModel = {
     const FlightModel = require('./flight').default;
 
     return Object.values(storeContent).map(glider => {
+      const trueAirtime = glider.initialAirtime + FlightModel.getGliderAirtime(glider.id);
+      const inspection = this.getInspectionStatus(glider, trueAirtime);
+
       return {
         id: glider.id,
         name: glider.name,
         pilotName: glider.pilotName,
+        pilotId: glider.pilotId,
         trueFlightNum: glider.initialFlightNum + FlightModel.getNumberOfFlightsOnGlider(glider.id).total,
-        trueAirtime: glider.initialAirtime + FlightModel.getGliderAirtime(glider.id)
+        trueAirtime: trueAirtime,
+        inspectionDue: inspection.inspectionDue,
+        inspectionDueReason: inspection.inspectionDueReason,
+        inspectionSignature: inspection.inspectionSignature,
+        nextInspectionDate: inspection.nextDueDate
       };
     });
   },
@@ -101,6 +223,8 @@ let GliderModel = {
     const flightNumObj = FlightModel.getNumberOfFlightsOnGlider(glider.id);
     const trueFlightNum = glider.initialFlightNum + flightNumObj.total;
     const flightNumThisYear = flightNumObj.thisYear;
+    const trueAirtime = glider.initialAirtime + FlightModel.getGliderAirtime(glider.id);
+    const inspection = this.getInspectionStatus(glider, trueAirtime);
 
     return {
       id: glider.id,
@@ -109,8 +233,11 @@ let GliderModel = {
       initialFlightNum: glider.initialFlightNum,
       initialAirtime: glider.initialAirtime,
       trueFlightNum: trueFlightNum,
-      trueAirtime: glider.initialAirtime + FlightModel.getGliderAirtime(glider.id),
+      trueAirtime: trueAirtime,
       flightNumThisYear: flightNumThisYear,
+      inspectionIntervalMonths: inspection.inspectionIntervalMonths,
+      inspectionIntervalHours: inspection.inspectionIntervalHours,
+      inspection: inspection,
       pilotName: glider.pilotName,
       pilotId: glider.pilotId
     };
@@ -144,6 +271,8 @@ let GliderModel = {
       initialFlightNum: initialFlightNum.toString(),
       hours: hoursMinutes.hours ? hoursMinutes.hours.toString() : '',
       minutes: hoursMinutes.minutes ? hoursMinutes.minutes.toString() : '',
+      inspectionIntervalMonths: (glider.inspectionIntervalMonths || 24).toString(),
+      inspectionIntervalHours: (glider.inspectionIntervalHours || 150).toString(),
       remarks: glider.remarks
     };
   },
@@ -165,6 +294,8 @@ let GliderModel = {
       initialFlightNum: '',
       hours: '',
       minutes: '',
+      inspectionIntervalMonths: '24',
+      inspectionIntervalHours: '150',
       remarks: ''
     };
   },
@@ -186,6 +317,8 @@ let GliderModel = {
       name: newGlider.name,
       initialFlightNum: parseInt(newGlider.initialFlightNum),
       initialAirtime: parseInt(newGlider.hours) * 60 + parseInt(newGlider.minutes),
+      inspectionIntervalMonths: parseInt(newGlider.inspectionIntervalMonths),
+      inspectionIntervalHours: parseInt(newGlider.inspectionIntervalHours),
       remarks: newGlider.remarks
     };
   },

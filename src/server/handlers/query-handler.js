@@ -10,6 +10,7 @@ import recalculatePilotMetrics from '../helpers/recalculate-pilot-metrics';
 import recalculateSiteFlights from '../helpers/recalculate-site-flights';
 import Flight from '../../orm/models/flights';
 import Glider from '../../orm/models/gliders';
+import GliderInspection from '../../orm/models/glider-inspections';
 import Pilot from '../../orm/models/pilots';
 import Site from '../../orm/models/sites';
 import xcScoringService from '../../services/xc-scoring-service';
@@ -43,7 +44,7 @@ function queryHandler(request) {
         }
 
         // If data type is not specified throw error
-        if (!['flight', 'site', 'glider', 'pilot'].includes(requestPayload.dataType)) {
+        if (!['flight', 'site', 'glider', 'gliderInspection', 'pilot'].includes(requestPayload.dataType)) {
           throw new KoiflyError(errorTypes.BAD_REQUEST);
         }
 
@@ -84,6 +85,8 @@ function saveData(dataType, data, pilot) {
       return saveSite(data, pilotId);
     case 'glider':
       return saveGlider(data, pilotId);
+    case 'gliderInspection':
+      return saveGliderInspection(data, pilotId);
     case 'pilot':
       return savePilotInfo(data, pilot);
   }
@@ -315,6 +318,8 @@ function saveGlider(data, pilotId) {
       name: data.name,
       initialFlightNum: data.initialFlightNum,
       initialAirtime: data.initialAirtime,
+      inspectionIntervalMonths: data.inspectionIntervalMonths,
+      inspectionIntervalHours: data.inspectionIntervalHours,
       remarks: data.remarks
     };
   }
@@ -345,6 +350,90 @@ function saveGlider(data, pilotId) {
         }
       });
   });
+}
+
+
+/**
+ * Updates a glider's timestamp so incremental client loads include it.
+ * @param {object} glider - sequelize glider instance
+ * @returns {Promise}
+ */
+function touchGlider(glider) {
+  // Sequelize ignores an explicit updatedAt value, so write an existing field
+  // to force the timestamp to change.
+  return Glider.update(
+    { name: glider.name },
+    { where: { id: glider.id }, validate: false }
+  );
+}
+
+
+/**
+ * Creates, updates or deletes a glider inspection record.
+ * Only the glider owner can modify inspections.
+ * @param {object} data
+ * @param {number} pilotId
+ * @returns {Promise.<gliderInspection>} - sequelize inspection instance
+ */
+function saveGliderInspection(data, pilotId) {
+  if (!data.gliderId) {
+    throw new KoiflyError(errorTypes.BAD_REQUEST);
+  }
+
+  return Glider
+    .findOne({ where: { id: data.gliderId, pilotId: pilotId, see: true } })
+    .then(glider => {
+      if (!glider) {
+        throw new KoiflyError(errorTypes.RECORD_NOT_FOUND);
+      }
+
+      if (data.see === false) {
+        return GliderInspection
+          .findOne({ where: { id: data.id, gliderId: glider.id, see: true } })
+          .then(inspection => {
+            if (!inspection) {
+              throw new KoiflyError(errorTypes.RECORD_NOT_FOUND);
+            }
+            return inspection
+              .update({ see: false })
+              .then(() => touchGlider(glider))
+              .then(() => inspection);
+          });
+      }
+
+      if (data.id) {
+        return GliderInspection
+          .findOne({ where: { id: data.id, gliderId: glider.id, see: true } })
+          .then(inspection => {
+            if (!inspection) {
+              throw new KoiflyError(errorTypes.RECORD_NOT_FOUND);
+            }
+            return inspection
+              .update({
+                date: data.date,
+                company: data.company || '',
+                notes: data.notes || ''
+              })
+              .then(() => touchGlider(glider))
+              .then(() => inspection);
+          });
+      }
+
+      return Flight
+        .sum('airtime', {
+          where: { gliderId: glider.id, pilotId: pilotId, see: true }
+        })
+        .then(airtimeSum => {
+          return GliderInspection.create({
+            gliderId: glider.id,
+            date: data.date,
+            company: data.company || '',
+            notes: data.notes || '',
+            airtimeAtInspection: glider.initialAirtime + (airtimeSum || 0)
+          });
+        })
+        .then(inspection => touchGlider(glider).then(() => inspection));
+    });
 }
 
 

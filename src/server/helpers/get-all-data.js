@@ -8,6 +8,7 @@ import Buddy from '../../orm/models/buddies';
 import Flight from '../../orm/models/flights';
 import Site from '../../orm/models/sites';
 import Glider from '../../orm/models/gliders';
+import GliderInspection from '../../orm/models/glider-inspections';
 import Pilot from '../../orm/models/pilots';
 
 
@@ -61,7 +62,7 @@ function addPilotName(records, name) {
  */
 function finalizeResult(result, maxLastModified, pilot, ownFlights) {
   // Only iterate over known array fields, not flightStats object
-  ['flights', 'sites', 'gliders', 'buddies'].forEach(key => {
+  ['flights', 'sites', 'gliders', 'buddies', 'gliderInspections'].forEach(key => {
     (result[key] || []).forEach(record => {
       maxLastModified = (record.updatedAt > maxLastModified) ? record.updatedAt : maxLastModified;
     });
@@ -193,6 +194,34 @@ function computeFlightStats(pilotId, dateFrom) {
 
 
 /**
+ * Adds inspection records for all gliders currently visible to the pilot.
+ * Inspection saves touch the glider's updatedAt, so incremental loads include
+ * the glider and its inspections.
+ * @param {object} result
+ * @returns {Promise}
+ */
+function addGliderInspections(result) {
+  const gliderIds = (result.gliders || [])
+    .filter(glider => glider.see !== false)
+    .map(glider => glider.id);
+
+  if (!gliderIds.length) {
+    result.gliderInspections = [];
+    return Promise.resolve();
+  }
+
+  return GliderInspection
+    .findAll({
+      where: { gliderId: { [Sequelize.Op.in]: gliderIds } },
+      order: [['date', 'DESC'], ['id', 'DESC']]
+    })
+    .then(inspections => {
+      result.gliderInspections = getRecordsValues(inspections);
+    });
+}
+
+
+/**
  * @param {object} pilot - sequelize pilot instance
  * @param {string|null} dateFrom - If provided, only changes since that date are returned
  * @returns {Promise.<{pilot: Object[], flights: Object[], sites: Object[], gliders: Object[], lastModified: string, flightStats: Object}>}
@@ -293,11 +322,13 @@ function getAllData(pilot, dateFrom) {
             });
           });
 
-          return finalizeResult(result, maxLastModified, pilot, ownFlights);
+          return addGliderInspections(result)
+            .then(() => finalizeResult(result, maxLastModified, pilot, ownFlights));
         });
       }
 
-      return finalizeResult(result, maxLastModified, pilot, ownFlights);
+      return addGliderInspections(result)
+        .then(() => finalizeResult(result, maxLastModified, pilot, ownFlights));
     })
     .catch(err => {
       // eslint-disable-next-line no-console

@@ -57,6 +57,32 @@ const Glider = db.define(
       }
     },
 
+    inspectionIntervalMonths: {
+      type: Sequelize.INTEGER,
+      allowNull: false,
+      defaultValue: 24,
+      validate: {
+        isInt: { msg: errorMessages.POSITIVE_ROUND.replace('%field', 'Inspection interval') },
+        min: {
+          args: [ 1 ],
+          msg: errorMessages.POSITIVE_ROUND.replace('%field', 'Inspection interval')
+        }
+      }
+    },
+
+    inspectionIntervalHours: {
+      type: Sequelize.INTEGER,
+      allowNull: false,
+      defaultValue: 150,
+      validate: {
+        isInt: { msg: errorMessages.POSITIVE_ROUND.replace('%field', 'Inspection interval') },
+        min: {
+          args: [ 1 ],
+          msg: errorMessages.POSITIVE_ROUND.replace('%field', 'Inspection interval')
+        }
+      }
+    },
+
     remarks: {
       type: Sequelize.TEXT,
       allowNull: false,

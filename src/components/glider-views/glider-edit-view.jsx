@@ -31,6 +31,8 @@ export default class GliderEditView extends React.Component {
       initialAirtime: null,
       hours: null,
       minutes: null,
+      inspectionIntervalMonths: null,
+      inspectionIntervalHours: null,
       remarks: null
     };
 
@@ -378,6 +380,36 @@ export default class GliderEditView extends React.Component {
                   this.state.validationErrors.hours ||
                   this.state.validationErrors.minutes
                 }
+                onChange={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+
+            <SectionTitle isSubtitle={true}>
+              Inspection schedule:
+            </SectionTitle>
+
+            <SectionRow>
+              <TextInput
+                inputValue={this.state.item.inspectionIntervalMonths}
+                labelText='Every (months):'
+                inputName='inspectionIntervalMonths'
+                isNumber={true}
+                errorMessage={this.state.validationErrors.inspectionIntervalMonths}
+                onChange={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+
+            <SectionRow>
+              <TextInput
+                inputValue={this.state.item.inspectionIntervalHours}
+                labelText='Every (flight hours):'
+                inputName='inspectionIntervalHours'
+                isNumber={true}
+                errorMessage={this.state.validationErrors.inspectionIntervalHours}
                 onChange={this.handleInputChange}
                 onFocus={this.handleInputFocus}
                 onBlur={this.handleInputBlur}

@@ -12,6 +12,7 @@ const db = require('./sequelize-db').default;
 require('./models/pilots');
 require('./models/sites');
 require('./models/gliders');
+require('./models/glider-inspections');
 require('./models/flights');
 
 // You can use this script for synchronizing tables' and models' indexes, but better create a proper migration for it.

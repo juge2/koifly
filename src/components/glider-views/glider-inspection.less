@@ -1,0 +1,152 @@
+@import (reference) '../constants';
+
+.glider-inspection-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: (@row-height * 0.15) (@row-height * 0.3);
+  padding-right: (@row-height * 0.6);
+}
+
+.glider-inspection-add {
+  border: 1px solid @main-blue;
+  border-radius: 2px;
+  background: transparent;
+  color: @main-blue;
+  cursor: pointer;
+  font-size: @row-height * 0.35;
+  padding: 0.2em 0.6em;
+
+  &:hover {
+    background: lighten(@main-blue, 55%);
+  }
+}
+
+.glider-inspection-metrics {
+  padding: 0 (@row-height * 0.6);
+}
+
+.glider-inspections {
+  padding: (@row-height * 0.2) (@row-height * 0.6) (@row-height * 0.4);
+}
+
+.glider-inspections-title {
+  padding: (@row-height * 0.2) 0;
+  font-weight: bold;
+}
+
+.glider-inspection-table-wrapper {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.glider-inspection-table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  background-color: @soft-white;
+
+  th,
+  td {
+    padding: (@row-height * 0.2) (@row-height * 0.3);
+    border-top: 1px solid @dark-base;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    border-top: none;
+    border-bottom: 1px solid @dark-base;
+    color: @main-blue;
+    white-space: nowrap;
+  }
+
+  tbody tr:nth-child(odd) {
+    background-color: lighten(@main-blue, 52%);
+  }
+}
+
+.glider-inspection-notes {
+  white-space: pre-line;
+}
+
+.glider-inspection-actions {
+  white-space: nowrap;
+}
+
+.glider-inspection-action {
+  border: none;
+  background: none;
+  color: @main-blue;
+  cursor: pointer;
+  font-size: inherit;
+  padding: 0 (@row-height * 0.15);
+
+  &.x-warning {
+    color: @brick-color;
+  }
+
+  &:disabled {
+    color: @mild-base;
+    cursor: default;
+  }
+}
+
+.glider-inspection-empty {
+  color: @dark-base;
+}
+
+.glider-inspection-form {
+  label {
+    display: block;
+    margin-bottom: (@row-height * 0.3);
+    font-weight: bold;
+  }
+
+  input,
+  textarea {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    margin-top: (@row-height * 0.1);
+    padding: (@row-height * 0.15) (@row-height * 0.2);
+    border: 1px solid @mild-base;
+    border-radius: 2px;
+    font: inherit;
+    font-weight: normal;
+  }
+
+  textarea {
+    resize: vertical;
+  }
+}
+
+.glider-inspection-form-error {
+  color: @brick-color;
+  margin-bottom: (@row-height * 0.25);
+}
+
+.glider-inspection-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: (@row-height * 0.2);
+}
+
+.glider-inspection-form-button {
+  border: none;
+  border-radius: 2px;
+  background-color: @mild-base;
+  color: @soft-white;
+  cursor: pointer;
+  padding: 0.4em 0.9em;
+
+  &.x-primary {
+    background-color: @dark-blue;
+  }
+
+  &:disabled {
+    background-color: lighten(@mild-base, 20%);
+    cursor: default;
+  }
+}
