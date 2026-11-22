@@ -148,6 +148,34 @@ export default class GliderView extends React.Component {
           </SectionRow>
 
           <SectionTitle isSubtitle={true}>
+            Glider characteristics
+          </SectionTitle>
+
+          <SectionRow>
+            <RowContent label='Size:' value={Util.formatText(this.state.item.size)}/>
+          </SectionRow>
+
+          <SectionRow>
+            <RowContent label='EN Class:' value={Util.formatText(this.state.item.enClass)}/>
+          </SectionRow>
+
+          <SectionRow>
+            <RowContent label='Type:' value={Util.formatText(this.state.item.gliderType)}/>
+          </SectionRow>
+
+          <SectionRow>
+            <RowContent label='Serial number:' value={Util.formatText(this.state.item.serialNumber)}/>
+          </SectionRow>
+
+          <SectionRow>
+            <RowContent label='Manufacture date:' value={Util.formatText(Util.formatDate(this.state.item.manufactureDate))}/>
+          </SectionRow>
+
+          <SectionRow>
+            <RowContent label='Buy date:' value={Util.formatText(Util.formatDate(this.state.item.buyDate))}/>
+          </SectionRow>
+
+          <SectionTitle isSubtitle={true}>
             Usage before Koifly
           </SectionTitle>
 

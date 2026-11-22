@@ -8,6 +8,7 @@ import KoiflyError from '../../errors/error';
 import normalizeError from '../../errors/normalize-error';
 import recalculatePilotMetrics from '../helpers/recalculate-pilot-metrics';
 import recalculateSiteFlights from '../helpers/recalculate-site-flights';
+import Sequelize from 'sequelize';
 import Flight from '../../orm/models/flights';
 import Glider from '../../orm/models/gliders';
 import GliderInspection from '../../orm/models/glider-inspections';
@@ -320,6 +321,12 @@ function saveGlider(data, pilotId) {
       initialAirtime: data.initialAirtime,
       inspectionIntervalMonths: data.inspectionIntervalMonths,
       inspectionIntervalHours: data.inspectionIntervalHours,
+      size: data.size,
+      enClass: data.enClass,
+      gliderType: data.gliderType,
+      buyDate: data.buyDate,
+      manufactureDate: data.manufactureDate,
+      serialNumber: data.serialNumber,
       remarks: data.remarks
     };
   }
@@ -369,6 +376,27 @@ function touchGlider(glider) {
 
 
 /**
+ * Sums glider airtime recorded up to an inspection date.
+ * @param {object} glider - sequelize glider instance
+ * @param {string} date - inspection date in yyyy-mm-dd format
+ * @param {number} pilotId - glider owner id
+ * @returns {Promise.<number>} - airtime in minutes
+ */
+function getAirtimeAtInspection(glider, date, pilotId) {
+  return Flight
+    .sum('airtime', {
+      where: {
+        gliderId: glider.id,
+        pilotId: pilotId,
+        see: true,
+        date: { [Sequelize.Op.lte]: date }
+      }
+    })
+    .then(airtimeSum => glider.initialAirtime + (airtimeSum || 0));
+}
+
+
+/**
  * Creates, updates or deletes a glider inspection record.
  * Only the glider owner can modify inspections.
  * @param {object} data
@@ -408,28 +436,28 @@ function saveGliderInspection(data, pilotId) {
             if (!inspection) {
               throw new KoiflyError(errorTypes.RECORD_NOT_FOUND);
             }
-            return inspection
-              .update({
-                date: data.date,
-                company: data.company || '',
-                notes: data.notes || ''
+            return getAirtimeAtInspection(glider, data.date, pilotId)
+              .then(airtimeAtInspection => {
+                return inspection.update({
+                  date: data.date,
+                  company: data.company || '',
+                  notes: data.notes || '',
+                  airtimeAtInspection
+                });
               })
               .then(() => touchGlider(glider))
               .then(() => inspection);
           });
       }
 
-      return Flight
-        .sum('airtime', {
-          where: { gliderId: glider.id, pilotId: pilotId, see: true }
-        })
-        .then(airtimeSum => {
+      return getAirtimeAtInspection(glider, data.date, pilotId)
+        .then(airtimeAtInspection => {
           return GliderInspection.create({
             gliderId: glider.id,
             date: data.date,
             company: data.company || '',
             notes: data.notes || '',
-            airtimeAtInspection: glider.initialAirtime + (airtimeSum || 0)
+            airtimeAtInspection
           });
         })
         .then(inspection => touchGlider(glider).then(() => inspection));

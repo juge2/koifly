@@ -153,7 +153,14 @@ export default class GliderInspection extends React.Component {
         <SectionRow>
           <RowContent
             label='Next due date:'
-            value={inspection.nextDueDate ? Util.formatDate(inspection.nextDueDate) : '—'}
+            value={(
+              <span>
+                {inspection.nextDueDate ? Util.formatDate(inspection.nextDueDate) : '—'}
+                {inspection.dueByDate && (
+                  <span className='glider-inspection-limit-note'> — Time limit exceeded.</span>
+                )}
+              </span>
+            )}
           />
         </SectionRow>
         <SectionRow>
@@ -165,7 +172,14 @@ export default class GliderInspection extends React.Component {
         <SectionRow>
           <RowContent
             label='Airtime remaining:'
-            value={inspection.inspectionDue ? 'Inspection due' : Util.formatTime(remainingMinutes)}
+            value={(
+              <span>
+                {Util.formatTime(remainingMinutes)}
+                {inspection.dueByAirtime && (
+                  <span className='glider-inspection-limit-note'> — Airtime limit exceeded.</span>
+                )}
+              </span>
+            )}
           />
         </SectionRow>
         <SectionRow>

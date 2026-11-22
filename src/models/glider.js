@@ -65,6 +65,52 @@ let GliderModel = {
         field: 'Inspection interval (hours)'
       }
     },
+    size: {
+      method: 'text',
+      rules: {
+        defaultVal: '',
+        maxLength: 50,
+        field: 'Glider size'
+      }
+    },
+    enClass: {
+      method: 'text',
+      rules: {
+        defaultVal: '',
+        maxLength: 10,
+        field: 'EN class'
+      }
+    },
+    gliderType: {
+      method: 'text',
+      rules: {
+        defaultVal: '',
+        maxLength: 100,
+        field: 'Glider type'
+      }
+    },
+    buyDate: {
+      method: 'date',
+      rules: {
+        defaultVal: '',
+        field: 'Buy date'
+      }
+    },
+    manufactureDate: {
+      method: 'date',
+      rules: {
+        defaultVal: '',
+        field: 'Manufacture date'
+      }
+    },
+    serialNumber: {
+      method: 'text',
+      rules: {
+        defaultVal: '',
+        maxLength: 100,
+        field: 'Serial number'
+      }
+    },
     remarks: {
       method: 'text',
       rules: {
@@ -196,6 +242,16 @@ let GliderModel = {
         pilotId: glider.pilotId,
         trueFlightNum: glider.initialFlightNum + FlightModel.getNumberOfFlightsOnGlider(glider.id).total,
         trueAirtime: trueAirtime,
+        size: glider.size || null,
+        enClass: glider.enClass || null,
+        gliderType: glider.gliderType || null,
+        serialNumber: glider.serialNumber || null,
+        buyDate: glider.buyDate || null,
+        manufactureDate: glider.manufactureDate || null,
+        lastInspectionDate: inspection.lastInspection ? inspection.lastInspection.date : null,
+        inspectionIntervalMonths: inspection.inspectionIntervalMonths,
+        inspectionIntervalHours: inspection.inspectionIntervalHours,
+        airtimeSinceInspection: inspection.airtimeSinceInspection,
         inspectionDue: inspection.inspectionDue,
         inspectionDueReason: inspection.inspectionDueReason,
         inspectionSignature: inspection.inspectionSignature,
@@ -235,6 +291,12 @@ let GliderModel = {
       trueFlightNum: trueFlightNum,
       trueAirtime: trueAirtime,
       flightNumThisYear: flightNumThisYear,
+      size: glider.size || null,
+      enClass: glider.enClass || null,
+      gliderType: glider.gliderType || null,
+      buyDate: glider.buyDate || null,
+      manufactureDate: glider.manufactureDate || null,
+      serialNumber: glider.serialNumber || null,
       inspectionIntervalMonths: inspection.inspectionIntervalMonths,
       inspectionIntervalHours: inspection.inspectionIntervalHours,
       inspection: inspection,
@@ -273,6 +335,12 @@ let GliderModel = {
       minutes: hoursMinutes.minutes ? hoursMinutes.minutes.toString() : '',
       inspectionIntervalMonths: (glider.inspectionIntervalMonths || 24).toString(),
       inspectionIntervalHours: (glider.inspectionIntervalHours || 150).toString(),
+      size: glider.size || '',
+      enClass: glider.enClass || '',
+      gliderType: glider.gliderType || '',
+      buyDate: glider.buyDate || '',
+      manufactureDate: glider.manufactureDate || '',
+      serialNumber: glider.serialNumber || '',
       remarks: glider.remarks
     };
   },
@@ -296,6 +364,12 @@ let GliderModel = {
       minutes: '',
       inspectionIntervalMonths: '24',
       inspectionIntervalHours: '150',
+      size: '',
+      enClass: '',
+      gliderType: '',
+      buyDate: '',
+      manufactureDate: '',
+      serialNumber: '',
       remarks: ''
     };
   },
@@ -319,6 +393,12 @@ let GliderModel = {
       initialAirtime: parseInt(newGlider.hours) * 60 + parseInt(newGlider.minutes),
       inspectionIntervalMonths: parseInt(newGlider.inspectionIntervalMonths),
       inspectionIntervalHours: parseInt(newGlider.inspectionIntervalHours),
+      size: newGlider.size || null,
+      enClass: newGlider.enClass || null,
+      gliderType: newGlider.gliderType || null,
+      buyDate: newGlider.buyDate || null,
+      manufactureDate: newGlider.manufactureDate || null,
+      serialNumber: newGlider.serialNumber || null,
       remarks: newGlider.remarks
     };
   },

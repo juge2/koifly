@@ -1,0 +1,29 @@
+@import (reference) '../constants';
+
+.glider-list-table {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+
+  @media (min-width: @medium-viewport) {
+    max-height: calc(100vh - 190px);
+    overflow-y: auto;
+  }
+
+  table.koifly-table {
+    table-layout: auto;
+    width: auto;
+    min-width: 100%;
+
+    th,
+    td {
+      white-space: nowrap;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      background-color: @soft-white;
+    }
+  }
+}

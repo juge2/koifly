@@ -83,6 +83,42 @@ const Glider = db.define(
       }
     },
 
+    size: {
+      type: Sequelize.STRING(50),
+      allowNull: true,
+      defaultValue: null
+    },
+
+    enClass: {
+      type: Sequelize.ENUM('A', 'B', 'C', 'D', 'CCC'), // eslint-disable-line new-cap
+      allowNull: true,
+      defaultValue: null
+    },
+
+    gliderType: {
+      type: Sequelize.STRING(100),
+      allowNull: true,
+      defaultValue: null
+    },
+
+    buyDate: {
+      type: Sequelize.DATEONLY,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    manufactureDate: {
+      type: Sequelize.DATEONLY,
+      allowNull: true,
+      defaultValue: null
+    },
+
+    serialNumber: {
+      type: Sequelize.STRING(100),
+      allowNull: true,
+      defaultValue: null
+    },
+
     remarks: {
       type: Sequelize.TEXT,
       allowNull: false,

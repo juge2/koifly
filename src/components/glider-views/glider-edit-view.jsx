@@ -1,8 +1,10 @@
 import React from 'react';
 import { shape, string } from 'prop-types';
 import Button from '../common/buttons/button';
+import DateOnlyInput from '../common/inputs/date-only-input';
 import DesktopBottomGrid from '../common/grids/desktop-bottom-grid';
 import DomUtil from '../../utils/dom-util';
+import DropdownInput from '../common/inputs/dropdown-input';
 import ErrorBox from '../common/notice/error-box';
 import errorTypes from '../../errors/error-types';
 import GliderModel from '../../models/glider';
@@ -33,6 +35,12 @@ export default class GliderEditView extends React.Component {
       minutes: null,
       inspectionIntervalMonths: null,
       inspectionIntervalHours: null,
+      size: null,
+      enClass: null,
+      gliderType: null,
+      buyDate: null,
+      manufactureDate: null,
+      serialNumber: null,
       remarks: null
     };
 
@@ -347,6 +355,92 @@ export default class GliderEditView extends React.Component {
                 labelText='Name*:'
                 inputName='name'
                 errorMessage={this.state.validationErrors.name}
+                onChange={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+
+            <SectionTitle isSubtitle={true}>
+              Glider characteristics:
+            </SectionTitle>
+
+            <SectionRow>
+              <TextInput
+                inputValue={this.state.item.size}
+                labelText='Size:'
+                inputName='size'
+                errorMessage={this.state.validationErrors.size}
+                onChange={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+
+            <SectionRow>
+              <DropdownInput
+                selectedValue={this.state.item.enClass}
+                options={[
+                  { value: 'A', text: 'A' },
+                  { value: 'B', text: 'B' },
+                  { value: 'C', text: 'C' },
+                  { value: 'D', text: 'D' },
+                  { value: 'CCC', text: 'CCC' }
+                ]}
+                labelText='EN Class:'
+                inputName='enClass'
+                emptyText='Not specified'
+                emptyValue=''
+                noSort={true}
+                errorMessage={this.state.validationErrors.enClass}
+                onChangeFunc={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+
+            <SectionRow>
+              <TextInput
+                inputValue={this.state.item.gliderType}
+                labelText='Type:'
+                inputName='gliderType'
+                errorMessage={this.state.validationErrors.gliderType}
+                onChange={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+
+            <SectionRow>
+              <TextInput
+                inputValue={this.state.item.serialNumber}
+                labelText='Serial number:'
+                inputName='serialNumber'
+                errorMessage={this.state.validationErrors.serialNumber}
+                onChange={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+
+            <SectionRow>
+              <DateOnlyInput
+                inputValue={this.state.item.manufactureDate}
+                labelText='Manufacture date:'
+                inputName='manufactureDate'
+                errorMessage={this.state.validationErrors.manufactureDate}
+                onChange={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+
+            <SectionRow>
+              <DateOnlyInput
+                inputValue={this.state.item.buyDate}
+                labelText='Buy date:'
+                inputName='buyDate'
+                errorMessage={this.state.validationErrors.buyDate}
                 onChange={this.handleInputChange}
                 onFocus={this.handleInputFocus}
                 onBlur={this.handleInputBlur}
