@@ -67,3 +67,24 @@
 .flight-metrics .label {
   font-weight: bold;
 }
+
+.flight-map-provider-toggle {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: (@row-height * 0.1);
+}
+
+.flight-map-provider-button {
+  padding: (@row-height * 0.1) (@row-height * 0.3);
+  border: 1px solid @mild-base;
+  border-radius: 3px;
+  background-color: @soft-white;
+  color: @dark-blue;
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+
+  &:active {
+    background-color: @light-blue;
+  }
+}

@@ -481,6 +481,11 @@ function savePilotInfo(data, pilot) {
     ? data.metricIconStyle
     : previousMetricIconStyle;
 
+  const previousMapProvider = pilot.mapProvider || 'google';
+  const mapProvider = (data.mapProvider === 'google' || data.mapProvider === 'cesium')
+    ? data.mapProvider
+    : previousMapProvider;
+
   // Make sure that we updating the information that user is allowed to update
   data = {
     userName: data.userName,
@@ -489,7 +494,8 @@ function savePilotInfo(data, pilot) {
     altitudeUnit: data.altitudeUnit,
     distanceUnit: data.distanceUnit,
     excludeTowClimb,
-    metricIconStyle
+    metricIconStyle,
+    mapProvider
   };
 
   return pilot

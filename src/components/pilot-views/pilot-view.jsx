@@ -8,6 +8,7 @@ import MobileButton from '../common/buttons/mobile-button';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
 import navigationService from '../../services/navigation-service';
+import MapProviderService from '../../services/map-provider-service';
 import BuddyModel from '../../models/buddy';
 import PilotModel from '../../models/pilot';
 import RowContent from '../common/section/row-content';
@@ -113,6 +114,12 @@ export default class PilotView extends React.Component {
   handleCancelInvite(buddyId) {
     BuddyModel.removeBuddy(buddyId)
       .then(() => this.handleStoreModified());
+  }
+
+  getMapProviderLabel() {
+    const providerKey = (this.state.pilot && this.state.pilot.mapProvider) || MapProviderService.getDefaultProviderKey();
+    const provider = MapProviderService.getAvailableProviders().find(item => item.key === providerKey);
+    return provider ? provider.label : providerKey;
   }
 
   renderMobileTopMenu() {
@@ -369,6 +376,13 @@ export default class PilotView extends React.Component {
             <RowContent
               label='Exclude winch tow climb from altitude gain:'
               value={this.state.pilot.excludeTowClimb === true || this.state.pilot.excludeTowClimb === 'true' ? 'Yes' : 'No'}
+            />
+          </SectionRow>
+
+          <SectionRow>
+            <RowContent
+              label='Flight map:'
+              value={this.getMapProviderLabel()}
             />
           </SectionRow>
 

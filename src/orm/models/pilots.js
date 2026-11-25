@@ -97,6 +97,13 @@ const Pilot = db.define(
       validate: { isIn: [ ['colored', 'monochrome'] ] }
     },
 
+    mapProvider: {
+      type: Sequelize.STRING(50), // eslint-disable-line new-cap
+      allowNull: false,
+      defaultValue: 'google',
+      validate: { isIn: [ ['google', 'cesium'] ] }
+    },
+
     token: {
       type: Sequelize.STRING(64), // eslint-disable-line new-cap
       allowNull: true,

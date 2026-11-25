@@ -13,4 +13,7 @@ public/.well-known/*
 node_modules/*
 npm-debug.log
 
+# Generated CesiumJS assets copied from node_modules by "npm run make"
+public/static/cesium/*
+
 # Note: Webpack output directory is ignored using a gitignore file located in it.

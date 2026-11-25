@@ -10,6 +10,7 @@ This app is designed for hang gliding and paragliding pilots who want to keep re
 * Keep a log of your flights
 * Store information about your flying spots (sites) and gliders
 * See your flights and sites on the map
+* Replay flights in 3D with speed or climb/sink coloring (CesiumJS, optional)
 * Analyze your progress with app statistics
 * Access from anywhere, on any device
 
@@ -33,6 +34,9 @@ This app is designed for hang gliding and paragliding pilots who want to keep re
 * `npm install` to download dependencies
 * `cp -i src/secrets-sample.js src/secrets.js`, then add your database credentials and other app setting to this file.
 * `cp -i src/frontend-assets-sample.js src/frontend-assets.js`, then add your server side API keys and other configuration.
+  Set the optional `cesiumIonToken` there to use Cesium ion imagery and terrain in the 3D flight replay.
+  Without a token the 3D view uses OpenStreetMap imagery.
+* CesiumJS assets are copied automatically from `node_modules/cesium` into `public/static/cesium` by `npm run make` (which runs as part of `npm run dev` and `npm run build`).
 * Create MySQL database, then run `npm run db_migrate` to create DB tables (note: this requires all previous steps to be done)
 
 Run in Development Mode:

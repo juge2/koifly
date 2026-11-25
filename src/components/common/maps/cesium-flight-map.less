@@ -1,0 +1,123 @@
+@import (reference) '../../constants';
+
+.cesium-flight-map {
+  position: relative;
+
+  .cesium-map-container {
+    overflow: hidden;
+  }
+
+  .cesium-map-controls {
+    position: absolute;
+    top: (@row-height * 0.2);
+    left: (@row-height * 0.2);
+    z-index: 10;
+
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+
+    max-width: calc(100% - @row-height * 0.4);
+    padding: (@row-height * 0.1);
+    background-color: fade(@soft-white, 90%);
+    border-radius: 3px;
+    font-size: 12px;
+  }
+
+  .cesium-map-control {
+    height: @row-height * 0.6;
+    margin-right: (@row-height * 0.1);
+    padding: 0 (@row-height * 0.2);
+    border: none;
+    border-radius: 2px;
+    background-color: @dark-blue;
+    color: @light-blue;
+    font-size: 12px;
+    cursor: pointer;
+    outline: none;
+
+    &:active {
+      background-color: lighten(@dark-blue, 7%);
+    }
+  }
+
+  .cesium-map-time {
+    margin-right: (@row-height * 0.15);
+    font-family: monospace;
+    color: @dark-blue;
+  }
+
+  .cesium-map-select {
+    height: @row-height * 0.6;
+    margin-right: (@row-height * 0.1);
+    border: 1px solid @mild-base;
+    background-color: @soft-white;
+    color: @dark-base;
+    font-size: 12px;
+  }
+
+  .cesium-map-follow {
+    display: inline-flex;
+    align-items: center;
+    color: @dark-base;
+    cursor: pointer;
+
+    input {
+      margin: 0 (@row-height * 0.1) 0 0;
+    }
+  }
+
+  .cesium-map-legend {
+    position: absolute;
+    top: (@row-height * 0.2);
+    right: (@row-height * 0.2);
+    z-index: 10;
+
+    padding: (@row-height * 0.1);
+    background-color: fade(@soft-white, 90%);
+    border-radius: 3px;
+    font-size: 11px;
+    color: @dark-base;
+    text-align: center;
+  }
+
+  .cesium-map-legend-title {
+    margin-bottom: 2px;
+    font-weight: bold;
+  }
+
+  .cesium-map-legend-gradient {
+    width: 140px;
+    height: 10px;
+    border: 1px solid @mild-base;
+  }
+
+  .cesium-map-legend-labels {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 2px;
+  }
+
+  .cesium-map-overlay {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 11;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    background-color: fade(@soft-white, 85%);
+  }
+
+  .cesium-map-overlay-message {
+    max-width: 80%;
+    margin-bottom: (@row-height * 0.2);
+    color: @brick-color;
+    text-align: center;
+  }
+}

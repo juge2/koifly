@@ -10,6 +10,7 @@ import DropdownInput from '../common/inputs/dropdown-input';
 import ErrorBox from '../common/notice/error-box';
 import errorTypes from '../../errors/error-types';
 import isEqual from 'lodash.isequal';
+import MapProviderService from '../../services/map-provider-service';
 import MobileButton from '../common/buttons/mobile-button';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
@@ -47,6 +48,7 @@ export default class PilotEditView extends React.Component {
       distanceUnit: null,
       excludeTowClimb: null,
       metricIconStyle: null,
+      mapProvider: null,
       hours: null,
       minutes: null
     };
@@ -139,7 +141,10 @@ export default class PilotEditView extends React.Component {
     this.setState({ isSaving: true });
     PilotModel
       .saveItem(this.state.item)
-      .then(() => this.handleCancelEdit())
+      .then(() => {
+        MapProviderService.clearStoredProviderKey();
+        this.handleCancelEdit();
+      })
       .catch(error => this.updateProcessingError(error));
   }
 
@@ -395,6 +400,21 @@ export default class PilotEditView extends React.Component {
                 options={yesNoOptions}
                 labelText='Exclude winch tow climb from altitude gain:'
                 inputName='excludeTowClimb'
+                onChangeFunc={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+            <SectionRow>
+              <DropdownInput
+                selectedValue={this.state.item.mapProvider}
+                options={MapProviderService.getAvailableProviders().map(provider => ({
+                  value: provider.key,
+                  text: provider.label
+                }))}
+                labelText='Flight map:'
+                inputName='mapProvider'
+                errorMessage={this.state.validationErrors.mapProvider}
                 onChangeFunc={this.handleInputChange}
                 onFocus={this.handleInputFocus}
                 onBlur={this.handleInputBlur}

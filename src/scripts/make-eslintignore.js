@@ -11,6 +11,7 @@ const eslintIgnore = [
   '###',
   '',
   path.relative(config.paths.root, config.paths.build),
+  path.relative(config.paths.root, path.join(config.paths.assets, 'cesium')),
   ''
 ];
 

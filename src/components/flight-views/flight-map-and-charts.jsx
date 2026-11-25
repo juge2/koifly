@@ -1,8 +1,11 @@
 import React from 'react';
 import { arrayOf, func, number, object, oneOfType, string } from 'prop-types';
+import CesiumFlightMap from '../common/maps/cesium-flight-map';
+import dataService from '../../services/data-service';
 import FlightSynchronizedCharts from './flight-synchronized-charts';
 import igcService from '../../services/igc-service';
 import mapConstants from '../../constants/map-constants';
+import MapProviderService from '../../services/map-provider-service';
 import StaticMap from '../common/maps/static-map';
 import SiteModel from '../../models/site';
 import TrackMap from '../common/maps/track-map';
@@ -13,10 +16,13 @@ export default class FightMapAndCharts extends React.Component {
     super();
     this.state = {
       highlightedIndex: null,
-      trackDetails: null
+      trackDetails: null,
+      mapProvider: MapProviderService.getProviderKey(dataService.store.pilot)
     };
 
     this.handleChartPointHover = this.handleChartPointHover.bind(this);
+    this.handleToggleMapProvider = this.handleToggleMapProvider.bind(this);
+    this.handleCesiumUnavailable = this.handleCesiumUnavailable.bind(this);
   }
 
   componentDidMount() {
@@ -50,6 +56,19 @@ export default class FightMapAndCharts extends React.Component {
     if (this.props.highlightedIndex === undefined) {
       this.setState({ highlightedIndex: index });
     }
+  }
+
+  handleToggleMapProvider() {
+    const mapProvider = this.state.mapProvider === MapProviderService.keys.cesium
+      ? MapProviderService.keys.google
+      : MapProviderService.keys.cesium;
+    MapProviderService.setStoredProviderKey(mapProvider);
+    this.setState({ mapProvider });
+  }
+
+  handleCesiumUnavailable() {
+    MapProviderService.setStoredProviderKey(MapProviderService.keys.google);
+    this.setState({ mapProvider: MapProviderService.keys.google });
   }
 
   getSelectedThermal() {
@@ -87,6 +106,39 @@ export default class FightMapAndCharts extends React.Component {
     );
   }
 
+  renderMapProviderToggle() {
+    const isCesium = this.state.mapProvider === MapProviderService.keys.cesium;
+    return (
+      <div className='flight-map-provider-toggle'>
+        <button className='flight-map-provider-button' type='button' onClick={this.handleToggleMapProvider}>
+          {isCesium ? 'Show 2D map' : 'Show 3D replay'}
+        </button>
+      </div>
+    );
+  }
+
+  renderMap(highlightedIndex, highlightedCoords, selectedThermal) {
+    if (this.state.mapProvider === MapProviderService.keys.cesium) {
+      return (
+        <CesiumFlightMap
+          flightPoints={this.state.trackDetails.flightPoints}
+          highlightedIndex={highlightedIndex}
+          onUnavailable={this.handleCesiumUnavailable}
+        />
+      );
+    }
+
+    return (
+      <TrackMap
+        trackCoords={this.trackCoords}
+        markerCoords={highlightedCoords}
+        circles={this.props.circleAnalysis ? this.props.circleAnalysis.circles : null}
+        selectedThermal={selectedThermal}
+        xcProfile={this.props.xcProfile}
+      />
+    );
+  }
+
   render() {
     if (!this.state.trackDetails) {
       return this.renderSiteMap();
@@ -101,13 +153,8 @@ export default class FightMapAndCharts extends React.Component {
 
     return (
       <div>
-        <TrackMap
-          trackCoords={this.trackCoords}
-          markerCoords={highlightedCoords}
-          circles={this.props.circleAnalysis ? this.props.circleAnalysis.circles : null}
-          selectedThermal={selectedThermal}
-          xcProfile={this.props.xcProfile}
-        />
+        {this.renderMapProviderToggle()}
+        {this.renderMap(highlightedIndex, highlightedCoords, selectedThermal)}
         <FlightSynchronizedCharts
           key={this.props.chartRevision}
           chartTypes={this.props.chartTypes}
