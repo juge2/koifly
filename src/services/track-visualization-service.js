@@ -97,6 +97,104 @@ const TrackVisualizationService = {
   },
 
   /**
+   * Converts a ground speed in km/h to the pilot's distance unit.
+   * @param {number} speedKmh
+   * @param {string} [distanceUnit]
+   * @returns {number}
+   */
+  getSpeedInPilotUnits(speedKmh, distanceUnit) {
+    const unit = SPEED_UNITS[distanceUnit] || SPEED_UNITS.kilometers;
+    return speedKmh * unit.kmhRatio;
+  },
+
+  /**
+   * @param {string} [distanceUnit]
+   * @returns {string} - 'km/h' or 'mph'
+   */
+  getSpeedUnitLabel(distanceUnit) {
+    return (SPEED_UNITS[distanceUnit] || SPEED_UNITS.kilometers).label;
+  },
+
+  /**
+   * Converts a vertical speed in m/s to the pilot's altitude velocity unit.
+   * @param {number} liftMs
+   * @param {string} [altitudeUnit]
+   * @returns {number} - m/s (not rounded) or ft/min (rounded)
+   */
+  getLiftInPilotUnits(liftMs, altitudeUnit) {
+    const velocityUnit = Altitude.velocityUnits[altitudeUnit || 'meters'];
+    return (velocityUnit === 'm/s')
+      ? liftMs
+      : Altitude.getVelocityInGivenUnits(liftMs, velocityUnit);
+  },
+
+  /**
+   * @param {string} [altitudeUnit]
+   * @returns {string} - 'm/s' or 'ft/min'
+   */
+  getLiftUnitLabel(altitudeUnit) {
+    return Altitude.velocityUnits[altitudeUnit || 'meters'];
+  },
+
+  /**
+   * Binary search of the last point whose airtime is not greater than the given time.
+   * @param {Array<{airtimeInSeconds: number}>} flightPoints
+   * @param {number} seconds
+   * @returns {number}
+   */
+  getPointIndex(flightPoints, seconds) {
+    if (!flightPoints || !flightPoints.length) {
+      return 0;
+    }
+    let low = 0;
+    let high = flightPoints.length - 1;
+
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (flightPoints[middle].airtimeInSeconds <= seconds) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+
+    return low;
+  },
+
+  /**
+   * @param {number} degrees - bearing in degrees, clockwise from north
+   * @returns {string} - 16-point compass direction, e.g. 'NNE'
+   */
+  getCardinalDirection(degrees) {
+    const directions = [
+      'N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE',
+      'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'
+    ];
+    const normalized = ((degrees % 360) + 360) % 360;
+    return directions[Math.round(normalized / 22.5) % 16];
+  },
+
+  /**
+   * Initial bearing from one point to another in radians,
+   * measured clockwise from north (0 = north, PI/2 = east).
+   * @param {{lat: number, lng: number}} from
+   * @param {{lat: number, lng: number}} to
+   * @returns {number}
+   */
+  getBearingRadians(from, to) {
+    if (!from || !to) {
+      return 0;
+    }
+    const toRadians = value => value * Math.PI / 180;
+    const lat1 = toRadians(from.lat);
+    const lat2 = toRadians(to.lat);
+    const deltaLng = toRadians(to.lng - from.lng);
+    const y = Math.sin(deltaLng) * Math.cos(lat2);
+    const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(deltaLng);
+    return Math.atan2(y, x);
+  },
+
+  /**
    * Centered moving average used to smooth coloring values, so noise in
    * raw point-to-point speed or lift does not produce a patchy track.
    * @param {number[]} values

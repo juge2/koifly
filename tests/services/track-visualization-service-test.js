@@ -50,6 +50,81 @@ describe('TrackVisualizationService', () => {
     });
   });
 
+  describe('getCardinalDirection', () => {
+    it('returns 16-point compass directions', () => {
+      expect(TrackVisualizationService.getCardinalDirection(0)).to.equal('N');
+      expect(TrackVisualizationService.getCardinalDirection(12)).to.equal('NNE');
+      expect(TrackVisualizationService.getCardinalDirection(45)).to.equal('NE');
+      expect(TrackVisualizationService.getCardinalDirection(90)).to.equal('E');
+      expect(TrackVisualizationService.getCardinalDirection(180)).to.equal('S');
+      expect(TrackVisualizationService.getCardinalDirection(270)).to.equal('W');
+      expect(TrackVisualizationService.getCardinalDirection(350)).to.equal('N');
+    });
+
+    it('handles negative and out-of-range bearings', () => {
+      expect(TrackVisualizationService.getCardinalDirection(-90)).to.equal('W');
+      expect(TrackVisualizationService.getCardinalDirection(450)).to.equal('E');
+    });
+  });
+
+  describe('getPointIndex', () => {
+    const points = [
+      { airtimeInSeconds: 0 },
+      { airtimeInSeconds: 10 },
+      { airtimeInSeconds: 20 }
+    ];
+
+    it('finds the last point at or before the given time', () => {
+      expect(TrackVisualizationService.getPointIndex(points, 0)).to.equal(0);
+      expect(TrackVisualizationService.getPointIndex(points, 5)).to.equal(0);
+      expect(TrackVisualizationService.getPointIndex(points, 10)).to.equal(1);
+      expect(TrackVisualizationService.getPointIndex(points, 19)).to.equal(1);
+      expect(TrackVisualizationService.getPointIndex(points, 25)).to.equal(2);
+    });
+  });
+
+  describe('pilot unit conversions', () => {
+    it('converts ground speed to the pilot distance unit', () => {
+      expect(TrackVisualizationService.getSpeedInPilotUnits(100, 'kilometers')).to.equal(100);
+      expect(TrackVisualizationService.getSpeedInPilotUnits(100, 'miles')).to.be.closeTo(62.14, 0.01);
+    });
+
+    it('returns the speed unit label', () => {
+      expect(TrackVisualizationService.getSpeedUnitLabel('kilometers')).to.equal('km/h');
+      expect(TrackVisualizationService.getSpeedUnitLabel('miles')).to.equal('mph');
+    });
+
+    it('converts lift to the pilot altitude unit', () => {
+      expect(TrackVisualizationService.getLiftInPilotUnits(2, 'meters')).to.equal(2);
+      expect(TrackVisualizationService.getLiftInPilotUnits(2, 'feet')).to.equal(394);
+    });
+
+    it('returns the lift unit label', () => {
+      expect(TrackVisualizationService.getLiftUnitLabel('meters')).to.equal('m/s');
+      expect(TrackVisualizationService.getLiftUnitLabel('feet')).to.equal('ft/min');
+    });
+  });
+
+  describe('getBearingRadians', () => {
+    const origin = { lat: 0, lng: 0 };
+
+    it('returns 0 for north', () => {
+      expect(TrackVisualizationService.getBearingRadians(origin, { lat: 1, lng: 0 })).to.be.closeTo(0, 0.0001);
+    });
+
+    it('returns PI/2 for east', () => {
+      expect(TrackVisualizationService.getBearingRadians(origin, { lat: 0, lng: 1 })).to.be.closeTo(Math.PI / 2, 0.0001);
+    });
+
+    it('returns PI for south', () => {
+      expect(TrackVisualizationService.getBearingRadians(origin, { lat: -1, lng: 0 })).to.be.closeTo(Math.PI, 0.0001);
+    });
+
+    it('returns -PI/2 for west', () => {
+      expect(TrackVisualizationService.getBearingRadians(origin, { lat: 0, lng: -1 })).to.be.closeTo(-Math.PI / 2, 0.0001);
+    });
+  });
+
   describe('getSmoothedValues', () => {
     it('keeps constant values unchanged', () => {
       expect(TrackVisualizationService.getSmoothedValues([2, 2, 2])).to.deep.equal([2, 2, 2]);

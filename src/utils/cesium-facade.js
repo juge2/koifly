@@ -4,20 +4,10 @@ import MapProviderService from '../services/map-provider-service';
 
 const CESIUM_BASE_PATH = '/static/cesium/';
 const DEFAULT_TRACK_COLOR = '#2aa7ff';
-const HOVER_COLOR = '#ffd60a';
+const ARROW_COLOR = '#e11d2e';
 const COLOR_BUCKETS = 16;
 const MIN_COLOR_RUN_LENGTH = 6;
-
-const GLIDER_ICON_SVG = [
-  '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">',
-  '<circle cx="32" cy="32" r="28" fill="#e11d2e" stroke="#ffffff" stroke-width="4"/>',
-  '<path d="M10 29 Q32 12 54 29 Q32 23 10 29 Z" fill="#ffffff"/>',
-  '<path d="M18 27 L31 42" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>',
-  '<path d="M46 27 L33 42" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>',
-  '<circle cx="32" cy="45" r="4.5" fill="#ffffff"/>',
-  '</svg>'
-].join('');
-const GLIDER_ICON = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(GLIDER_ICON_SVG);
+const HEADING_LOOKAHEAD_POINTS = 5;
 
 let loadPromise = null;
 
@@ -99,7 +89,8 @@ export class CesiumMap {
     this.clockStartTime = null;
     this.tickListener = null;
     this.glider = null;
-    this.hoverPoint = null;
+    this.arrowShaft = null;
+    this.arrowHead = null;
   }
 
   /**
@@ -191,8 +182,8 @@ export class CesiumMap {
     this.isDrawing = false;
     this.progressIndex = -1;
     this.setUpClock(points);
-    this.glider = this.createGlider(points);
-    this.hoverPoint = this.createHoverPoint();
+    this.glider = this.createArrow(points);
+    this.updateArrow(0);
 
     this.fitTrack();
   }
@@ -209,10 +200,11 @@ export class CesiumMap {
       this.viewer.entities.remove(this.glider);
       this.glider = null;
     }
-    if (this.hoverPoint) {
-      this.viewer.entities.remove(this.hoverPoint);
-      this.hoverPoint = null;
+    if (this.arrowHead) {
+      this.viewer.entities.remove(this.arrowHead);
+      this.arrowHead = null;
     }
+    this.arrowShaft = null;
   }
 
   /**
@@ -351,7 +343,7 @@ export class CesiumMap {
     this.applyTrackProgress(index);
   }
 
-  createGlider(points) {
+  createArrow(points) {
     const Cesium = this.Cesium;
     const positionProperty = new Cesium.SampledPositionProperty();
 
@@ -364,34 +356,124 @@ export class CesiumMap {
       positionProperty.addSample(time, this.positions[index]);
     });
 
-    const glider = this.viewer.entities.add({
-      position: positionProperty,
-      billboard: {
-        image: GLIDER_ICON,
-        width: 36,
-        height: 36,
-        verticalOrigin: Cesium.VerticalOrigin.CENTER,
-        disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        scaleByDistance: new Cesium.NearFarScalar(1000, 1, 200000, 0.5)
+    const color = Cesium.Color.fromCssColorString(ARROW_COLOR);
+    this.arrowLength = 0;
+    this.arrowBoundingSphere = new Cesium.BoundingSphere();
+    this.arrowShaftPosition = Cesium.Cartesian3.clone(this.positions[0] || Cesium.Cartesian3.ZERO);
+    this.arrowHeadPosition = Cesium.Cartesian3.clone(this.positions[0] || Cesium.Cartesian3.ZERO);
+    this.arrowQuaternion = Cesium.Quaternion.IDENTITY;
+
+    // The arrow is a real 3D object: a cylinder shaft and a cone head,
+    // oriented along the 3D flight direction (including climb/sink).
+    this.arrowShaft = this.viewer.entities.add({
+      position: new Cesium.CallbackProperty(() => this.arrowShaftPosition, false),
+      orientation: new Cesium.CallbackProperty(() => this.arrowQuaternion, false),
+      cylinder: {
+        length: 1,
+        topRadius: 0.03,
+        bottomRadius: 0.03,
+        material: color
       }
     });
-    glider.viewFrom = new Cesium.Cartesian3(0, -2500, 1200);
+    this.arrowHead = this.viewer.entities.add({
+      position: new Cesium.CallbackProperty(() => this.arrowHeadPosition, false),
+      orientation: new Cesium.CallbackProperty(() => this.arrowQuaternion, false),
+      cylinder: {
+        length: 1,
+        topRadius: 0,
+        bottomRadius: 0.075,
+        material: color
+      }
+    });
+    this.arrowShaft.viewFrom = new Cesium.Cartesian3(0, -2500, 1200);
 
-    return glider;
+    return this.arrowShaft;
   }
 
-  createHoverPoint() {
+  /**
+   * Points the 3D arrow along the flight direction at the given point,
+   * including vertical direction (climb/sink).
+   * @param {number} index
+   */
+  updateArrow(index) {
+    if (!this.arrowShaft || !this.positions.length || !this.viewer || this.viewer.isDestroyed()) {
+      return;
+    }
     const Cesium = this.Cesium;
-    return this.viewer.entities.add({
-      show: false,
-      point: {
-        pixelSize: 12,
-        color: Cesium.Color.fromCssColorString(HOVER_COLOR),
-        outlineColor: Cesium.Color.BLACK,
-        outlineWidth: 1,
-        disableDepthTestDistance: Number.POSITIVE_INFINITY
-      }
-    });
+    const center = this.positions[index];
+    const lookahead = this.positions[Math.min(index + HEADING_LOOKAHEAD_POINTS, this.positions.length - 1)];
+    const direction = Cesium.Cartesian3.subtract(lookahead, center, new Cesium.Cartesian3());
+
+    if (Cesium.Cartesian3.magnitudeSquared(direction) < 1e-6) {
+      return;
+    }
+    Cesium.Cartesian3.normalize(direction, direction);
+
+    this.updateArrowScale(center);
+
+    const shaftOffset = -this.arrowLength * 0.225;
+    const headOffset = this.arrowLength * 0.275;
+    this.arrowShaftPosition = Cesium.Cartesian3.add(
+      center,
+      Cesium.Cartesian3.multiplyByScalar(direction, shaftOffset, new Cesium.Cartesian3()),
+      new Cesium.Cartesian3()
+    );
+    this.arrowHeadPosition = Cesium.Cartesian3.add(
+      center,
+      Cesium.Cartesian3.multiplyByScalar(direction, headOffset, new Cesium.Cartesian3()),
+      new Cesium.Cartesian3()
+    );
+
+    // Build an orientation whose local z-axis points along the flight direction.
+    let xAxis = Cesium.Cartesian3.cross(Cesium.Cartesian3.UNIT_Z, direction, new Cesium.Cartesian3());
+    if (Cesium.Cartesian3.magnitudeSquared(xAxis) < 1e-8) {
+      xAxis = Cesium.Cartesian3.clone(Cesium.Cartesian3.UNIT_X);
+    } else {
+      Cesium.Cartesian3.normalize(xAxis, xAxis);
+    }
+    const yAxis = Cesium.Cartesian3.cross(direction, xAxis, new Cesium.Cartesian3());
+
+    const rotation = new Cesium.Matrix3(
+      xAxis.x, yAxis.x, direction.x,
+      xAxis.y, yAxis.y, direction.y,
+      xAxis.z, yAxis.z, direction.z
+    );
+    this.arrowQuaternion = Cesium.Quaternion.fromRotationMatrix(rotation);
+  }
+
+  /**
+   * Keeps the arrow roughly the same size on screen regardless of zoom.
+   * @param {Cartesian3} center
+   */
+  updateArrowScale(center) {
+    if (!this.arrowShaft || !this.arrowHead || !this.viewer) {
+      return;
+    }
+    const scene = this.viewer.scene;
+    this.arrowBoundingSphere.center = center;
+    this.arrowBoundingSphere.radius = 0;
+    const pixelSize = this.viewer.camera.getPixelSize(
+      this.arrowBoundingSphere,
+      scene.drawingBufferWidth,
+      scene.drawingBufferHeight
+    );
+
+    if (!Number.isFinite(pixelSize) || pixelSize <= 0) {
+      return;
+    }
+
+    const targetLength = pixelSize * 46;
+    if (this.arrowLength && Math.abs(targetLength - this.arrowLength) / this.arrowLength < 0.25) {
+      return;
+    }
+    this.arrowLength = targetLength;
+
+    this.arrowShaft.cylinder.length = targetLength * 0.55;
+    this.arrowShaft.cylinder.topRadius = targetLength * 0.035;
+    this.arrowShaft.cylinder.bottomRadius = targetLength * 0.035;
+    this.arrowHead.cylinder.length = targetLength * 0.45;
+    this.arrowHead.cylinder.topRadius = 0;
+    this.arrowHead.cylinder.bottomRadius = targetLength * 0.12;
   }
 
   setUpClock(points) {
@@ -448,18 +530,29 @@ export class CesiumMap {
   }
 
   /**
-   * @param {{lat: number, lng: number, altitude: number}|null} coords
+   * Moves the replay to the given point index without playing:
+   * reveals the track up to that point and parks the arrow there.
+   * Pressing Play afterwards continues from this position.
+   * @param {number} index
    */
-  setHoverPoint(coords) {
-    if (!this.hoverPoint) {
+  seekToIndex(index) {
+    if (!this.viewer || this.viewer.isDestroyed() || !this.clockStartTime || !this.times.length) {
       return;
     }
-    if (!coords) {
-      this.hoverPoint.show = false;
-      return;
-    }
-    this.hoverPoint.position = this.Cesium.Cartesian3.fromDegrees(coords.lng, coords.lat, coords.altitude || 0);
-    this.hoverPoint.show = true;
+    const Cesium = this.Cesium;
+    const clampedIndex = Math.max(0, Math.min(index, this.times.length - 1));
+    const seconds = this.times[clampedIndex];
+
+    this.viewer.clock.shouldAnimate = false;
+    this.viewer.clock.currentTime = Cesium.JulianDate.addSeconds(
+      this.clockStartTime,
+      seconds,
+      new Cesium.JulianDate()
+    );
+    this.isDrawing = true;
+    this.progressIndex = -1;
+    this.applyTrackProgress(clampedIndex);
+    this.updateArrow(clampedIndex);
   }
 
   handleTick(clock) {
@@ -468,8 +561,10 @@ export class CesiumMap {
     }
     const Cesium = this.Cesium;
     const elapsedSeconds = Cesium.JulianDate.secondsDifference(clock.currentTime, this.clockStartTime);
+    const index = this.findPointIndex(elapsedSeconds);
 
-    this.updateTrackProgress(this.findPointIndex(elapsedSeconds));
+    this.updateTrackProgress(index);
+    this.updateArrow(index);
 
     if (this.tickListener) {
       this.tickListener(elapsedSeconds);

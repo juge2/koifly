@@ -122,6 +122,7 @@ export default class FightMapAndCharts extends React.Component {
       return (
         <CesiumFlightMap
           flightPoints={this.state.trackDetails.flightPoints}
+          flightTime={this.props.flightTime}
           highlightedIndex={highlightedIndex}
           onUnavailable={this.handleCesiumUnavailable}
         />
@@ -175,6 +176,7 @@ export default class FightMapAndCharts extends React.Component {
 
 
 FightMapAndCharts.defaultProps = {
+  flightTime: null,
   selectedThermalIndex: null,
   towTime: null,
   xcProfile: null
@@ -184,6 +186,7 @@ FightMapAndCharts.propTypes = {
   chartRevision: number,
   chartTypes: arrayOf(string),
   circleAnalysis: object,
+  flightTime: string,
   highlightedIndex: number,
   igc: string,
   onPointClick: func,

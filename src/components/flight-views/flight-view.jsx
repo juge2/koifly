@@ -546,6 +546,7 @@ export default class FlightView extends React.Component {
 
           <FightMapAndCharts
             igc={this.state.item.igc}
+            flightTime={this.state.item.time}
             siteId={this.state.item.siteId}
             circleAnalysis={circleAnalysis}
             selectedThermalIndex={this.state.selectedThermalIndex}
