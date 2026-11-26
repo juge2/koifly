@@ -1,5 +1,26 @@
 @import (reference) '../constants';
 
+.flight-replay-only {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1000;
+  background-color: @dark-base;
+
+  .cesium-flight-map,
+  .cesium-map-container {
+    height: 100%;
+  }
+
+  .flight-replay-empty {
+    padding: (@row-height * 2);
+    color: @soft-white;
+    text-align: center;
+  }
+}
+
 .flight-navigation {
   display: flex;
   align-items: center;

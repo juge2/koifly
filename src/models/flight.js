@@ -183,6 +183,7 @@ let FlightModel = {
       remarks: flight.remarks,
       igc: flight.igc,
       igcFileName: flight.igcFileName,
+      terrainProfile: flight.terrainProfile || null,
       pilotName: flight.pilotName,
       pilotId: flight.pilotId
     };

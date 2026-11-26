@@ -4,6 +4,7 @@ import Altitude from '../../utils/altitude';
 import chartService from '../../services/chart-service';
 import Distance from '../../utils/distance';
 import Highcharts from 'highcharts';
+import terrainProfileService from '../../services/terrain-profile-service';
 
 require('./flight-synchronized-charts.less');
 
@@ -55,7 +56,9 @@ export default class FlightSynchronizedCharts extends React.Component {
   }
 
   componentDidUpdate(prevProps) {
-    if (prevProps.flightPoints !== this.props.flightPoints) {
+    if (prevProps.flightPoints !== this.props.flightPoints ||
+      prevProps.terrainProfile !== this.props.terrainProfile
+    ) {
       this.recreateCharts();
       return;
     }
@@ -146,20 +149,32 @@ export default class FlightSynchronizedCharts extends React.Component {
 
   getChartConfigs() {
     const pilotAltUnit = Altitude.getUserAltitudeUnitShort();
+    const pilotAltUnitName = Altitude.getUserAltitudeUnit();
     const pilotAltVelocityUnit = Altitude.getUserVelocityUnit();
     const pilotDistanceUnit = Distance.getUserDistanceUnitShort();
+    const terrainProfile = this.props.terrainProfile;
     const formatAirtime = seconds => this.formatAirtime(seconds);
+    const altitudeSeries = chartService.getAltitudeSeries(this.props.flightPoints);
+    const terrainSeries = chartService.getTerrainSeries(terrainProfile, pilotAltUnitName);
 
     const altChartConfig = {
       type: 'altitude',
       renderTo: 'altitude-chart',
       title: 'Altitude',
       tooltipPointFormatter: function() {
-        return `<span class='chart-tooltip-time'>${formatAirtime(this.x)}</span><br/>` +
+        let tooltip = `<span class='chart-tooltip-time'>${formatAirtime(this.x)}</span><br/>` +
           `<span>${this.y} ${pilotAltUnit}</span>`;
+
+        const elevation = terrainProfileService.getElevationAt(terrainProfile, this.x);
+        if (elevation !== null) {
+          const terrain = Altitude.getAltitudeInGivenUnits(elevation, pilotAltUnitName);
+          tooltip += `<br/><span>${Math.max(0, Math.round(this.y - terrain))} ${pilotAltUnit} AGL</span>`;
+        }
+
+        return tooltip;
       },
       minYAxis: this.props.minAltitude,
-      series: chartService.getAltitudeSeries(this.props.flightPoints)
+      series: terrainSeries ? [altitudeSeries, terrainSeries] : [ altitudeSeries ]
     };
 
     const liftChartConfig = {
@@ -522,7 +537,7 @@ export default class FlightSynchronizedCharts extends React.Component {
       },
       legend: { enabled: false },
       credits: { enabled: false },
-      series: [ config.series ]
+      series: Array.isArray(config.series) ? config.series : [ config.series ]
     });
   }
 
@@ -601,6 +616,7 @@ export default class FlightSynchronizedCharts extends React.Component {
 
 FlightSynchronizedCharts.defaultProps = {
   selectedThermalIndex: null,
+  terrainProfile: null,
   thermals: [],
   towTime: null,
   xcRoute: null
@@ -619,6 +635,7 @@ FlightSynchronizedCharts.propTypes = {
   onPointClick: func,
   onPointHover: func.isRequired,
   selectedThermalIndex: number,
+  terrainProfile: object,
   thermals: arrayOf(object),
   towTime: number,
   xcRoute: arrayOf(object)

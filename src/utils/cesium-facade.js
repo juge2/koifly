@@ -1,5 +1,6 @@
 import ColorScale from './color-scale';
 import MapProviderService from '../services/map-provider-service';
+import { createTerrariumTerrainProvider } from './terrarium-terrain-provider';
 
 
 const CESIUM_BASE_PATH = '/static/cesium/';
@@ -8,6 +9,14 @@ const ARROW_COLOR = '#e11d2e';
 const COLOR_BUCKETS = 16;
 const MIN_COLOR_RUN_LENGTH = 6;
 const HEADING_LOOKAHEAD_POINTS = 5;
+// Cesium ion asset 3: Bing Maps Aerial with Labels.
+const ION_IMAGERY_ASSET_ID = 3;
+const ESRI_WORLD_TOPO_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
+const ESRI_WORLD_IMAGERY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const ESRI_TOPO_CREDIT = 'Tiles © Esri — National Geographic, HERE, Garmin, FAO, NOAA, USGS';
+const ESRI_IMAGERY_CREDIT = 'Imagery © Esri, Maxar, Earthstar Geographics';
+const MAP_STYLES = ['topo', 'satellite'];
+const DEFAULT_MAP_STYLE = 'topo';
 
 let loadPromise = null;
 
@@ -91,6 +100,10 @@ export class CesiumMap {
     this.glider = null;
     this.arrowShaft = null;
     this.arrowHead = null;
+    this.ionToken = null;
+    this.mapStyle = DEFAULT_MAP_STYLE;
+    this.baseImageryLayer = null;
+    this.imageryRequestId = 0;
   }
 
   /**
@@ -128,6 +141,8 @@ export class CesiumMap {
     this.viewer.clock.clockStep = Cesium.ClockStep.SYSTEM_CLOCK_MULTIPLIER;
     this.viewer.clock.shouldAnimate = false;
 
+    this.ionToken = ionToken;
+    this.mapStyle = options.mapStyle || DEFAULT_MAP_STYLE;
     this.setUpImagery(ionToken);
 
     this.polylineCollection = this.viewer.scene.primitives.add(new Cesium.PolylineCollection());
@@ -139,16 +154,84 @@ export class CesiumMap {
   }
 
   setUpImagery(ionToken) {
+    this.ionToken = ionToken;
+    this.setMapStyle(this.mapStyle);
+    this.setUpTerrain(ionToken);
+  }
+
+  /**
+   * Replaces the base imagery layer with the requested style.
+   * Topo uses Esri World Topographic Map; satellite uses Cesium ion imagery
+   * when a token is configured, otherwise Esri World Imagery.
+   * @param {'topo'|'satellite'} style
+   */
+  setMapStyle(style) {
+    if (!this.viewer || this.viewer.isDestroyed()) {
+      return;
+    }
+
     const Cesium = this.Cesium;
     const layers = this.viewer.imageryLayers;
+    const nextStyle = MAP_STYLES.includes(style) ? style : DEFAULT_MAP_STYLE;
+    const requestId = ++this.imageryRequestId;
+
+    this.mapStyle = nextStyle;
+
+    if (this.baseImageryLayer) {
+      layers.remove(this.baseImageryLayer, true);
+      this.baseImageryLayer = null;
+    }
+
+    const addLayer = provider => {
+      if (!provider || requestId !== this.imageryRequestId ||
+        !this.viewer || this.viewer.isDestroyed()
+      ) {
+        return;
+      }
+      this.baseImageryLayer = layers.addImageryProvider(provider);
+    };
+
+    const addEsriLayer = (url, credit) => {
+      addLayer(new Cesium.UrlTemplateImageryProvider({
+        url,
+        maximumLevel: 19,
+        credit: new Cesium.Credit(credit)
+      }));
+    };
+
+    if (nextStyle === 'satellite') {
+      if (this.ionToken) {
+        // IonImageryProvider.fromAssetId is async in current Cesium versions.
+        Cesium.IonImageryProvider.fromAssetId(ION_IMAGERY_ASSET_ID)
+          .then(provider => addLayer(provider))
+          .catch(() => addEsriLayer(ESRI_WORLD_IMAGERY_URL, ESRI_IMAGERY_CREDIT));
+      } else {
+        addEsriLayer(ESRI_WORLD_IMAGERY_URL, ESRI_IMAGERY_CREDIT);
+      }
+      return;
+    }
+
+    addEsriLayer(ESRI_WORLD_TOPO_URL, ESRI_TOPO_CREDIT);
+  }
+
+  /**
+   * Recalculates the viewer size, e.g. after entering fullscreen.
+   */
+  resize() {
+    if (this.viewer && !this.viewer.isDestroyed()) {
+      this.viewer.resize();
+    }
+  }
+
+  /**
+   * Uses Cesium World Terrain with an ion token, otherwise token-free
+   * Terrarium terrain tiles. Keeping the flat ellipsoid is the last fallback.
+   * @param {string|null} ionToken
+   */
+  setUpTerrain(ionToken) {
+    const Cesium = this.Cesium;
 
     if (ionToken) {
-      try {
-        layers.addImageryProvider(new Cesium.IonImageryProvider({ assetId: 2 }));
-      } catch (e) {
-        layers.addImageryProvider(new Cesium.OpenStreetMapImageryProvider({ url: 'https://tile.openstreetmap.org/' }));
-      }
-
       Cesium.createWorldTerrainAsync()
         .then(terrainProvider => {
           if (this.viewer && !this.viewer.isDestroyed()) {
@@ -156,9 +239,17 @@ export class CesiumMap {
           }
         })
         .catch(() => { /* keep the default ellipsoid terrain */ });
-    } else {
-      layers.addImageryProvider(new Cesium.OpenStreetMapImageryProvider({ url: 'https://tile.openstreetmap.org/' }));
+      return;
     }
+
+    const terrainUrl = MapProviderService.getCesiumTerrainUrl();
+    if (!terrainUrl) {
+      return;
+    }
+
+    try {
+      this.viewer.terrainProvider = createTerrariumTerrainProvider(Cesium, { url: terrainUrl });
+    } catch (e) { /* keep the default ellipsoid terrain */ }
   }
 
   /**
@@ -684,6 +775,8 @@ export class CesiumMap {
   }
 
   destroy() {
+    this.imageryRequestId++;
+    this.baseImageryLayer = null;
     if (this.viewer && !this.viewer.isDestroyed()) {
       this.viewer.destroy();
     }

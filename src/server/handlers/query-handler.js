@@ -1,6 +1,7 @@
 /* eslint-disable no-use-before-define */
 /* since I define helpers functions which are not invoked in this file  */
 import db from '../../orm/sequelize-db';
+import { ensureTerrainProfile } from '../helpers/terrain-profile';
 import errorTypes from '../../errors/error-types';
 import getAllData from '../helpers/get-all-data';
 import getFlightMetrics from '../helpers/get-flight-metrics';
@@ -125,7 +126,13 @@ function saveFlight(data, pilot) {
   };
 
   return addFlightMetrics(data, pilot)
-    .then(() => upsertFlight(data, pilot.id));
+    .then(() => upsertFlight(data, pilot.id))
+    .then(flight => {
+      // Terrain profiles need external elevation lookups, so don't make the
+      // save wait for them. Compute in the background and cache in the record.
+      ensureTerrainProfile(flight).catch(() => {});
+      return flight;
+    });
 }
 
 
@@ -145,6 +152,11 @@ function upsertFlight(data, pilotId) {
     .then(flight => {
       if (!flight || flight.id.toString() !== data.id.toString()) {
         throw new KoiflyError(errorTypes.RECORD_NOT_FOUND);
+      }
+
+      // A changed track invalidates the cached terrain profile.
+      if (data.igc !== undefined && data.igc !== flight.igc) {
+        data.terrainProfile = null;
       }
 
       return flight.update(data);
@@ -184,6 +196,7 @@ function addFlightMetrics(data, pilot) {
     data.xcScoreOlcphg = null;
     data.xcScoreFfvl = null;
     data.xcResults = null;
+    data.terrainProfile = null;
     return Promise.resolve();
   }
 

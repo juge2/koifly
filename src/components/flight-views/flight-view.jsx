@@ -1,9 +1,10 @@
 import React from 'react';
-import { shape, string } from 'prop-types';
+import { bool, shape, string } from 'prop-types';
 import { Link } from 'react-router-dom';
 import Altitude from '../../utils/altitude';
 import BreadCrumbs from '../common/bread-crumbs';
 import Button from '../common/buttons/button';
+import CesiumFlightMap from '../common/maps/cesium-flight-map';
 import dataService from '../../services/data-service';
 import DesktopBottomGrid from '../common/grids/desktop-bottom-grid';
 import Distance from '../../utils/distance';
@@ -79,7 +80,10 @@ export default class FlightView extends React.Component {
         loadingError: null,
         selectedThermalIndex: null
       });
-      this.loadXcScores(this.props.match.params.id);
+
+      if (!this.props.isReplayOnly) {
+        this.loadXcScores(this.props.match.params.id);
+      }
     }
   }
 
@@ -424,6 +428,19 @@ export default class FlightView extends React.Component {
       'above-launch'
     ));
 
+    if (item.terrainProfile && item.terrainProfile.maxAgl !== null &&
+      item.terrainProfile.maxAgl !== undefined
+    ) {
+      metrics.push(this.renderMetric(
+        <RowContent
+          icon={<MetricIcon name='aboveLaunch'/>}
+          label='Max above ground:'
+          value={Altitude.formatAltitude(Altitude.getAltitudeInPilotUnits(item.terrainProfile.maxAgl))}
+        />,
+        'max-agl'
+      ));
+    }
+
     if (item.altitudeGain !== null) {
       metrics.push(this.renderMetric(
         <RowContent
@@ -476,7 +493,54 @@ export default class FlightView extends React.Component {
   }
 
 
+  renderReplayOnly() {
+    let content;
+
+    if (this.state.loadingError) {
+      content = (
+        <ErrorBox
+          error={this.state.loadingError}
+          onTryAgain={this.handleStoreModified}
+        />
+      );
+    } else if (this.state.item === null) {
+      content = <SectionLoader/>;
+    } else if (!this.state.item.igc) {
+      content = <div className='flight-replay-empty'>This flight has no IGC track to replay.</div>;
+    } else {
+      let trackDetails = null;
+      try {
+        trackDetails = igcService.getIgcTrackDetails(this.state.item.igc);
+      } catch (error) {
+        trackDetails = null;
+      }
+
+      content = trackDetails
+        ? (
+          <CesiumFlightMap
+            flightPoints={trackDetails.flightPoints}
+            flightTime={this.state.item.time}
+            isPopoutEnabled={false}
+            terrainProfile={this.state.item.terrainProfile}
+          />
+        )
+        : <div className='flight-replay-empty'>Unable to parse the flight track.</div>;
+    }
+
+    return (
+      <View onStoreModified={this.handleStoreModified} error={this.state.loadingError}>
+        <div className='flight-replay-only'>
+          {content}
+        </div>
+      </View>
+    );
+  }
+
   render() {
+    if (this.props.isReplayOnly) {
+      return this.renderReplayOnly();
+    }
+
     if (this.state.loadingError) {
       return this.renderError();
     }
@@ -550,6 +614,7 @@ export default class FlightView extends React.Component {
             siteId={this.state.item.siteId}
             circleAnalysis={circleAnalysis}
             selectedThermalIndex={this.state.selectedThermalIndex}
+            terrainProfile={this.state.item.terrainProfile}
             xcProfile={this.state.isXcVisible ? selectedXcProfile : null}
             towTime={this.state.item.towTime}
           />
@@ -565,10 +630,15 @@ export default class FlightView extends React.Component {
 }
 
 
+FlightView.defaultProps = {
+  isReplayOnly: false
+};
+
 FlightView.propTypes = {
   match: shape({
     params: shape({
       id: string.isRequired // url args
     }).isRequired
-  }).isRequired
+  }).isRequired,
+  isReplayOnly: bool
 };

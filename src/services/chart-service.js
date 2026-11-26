@@ -55,6 +55,36 @@ const chartService = {
   },
 
   /**
+   * Composes the terrain profile series drawn under the altitude line.
+   * @param {object|null} terrainProfile - Stored flight terrain profile.
+   * @param {string} altitudeUnit - Pilot altitude unit (meters or feet).
+   * @return {{color:string, data:array, name:string, type:string}|null}
+   */
+  getTerrainSeries(terrainProfile, altitudeUnit) {
+    const samples = terrainProfile && terrainProfile.samples;
+    if (!samples || samples.length < 2) {
+      return null;
+    }
+
+    const data = samples.map(sample => ({
+      x: sample.t,
+      y: Altitude.getAltitudeInGivenUnits(sample.e, altitudeUnit)
+    }));
+
+    return {
+      color: '#8d7f72',
+      data,
+      name: 'Terrain',
+      type: 'area',
+      fillOpacity: 0.18,
+      lineWidth: 1,
+      marker: { enabled: false },
+      enableMouseTracking: false,
+      zIndex: 0
+    };
+  },
+
+  /**
    * Composes chart series options for flight lift visualisation.
    * @param {array.<{airtimeInSeconds:number, altitude:number}>} flightPoints – Flight points from parsed IGC.
    * @param {string} unit – One of "m/s" or "ft/min" (see Altitude service for the full list)

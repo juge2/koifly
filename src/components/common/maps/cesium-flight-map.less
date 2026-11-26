@@ -3,6 +3,17 @@
 .cesium-flight-map {
   position: relative;
 
+  &:fullscreen,
+  &:-webkit-full-screen {
+    width: 100vw;
+    height: 100vh;
+    background-color: #000;
+
+    .cesium-map-container {
+      height: 100%;
+    }
+  }
+
   .cesium-map-container {
     overflow: hidden;
   }

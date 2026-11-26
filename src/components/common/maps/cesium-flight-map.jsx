@@ -1,14 +1,17 @@
 import React from 'react';
-import { arrayOf, func, number, object, string } from 'prop-types';
+import { arrayOf, bool, func, number, object, string } from 'prop-types';
 import Altitude from '../../../utils/altitude';
 import CesiumFacade, { CesiumMap } from '../../../utils/cesium-facade';
 import dataService from '../../../services/data-service';
+import MapProviderService from '../../../services/map-provider-service';
+import terrainProfileService from '../../../services/terrain-profile-service';
 import TrackVisualizationService from '../../../services/track-visualization-service';
 
 require('./cesium-flight-map.less');
 
 
 const STATS_STORAGE_KEY = 'koifly-cesium-stats-visible';
+const MAP_STYLE_STORAGE_KEY = 'koifly-cesium-map-style';
 const GROUND_SPEED_SMOOTHING = 10;
 const SPEED_MULTIPLIERS = [1, 2, 5, 10, 20];
 const COLOR_MODES = [
@@ -19,6 +22,10 @@ const SCENE_MODES = [
   { value: '3d', text: '3D' },
   { value: '2d', text: '2D' },
   { value: 'columbus', text: 'Columbus' }
+];
+const MAP_STYLES = [
+  { value: 'topo', text: 'Topo' },
+  { value: 'satellite', text: 'Satellite' }
 ];
 
 
@@ -49,6 +56,23 @@ function getStoredStatsVisibility() {
   }
 }
 
+function getDefaultMapStyle() {
+  try {
+    const stored = localStorage.getItem(MAP_STYLE_STORAGE_KEY);
+    if (MAP_STYLES.some(style => style.value === stored)) {
+      return stored;
+    }
+  } catch (e) { /* ignore */ }
+
+  return MapProviderService.getCesiumIonToken() ? 'satellite' : 'topo';
+}
+
+function isFullscreenSupported() {
+  return typeof document !== 'undefined' && Boolean(
+    document.fullscreenEnabled || document.webkitFullscreenEnabled
+  );
+}
+
 
 export default class CesiumFlightMap extends React.Component {
   constructor() {
@@ -62,16 +86,20 @@ export default class CesiumFlightMap extends React.Component {
       sceneMode: '3d',
       follow: false,
       showStats: getStoredStatsVisibility(),
+      mapStyle: getDefaultMapStyle(),
+      isFullscreen: false,
       elapsedSeconds: 0
     };
 
     this.mapEl = null;
+    this.mapRootEl = null;
     this.map = null;
     this.statsFlightPoints = null;
     this.statsSpeedValues = [];
     this.statsGroundSpeedValues = [];
     this.statsLiftValues = [];
     this.setMapRef = this.setMapRef.bind(this);
+    this.setMapRootRef = this.setMapRootRef.bind(this);
     this.handleTick = this.handleTick.bind(this);
     this.handleTogglePlay = this.handleTogglePlay.bind(this);
     this.handleRestart = this.handleRestart.bind(this);
@@ -80,17 +108,27 @@ export default class CesiumFlightMap extends React.Component {
     this.handleSceneModeChange = this.handleSceneModeChange.bind(this);
     this.handleFollowChange = this.handleFollowChange.bind(this);
     this.handleStatsChange = this.handleStatsChange.bind(this);
+    this.handleMapStyleChange = this.handleMapStyleChange.bind(this);
+    this.handleFullscreenToggle = this.handleFullscreenToggle.bind(this);
+    this.handleFullscreenChange = this.handleFullscreenChange.bind(this);
+    this.handleOpenWindow = this.handleOpenWindow.bind(this);
     this.handleUse2dMap = this.handleUse2dMap.bind(this);
   }
 
   componentDidMount() {
+    document.addEventListener('fullscreenchange', this.handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', this.handleFullscreenChange);
+
     CesiumFacade.createPromise()
       .then(Cesium => {
         if (!this.mapEl) {
           return;
         }
         this.map = new CesiumMap(Cesium);
-        this.map.create(this.mapEl, { onTick: this.handleTick });
+        this.map.create(this.mapEl, {
+          onTick: this.handleTick,
+          mapStyle: this.state.mapStyle
+        });
         this.map.setMultiplier(this.state.multiplier);
         this.updateTrack();
         this.seekToHighlightedIndex();
@@ -117,6 +155,9 @@ export default class CesiumFlightMap extends React.Component {
   }
 
   componentWillUnmount() {
+    document.removeEventListener('fullscreenchange', this.handleFullscreenChange);
+    document.removeEventListener('webkitfullscreenchange', this.handleFullscreenChange);
+
     if (this.map) {
       this.map.destroy();
       this.map = null;
@@ -198,6 +239,78 @@ export default class CesiumFlightMap extends React.Component {
     this.setState({ showStats });
   }
 
+  handleMapStyleChange(event) {
+    const mapStyle = event.target.value;
+    try {
+      localStorage.setItem(MAP_STYLE_STORAGE_KEY, mapStyle);
+    } catch (e) { /* ignore */ }
+
+    if (this.map) {
+      this.map.setMapStyle(mapStyle);
+    }
+    this.setState({ mapStyle });
+  }
+
+  handleFullscreenToggle() {
+    const element = this.mapRootEl;
+    if (!element) {
+      return;
+    }
+
+    const isFullscreen = document.fullscreenElement === element ||
+      document.webkitFullscreenElement === element;
+
+    if (isFullscreen) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) {
+        const promise = exit.call(document);
+        if (promise && promise.catch) {
+          promise.catch(() => {});
+        }
+      }
+      return;
+    }
+
+    const request = element.requestFullscreen || element.webkitRequestFullscreen;
+    if (request) {
+      const promise = request.call(element);
+      if (promise && promise.catch) {
+        promise.catch(() => {});
+      }
+    }
+  }
+
+  handleFullscreenChange() {
+    const isFullscreen = document.fullscreenElement === this.mapRootEl ||
+      document.webkitFullscreenElement === this.mapRootEl;
+
+    this.setState({ isFullscreen });
+
+    if (this.map) {
+      this.map.resize();
+      // The browser finishes the layout after the fullscreen event.
+      setTimeout(() => {
+        if (this.map) {
+          this.map.resize();
+        }
+      }, 150);
+    }
+  }
+
+  handleOpenWindow() {
+    const path = window.location.pathname.replace(/\/+$/, '');
+    const url = path.endsWith('/replay') ? path : `${path}/replay`;
+    const replayWindow = window.open(
+      url,
+      'koifly-flight-replay',
+      'popup=yes,width=1280,height=900,noopener'
+    );
+
+    if (replayWindow) {
+      replayWindow.focus();
+    }
+  }
+
   handleUse2dMap() {
     if (this.props.onUnavailable) {
       this.props.onUnavailable();
@@ -206,6 +319,10 @@ export default class CesiumFlightMap extends React.Component {
 
   setMapRef(el) {
     this.mapEl = el;
+  }
+
+  setMapRootRef(el) {
+    this.mapRootEl = el;
   }
 
   getColorData() {
@@ -295,11 +412,24 @@ export default class CesiumFlightMap extends React.Component {
     const altitudeUnitShort = Altitude.altitudeUnitsShort[altitudeUnit] || 'm';
     const altitudeLabel = hasGpsAltitude ? 'GPS altitude' : 'Altitude';
 
+    const terrainElevation = terrainProfileService.getElevationAt(
+      this.props.terrainProfile,
+      point.airtimeInSeconds
+    );
+    let agl = null;
+    let terrain = null;
+    if (terrainElevation !== null) {
+      agl = Math.max(0, Math.round(
+        Altitude.getAltitudeInGivenUnits(altitudeMeters - terrainElevation, altitudeUnit)
+      ));
+      terrain = Math.round(Altitude.getAltitudeInGivenUnits(terrainElevation, altitudeUnit));
+    }
+
     const localTime = this.props.flightTime
       ? formatClockTime(this.parseFlightTime(this.props.flightTime) + point.airtimeInSeconds)
       : null;
 
-    return [
+    const rows = [
       {
         label: localTime ? 'Local time' : 'Time (UTC)',
         value: localTime || formatClockTime(point.timeInSeconds)
@@ -314,6 +444,13 @@ export default class CesiumFlightMap extends React.Component {
       { label: 'Position', value: `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}` },
       { label: altitudeLabel, value: `${altitude} ${altitudeUnitShort}` }
     ];
+
+    if (agl !== null) {
+      rows.push({ label: 'Height AGL', value: `${agl} ${altitudeUnitShort}` });
+      rows.push({ label: 'Terrain', value: `${terrain} ${altitudeUnitShort}` });
+    }
+
+    return rows;
   }
 
   parseFlightTime(flightTime) {
@@ -370,6 +507,11 @@ export default class CesiumFlightMap extends React.Component {
         <button className='cesium-map-control' type='button' onClick={this.handleRestart}>
           Restart
         </button>
+        {isFullscreenSupported() && (
+          <button className='cesium-map-control' type='button' onClick={this.handleFullscreenToggle}>
+            {this.state.isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+          </button>
+        )}
         <span className='cesium-map-time'>{formatElapsedTime(this.state.elapsedSeconds)}</span>
 
         <select
@@ -402,6 +544,17 @@ export default class CesiumFlightMap extends React.Component {
           ))}
         </select>
 
+        <select
+          className='cesium-map-select'
+          title='Map style'
+          value={this.state.mapStyle}
+          onChange={this.handleMapStyleChange}
+        >
+          {MAP_STYLES.map(style => (
+            <option key={style.value} value={style.value}>{style.text}</option>
+          ))}
+        </select>
+
         <label className='cesium-map-toggle'>
           <input type='checkbox' checked={this.state.follow} onChange={this.handleFollowChange}/>
           Follow
@@ -410,6 +563,11 @@ export default class CesiumFlightMap extends React.Component {
           <input type='checkbox' checked={this.state.showStats} onChange={this.handleStatsChange}/>
           Stats
         </label>
+        {this.props.isPopoutEnabled && !this.state.isFullscreen && (
+          <button className='cesium-map-control' type='button' onClick={this.handleOpenWindow}>
+            New window
+          </button>
+        )}
       </div>
     );
   }
@@ -441,7 +599,7 @@ export default class CesiumFlightMap extends React.Component {
 
   render() {
     return (
-      <div className='cesium-flight-map'>
+      <div className='cesium-flight-map' ref={this.setMapRootRef}>
         <div className='map-container cesium-map-container' ref={this.setMapRef}/>
         {this.renderStatusOverlay()}
         {this.state.status === 'ready' && this.renderControls()}
@@ -455,12 +613,16 @@ export default class CesiumFlightMap extends React.Component {
 
 CesiumFlightMap.defaultProps = {
   flightTime: null,
-  highlightedIndex: null
+  highlightedIndex: null,
+  isPopoutEnabled: true,
+  terrainProfile: null
 };
 
 CesiumFlightMap.propTypes = {
   flightPoints: arrayOf(object).isRequired,
   flightTime: string,
   highlightedIndex: number,
-  onUnavailable: func
+  onUnavailable: func,
+  isPopoutEnabled: bool,
+  terrainProfile: object
 };

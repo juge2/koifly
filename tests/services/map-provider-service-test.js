@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import frontendAssets from '../../src/frontend-assets';
 import MapProviderService from '../../src/services/map-provider-service';
 
 
@@ -82,8 +83,22 @@ describe('MapProviderService', () => {
   });
 
   describe('getCesiumIonToken', () => {
+    const originalToken = frontendAssets.cesiumIonToken;
+
+    afterEach(() => {
+      frontendAssets.cesiumIonToken = originalToken;
+    });
+
     it('returns null when no token is configured', () => {
+      frontendAssets.cesiumIonToken = null;
+
       expect(MapProviderService.getCesiumIonToken()).to.equal(null);
+    });
+
+    it('returns the configured token', () => {
+      frontendAssets.cesiumIonToken = 'test-token';
+
+      expect(MapProviderService.getCesiumIonToken()).to.equal('test-token');
     });
   });
 });

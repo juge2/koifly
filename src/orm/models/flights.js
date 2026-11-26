@@ -111,6 +111,13 @@ const Flight = db.define(
       defaultValue: null
     },
 
+    terrainProfile: {
+      type: Sequelize.JSON,
+      allowNull: true,
+      defaultValue: null,
+      comment: 'Terrain elevation samples along the flight track'
+    },
+
     groundDistance: {
       type: Sequelize.FLOAT,
       allowNull: true,
@@ -271,12 +278,29 @@ const Flight = db.define(
           see: true
         },
         attributes: {
-          exclude: ['igc', 'igcFileName', 'xcResults']
+          exclude: ['igc', 'igcFileName', 'xcResults', 'terrainProfile']
         }
       }
     },
 
     hooks: {
+      // MariaDB hands JSON columns back as strings; keep the field an object.
+      afterFind: function(result) {
+        const records = Array.isArray(result) ? result : [ result ];
+        records.forEach(record => {
+          const values = record && (record.dataValues || record);
+          if (!values || typeof values.terrainProfile !== 'string') {
+            return;
+          }
+
+          try {
+            values.terrainProfile = JSON.parse(values.terrainProfile);
+          } catch (e) {
+            values.terrainProfile = null;
+          }
+        });
+      },
+
       // Checks that site and glider ids exist.
       beforeValidate: function(instance, options) {
         const gliderErrorMsg = errorMessages.NOT_EXIST.replace('%field', 'Glider');

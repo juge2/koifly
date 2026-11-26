@@ -46,6 +46,10 @@ function mainApp() {
               <Route path='/flight/0/edit' component={FlightEditView}/>
               <Route path='/flight/:id/igc/edit' component={FlightIgcEditView}/>
               <Route path='/flight/:id/edit' component={FlightEditView}/>
+              <Route
+                path='/flight/:id/replay'
+                render={props => <FlightView {...props} isReplayOnly={true}/>}
+              />
               <Route path='/flight/:id' component={FlightView}/>
               <Route path='/xc-rules' component={XcRulesView}/>
               <Route path='/sites/map' component={SiteListMapView}/>

@@ -34,8 +34,14 @@ This app is designed for hang gliding and paragliding pilots who want to keep re
 * `npm install` to download dependencies
 * `cp -i src/secrets-sample.js src/secrets.js`, then add your database credentials and other app setting to this file.
 * `cp -i src/frontend-assets-sample.js src/frontend-assets.js`, then add your server side API keys and other configuration.
-  Set the optional `cesiumIonToken` there to use Cesium ion imagery and terrain in the 3D flight replay.
-  Without a token the 3D view uses OpenStreetMap imagery.
+  Set the optional `cesiumIonToken` there to use Cesium ion satellite imagery and World Terrain in the 3D flight replay.
+  Without a token the 3D view uses free Esri topo/satellite imagery and Terrarium terrain tiles;
+  set `cesiumTerrainUrl: null` to keep a flat globe instead.
+  The 3D replay also has a Topo/Satellite style switch, fullscreen mode and a separate replay window.
+  Terrain elevation profiles and height above ground are looked up with the public OpenTopoData API by default.
+  Set `elevationProvider: 'google'` to use the Google Elevation API, or `openTopoDataUrl` to point at your
+  own OpenTopoData instance. Profiles are cached per flight in `flights.terrainProfile` and computed when a
+  flight is opened for the first time.
 * CesiumJS assets are copied automatically from `node_modules/cesium` into `public/static/cesium` by `npm run make` (which runs as part of `npm run dev` and `npm run build`).
 * Create MySQL database, then run `npm run db_migrate` to create DB tables (note: this requires all previous steps to be done)
 

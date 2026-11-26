@@ -1,3 +1,4 @@
+import { DEFAULT_TERRARIUM_URL } from '../utils/terrarium-terrain-provider';
 import frontendAssets from '../frontend-assets';
 
 
@@ -109,6 +110,18 @@ const MapProviderService = {
    */
   getCesiumIonToken() {
     return frontendAssets.cesiumIonToken || null;
+  },
+
+  /**
+   * Terrarium terrain tiles used when no Cesium ion token is configured.
+   * Set `cesiumTerrainUrl` to null in the app configuration to keep the globe flat.
+   * @returns {string|null} - tile URL template with {z}, {x} and {y}
+   */
+  getCesiumTerrainUrl() {
+    if (frontendAssets.cesiumTerrainUrl === null) {
+      return null;
+    }
+    return frontendAssets.cesiumTerrainUrl || DEFAULT_TERRARIUM_URL;
   },
 
   getGoogleApiKey() {

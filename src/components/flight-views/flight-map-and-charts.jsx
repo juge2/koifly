@@ -125,6 +125,7 @@ export default class FightMapAndCharts extends React.Component {
           flightTime={this.props.flightTime}
           highlightedIndex={highlightedIndex}
           onUnavailable={this.handleCesiumUnavailable}
+          terrainProfile={this.props.terrainProfile}
         />
       );
     }
@@ -165,6 +166,7 @@ export default class FightMapAndCharts extends React.Component {
           onPointClick={this.props.onPointClick}
           onPointHover={this.handleChartPointHover}
           selectedThermalIndex={this.props.selectedThermalIndex}
+          terrainProfile={this.props.terrainProfile}
           thermals={this.props.circleAnalysis ? this.props.circleAnalysis.thermals : []}
           towTime={this.props.towTime}
           xcRoute={this.props.xcProfile ? this.props.xcProfile.route : null}
@@ -178,6 +180,7 @@ export default class FightMapAndCharts extends React.Component {
 FightMapAndCharts.defaultProps = {
   flightTime: null,
   selectedThermalIndex: null,
+  terrainProfile: null,
   towTime: null,
   xcProfile: null
 };
@@ -193,6 +196,7 @@ FightMapAndCharts.propTypes = {
   onPointHover: func,
   selectedThermalIndex: number,
   siteId: oneOfType([number, string]),
+  terrainProfile: object,
   towTime: number,
   xcProfile: object
 };
