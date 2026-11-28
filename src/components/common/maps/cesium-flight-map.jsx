@@ -12,8 +12,9 @@ require('./cesium-flight-map.less');
 
 const STATS_STORAGE_KEY = 'koifly-cesium-stats-visible';
 const MAP_STYLE_STORAGE_KEY = 'koifly-cesium-map-style';
+const FULL_TRACK_STORAGE_KEY = 'koifly-cesium-full-track';
 const GROUND_SPEED_SMOOTHING = 10;
-const SPEED_MULTIPLIERS = [1, 2, 5, 10, 20];
+const SPEED_MULTIPLIERS = [1, 2, 5, 10, 20, 50, 100];
 const COLOR_MODES = [
   { value: 'speed', text: 'Speed' },
   { value: 'lift', text: 'Climb / sink' }
@@ -21,7 +22,7 @@ const COLOR_MODES = [
 const SCENE_MODES = [
   { value: '3d', text: '3D' },
   { value: '2d', text: '2D' },
-  { value: 'columbus', text: 'Columbus' }
+  { value: 'columbus', text: '2.5D' }
 ];
 const MAP_STYLES = [
   { value: 'topo', text: 'Topo' },
@@ -67,6 +68,14 @@ function getDefaultMapStyle() {
   return MapProviderService.getCesiumIonToken() ? 'satellite' : 'topo';
 }
 
+function getStoredFullTrack() {
+  try {
+    return localStorage.getItem(FULL_TRACK_STORAGE_KEY) === 'true';
+  } catch (e) {
+    return false;
+  }
+}
+
 function isFullscreenSupported() {
   return typeof document !== 'undefined' && Boolean(
     document.fullscreenEnabled || document.webkitFullscreenEnabled
@@ -87,6 +96,8 @@ export default class CesiumFlightMap extends React.Component {
       follow: false,
       showStats: getStoredStatsVisibility(),
       mapStyle: getDefaultMapStyle(),
+      showFullTrack: getStoredFullTrack(),
+      fpv: false,
       isFullscreen: false,
       elapsedSeconds: 0
     };
@@ -108,6 +119,9 @@ export default class CesiumFlightMap extends React.Component {
     this.handleSceneModeChange = this.handleSceneModeChange.bind(this);
     this.handleFollowChange = this.handleFollowChange.bind(this);
     this.handleStatsChange = this.handleStatsChange.bind(this);
+    this.handleFullTrackToggle = this.handleFullTrackToggle.bind(this);
+    this.handleFpvToggle = this.handleFpvToggle.bind(this);
+    this.handleFpvRecenter = this.handleFpvRecenter.bind(this);
     this.handleMapStyleChange = this.handleMapStyleChange.bind(this);
     this.handleFullscreenToggle = this.handleFullscreenToggle.bind(this);
     this.handleFullscreenChange = this.handleFullscreenChange.bind(this);
@@ -130,6 +144,7 @@ export default class CesiumFlightMap extends React.Component {
           mapStyle: this.state.mapStyle
         });
         this.map.setMultiplier(this.state.multiplier);
+        this.map.setFullTrack(this.state.showFullTrack);
         this.updateTrack();
         this.seekToHighlightedIndex();
         this.setState({ status: 'ready', errorMessage: null });
@@ -217,13 +232,23 @@ export default class CesiumFlightMap extends React.Component {
 
   handleSceneModeChange(event) {
     const sceneMode = event.target.value;
+    const updates = { sceneMode };
+
     if (this.map) {
+      if (sceneMode !== '3d' && this.state.fpv) {
+        this.map.setFpvEnabled(false);
+        updates.fpv = false;
+      }
       this.map.setSceneMode(sceneMode);
     }
-    this.setState({ sceneMode });
+
+    this.setState(updates);
   }
 
   handleFollowChange(event) {
+    if (this.state.fpv) {
+      return;
+    }
     const follow = event.target.checked;
     if (this.map) {
       this.map.setFollow(follow);
@@ -237,6 +262,45 @@ export default class CesiumFlightMap extends React.Component {
       localStorage.setItem(STATS_STORAGE_KEY, String(showStats));
     } catch (e) { /* ignore */ }
     this.setState({ showStats });
+  }
+
+  handleFullTrackToggle() {
+    const showFullTrack = !this.state.showFullTrack;
+    try {
+      localStorage.setItem(FULL_TRACK_STORAGE_KEY, String(showFullTrack));
+    } catch (e) { /* ignore */ }
+
+    if (this.map) {
+      this.map.setFullTrack(showFullTrack);
+    }
+    this.setState({ showFullTrack });
+  }
+
+  handleFpvToggle() {
+    const fpv = !this.state.fpv;
+    const updates = { fpv };
+
+    if (fpv) {
+      updates.follow = false;
+      if (this.state.sceneMode !== '3d') {
+        updates.sceneMode = '3d';
+      }
+      if (this.map) {
+        this.map.setFollow(false);
+      }
+    }
+
+    if (this.map) {
+      this.map.setFpvEnabled(fpv);
+    }
+
+    this.setState(updates);
+  }
+
+  handleFpvRecenter() {
+    if (this.map) {
+      this.map.resetFpvView();
+    }
   }
 
   handleMapStyleChange(event) {
@@ -507,11 +571,6 @@ export default class CesiumFlightMap extends React.Component {
         <button className='cesium-map-control' type='button' onClick={this.handleRestart}>
           Restart
         </button>
-        {isFullscreenSupported() && (
-          <button className='cesium-map-control' type='button' onClick={this.handleFullscreenToggle}>
-            {this.state.isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-          </button>
-        )}
         <span className='cesium-map-time'>{formatElapsedTime(this.state.elapsedSeconds)}</span>
 
         <select
@@ -536,6 +595,7 @@ export default class CesiumFlightMap extends React.Component {
 
         <select
           className='cesium-map-select'
+          title='Scene: 3D globe, 2D map, or 2.5D Columbus view'
           value={this.state.sceneMode}
           onChange={this.handleSceneModeChange}
         >
@@ -555,17 +615,107 @@ export default class CesiumFlightMap extends React.Component {
           ))}
         </select>
 
-        <label className='cesium-map-toggle'>
-          <input type='checkbox' checked={this.state.follow} onChange={this.handleFollowChange}/>
+        <label
+          className='cesium-map-toggle'
+          title='Follow the glider in its direction of travel'
+        >
+          <input
+            type='checkbox'
+            checked={this.state.follow}
+            disabled={this.state.fpv}
+            onChange={this.handleFollowChange}
+          />
           Follow
         </label>
         <label className='cesium-map-toggle'>
           <input type='checkbox' checked={this.state.showStats} onChange={this.handleStatsChange}/>
           Stats
         </label>
-        {this.props.isPopoutEnabled && !this.state.isFullscreen && (
-          <button className='cesium-map-control' type='button' onClick={this.handleOpenWindow}>
-            New window
+
+        <button
+          className={`cesium-map-icon-button${this.state.showFullTrack ? ' x-active' : ''}`}
+          type='button'
+          title={this.state.showFullTrack ? 'Show track up to the current time' : 'Show the whole track'}
+          aria-label={this.state.showFullTrack ? 'Show track up to the current time' : 'Show the whole track'}
+          aria-pressed={this.state.showFullTrack}
+          onClick={this.handleFullTrackToggle}
+        >
+          <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2'
+            strokeLinecap='round' strokeLinejoin='round' aria-hidden='true' focusable='false'
+          >
+            <path d='M4 18c3-9 13-9 16 0'/>
+            <circle cx='4' cy='18' r='2'/>
+            <circle cx='20' cy='18' r='2'/>
+          </svg>
+        </button>
+
+        <button
+          className={`cesium-map-icon-button${this.state.fpv ? ' x-active' : ''}`}
+          type='button'
+          title={this.state.fpv ? 'Exit first-person view' : 'First-person view'}
+          aria-label={this.state.fpv ? 'Exit first-person view' : 'First-person view'}
+          aria-pressed={this.state.fpv}
+          onClick={this.handleFpvToggle}
+        >
+          <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2'
+            strokeLinecap='round' strokeLinejoin='round' aria-hidden='true' focusable='false'
+          >
+            <path d='M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z'/>
+            <circle cx='12' cy='12' r='3'/>
+          </svg>
+        </button>
+
+        {this.state.fpv && (
+          <button
+            className='cesium-map-icon-button'
+            type='button'
+            title='Look forward again'
+            aria-label='Look forward again'
+            onClick={this.handleFpvRecenter}
+          >
+            <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2'
+              strokeLinecap='round' strokeLinejoin='round' aria-hidden='true' focusable='false'
+            >
+              <circle cx='12' cy='12' r='5'/>
+              <path d='M12 2v4M12 18v4M2 12h4M18 12h4'/>
+            </svg>
+          </button>
+        )}
+
+        {this.props.isPopoutEnabled && (
+          <button
+            className='cesium-map-icon-button'
+            type='button'
+            title='Open replay in a new window'
+            aria-label='Open replay in a new window'
+            onClick={this.handleOpenWindow}
+          >
+            <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2'
+              strokeLinecap='round' strokeLinejoin='round' aria-hidden='true' focusable='false'
+            >
+              <rect x='4' y='8' width='12' height='12'
+                rx='1'
+              />
+              <path d='M10 4h10v10M20 4l-9 9'/>
+            </svg>
+          </button>
+        )}
+
+        {isFullscreenSupported() && (
+          <button
+            className='cesium-map-icon-button'
+            type='button'
+            title={this.state.isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            aria-label={this.state.isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            onClick={this.handleFullscreenToggle}
+          >
+            <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2'
+              strokeLinecap='round' strokeLinejoin='round' aria-hidden='true' focusable='false'
+            >
+              {this.state.isFullscreen
+                ? <path d='M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5'/>
+                : <path d='M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5'/>}
+            </svg>
           </button>
         )}
       </div>

@@ -5,17 +5,32 @@
 
   &:fullscreen,
   &:-webkit-full-screen {
-    width: 100vw;
-    height: 100vh;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
     background-color: #000;
 
     .cesium-map-container {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      width: 100%;
       height: 100%;
     }
   }
 
   .cesium-map-container {
     overflow: hidden;
+
+    .cesium-widget canvas {
+      touch-action: none;
+    }
   }
 
   .cesium-map-controls {
@@ -30,7 +45,7 @@
 
     max-width: calc(100% - @row-height * 0.4);
     padding: (@row-height * 0.1);
-    background-color: fade(@soft-white, 90%);
+    background-color: fade(@soft-white, 80%);
     border-radius: 3px;
     font-size: 12px;
   }
@@ -76,6 +91,46 @@
 
     input {
       margin: 0 (@row-height * 0.1) 0 0;
+
+      &:disabled {
+        cursor: default;
+      }
+    }
+  }
+
+  .cesium-map-icon-button {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+
+    width: @row-height * 0.6;
+    height: @row-height * 0.6;
+    margin-right: (@row-height * 0.1);
+    padding: 0;
+
+    border: none;
+    border-radius: 2px;
+    background-color: @dark-blue;
+    color: @light-blue;
+    cursor: pointer;
+    outline: none;
+
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    &:active {
+      background-color: lighten(@dark-blue, 7%);
+    }
+
+    &.x-active {
+      background-color: @main-blue;
+    }
+
+    &:last-child {
+      margin-right: 0;
     }
   }
 
@@ -86,7 +141,7 @@
     z-index: 10;
 
     padding: (@row-height * 0.1);
-    background-color: fade(@soft-white, 90%);
+    background-color: fade(@soft-white, 80%);
     border-radius: 3px;
     font-size: 11px;
     color: @dark-base;
@@ -143,7 +198,7 @@
     max-width: calc(100% - @row-height * 0.4);
     padding: (@row-height * 0.12) (@row-height * 0.2);
 
-    background-color: fade(@soft-white, 90%);
+    background-color: fade(@soft-white, 80%);
     border-radius: 3px;
     font-size: 12px;
   }

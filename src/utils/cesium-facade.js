@@ -6,6 +6,12 @@ import { createTerrariumTerrainProvider } from './terrarium-terrain-provider';
 const CESIUM_BASE_PATH = '/static/cesium/';
 const DEFAULT_TRACK_COLOR = '#2aa7ff';
 const ARROW_COLOR = '#e11d2e';
+const ARROW_ICON_SVG = [
+  '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">',
+  '<path d="M32 3 L55 59 L32 46 L9 59 Z" fill="#e11d2e" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/>',
+  '</svg>'
+].join('');
+const ARROW_ICON = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(ARROW_ICON_SVG);
 const COLOR_BUCKETS = 16;
 const MIN_COLOR_RUN_LENGTH = 6;
 const HEADING_LOOKAHEAD_POINTS = 5;
@@ -17,6 +23,8 @@ const ESRI_TOPO_CREDIT = 'Tiles © Esri — National Geographic, HERE, Garmin, F
 const ESRI_IMAGERY_CREDIT = 'Imagery © Esri, Maxar, Earthstar Geographics';
 const MAP_STYLES = ['topo', 'satellite'];
 const DEFAULT_MAP_STYLE = 'topo';
+const FOLLOW_DISTANCE = 300;
+const FOLLOW_HEIGHT = 100;
 
 let loadPromise = null;
 
@@ -100,10 +108,38 @@ export class CesiumMap {
     this.glider = null;
     this.arrowShaft = null;
     this.arrowHead = null;
+    this.arrowBillboard = null;
+    this.arrowCenter = null;
+    this.arrowBillboardRotation = 0;
     this.ionToken = null;
     this.mapStyle = DEFAULT_MAP_STYLE;
     this.baseImageryLayer = null;
     this.imageryRequestId = 0;
+    this.trackBoundingSphere = null;
+    this.trackRadius = 0;
+    this.showFullTrack = false;
+    this.fpvEnabled = false;
+    this.pendingFpvEnable = false;
+    this.fpvYawOffset = 0;
+    this.fpvPitchOffset = 0;
+    this.fpvDefaultNear = null;
+    this.followEnabled = false;
+    this.courseHeadings = [];
+    this.coursePitches = [];
+    this.smoothedHeading = 0;
+    this.smoothedPitch = 0;
+    this.lastCameraAngleUpdate = 0;
+    this.fpvDragging = false;
+    this.fpvLastX = 0;
+    this.fpvLastY = 0;
+    this.fpvPointerId = null;
+    this.fpvCanvas = null;
+    this.resizeObserver = null;
+    this.positionProperty = null;
+
+    this.handleFpvPointerDown = this.handleFpvPointerDown.bind(this);
+    this.handleFpvPointerMove = this.handleFpvPointerMove.bind(this);
+    this.handleFpvPointerUp = this.handleFpvPointerUp.bind(this);
   }
 
   /**
@@ -151,6 +187,20 @@ export class CesiumMap {
       this.tickListener = options.onTick;
     }
     this.viewer.clock.onTick.addEventListener(clock => this.handleTick(clock));
+
+    // Fullscreen and other layout changes need an explicit viewer resize.
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.resize());
+      this.resizeObserver.observe(container);
+    }
+
+    this.fpvCanvas = this.viewer.canvas;
+    if (this.fpvCanvas) {
+      this.fpvCanvas.addEventListener('pointerdown', this.handleFpvPointerDown);
+      this.fpvCanvas.addEventListener('pointermove', this.handleFpvPointerMove, { passive: false });
+      this.fpvCanvas.addEventListener('pointerup', this.handleFpvPointerUp);
+      this.fpvCanvas.addEventListener('pointercancel', this.handleFpvPointerUp);
+    }
   }
 
   setUpImagery(ionToken) {
@@ -268,13 +318,20 @@ export class CesiumMap {
     this.points = points;
     this.positions = points.map(point => Cesium.Cartesian3.fromDegrees(point.lng, point.lat, point.altitude));
     this.times = points.map(point => point.airtimeInSeconds);
+    this.trackBoundingSphere = Cesium.BoundingSphere.fromPoints(this.positions);
+    this.trackRadius = this.trackBoundingSphere.radius;
 
     this.trackRuns = this.createTrackRuns(this.positions, colorData);
     this.isDrawing = false;
     this.progressIndex = -1;
     this.setUpClock(points);
+    this.computeCourse();
     this.glider = this.createArrow(points);
     this.updateArrow(0);
+
+    if (this.showFullTrack) {
+      this.applyTrackProgress(this.positions.length - 1);
+    }
 
     this.fitTrack();
   }
@@ -295,7 +352,12 @@ export class CesiumMap {
       this.viewer.entities.remove(this.arrowHead);
       this.arrowHead = null;
     }
+    if (this.arrowBillboard) {
+      this.viewer.entities.remove(this.arrowBillboard);
+      this.arrowBillboard = null;
+    }
     this.arrowShaft = null;
+    this.arrowCenter = null;
   }
 
   /**
@@ -409,13 +471,14 @@ export class CesiumMap {
    * @param {number} index
    */
   applyTrackProgress(index) {
-    this.progressIndex = index;
+    const progressIndex = this.showFullTrack ? this.positions.length - 1 : index;
+    this.progressIndex = progressIndex;
 
     this.trackRuns.forEach(run => {
-      if (run.to <= index) {
+      if (run.to <= progressIndex) {
         this.renderRun(run, true, run.positions.length);
-      } else if (run.from < index) {
-        const pointCount = index - run.from + 1;
+      } else if (run.from < progressIndex) {
+        const pointCount = progressIndex - run.from + 1;
         if (pointCount > 1) {
           this.renderRun(run, true, pointCount);
         } else {
@@ -427,16 +490,171 @@ export class CesiumMap {
     });
   }
 
-  updateTrackProgress(index) {
-    if (!this.isDrawing || index === this.progressIndex) {
+  /**
+   * @param {boolean} showFullTrack - whether to always show the whole track
+   */
+  setFullTrack(showFullTrack) {
+    this.showFullTrack = Boolean(showFullTrack);
+
+    if (!this.positions.length) {
       return;
     }
-    this.applyTrackProgress(index);
+
+    if (this.showFullTrack) {
+      this.applyTrackProgress(this.positions.length - 1);
+      return;
+    }
+
+    const elapsedSeconds = this.clockStartTime
+      ? this.Cesium.JulianDate.secondsDifference(this.viewer.clock.currentTime, this.clockStartTime)
+      : 0;
+    this.applyTrackProgress(this.findPointIndex(elapsedSeconds));
+  }
+
+  updateTrackProgress(index) {
+    const progressIndex = this.showFullTrack ? this.positions.length - 1 : index;
+    if (!this.isDrawing || progressIndex === this.progressIndex) {
+      return;
+    }
+    this.applyTrackProgress(progressIndex);
+  }
+
+  /**
+   * Precomputes a smooth heading/pitch for every track point. Looking a few
+   * points ahead avoids GPS jitter, and interpolating between these values
+   * prevents the camera from jumping when a new point is reached.
+   */
+  computeCourse() {
+    const Cesium = this.Cesium;
+    const count = this.positions.length;
+    const headings = new Array(count).fill(0);
+    const pitches = new Array(count).fill(0);
+    const valid = new Array(count).fill(false);
+    let lastHeading = 0;
+    let lastPitch = 0;
+
+    for (let index = 0; index < count; index++) {
+      const lookaheadIndex = Math.min(count - 1, index + HEADING_LOOKAHEAD_POINTS);
+      headings[index] = lastHeading;
+      pitches[index] = lastPitch;
+
+      if (lookaheadIndex <= index) {
+        continue;
+      }
+
+      const from = this.positions[index];
+      const to = this.positions[lookaheadIndex];
+      const direction = Cesium.Cartesian3.subtract(to, from, new Cesium.Cartesian3());
+
+      if (Cesium.Cartesian3.magnitudeSquared(direction) < 1e-6) {
+        continue;
+      }
+
+      const enu = Cesium.Transforms.eastNorthUpToFixedFrame(from);
+      const inverseEnu = Cesium.Matrix4.inverseTransformation(enu, new Cesium.Matrix4());
+      const localDirection = Cesium.Matrix4.multiplyByPointAsVector(
+        inverseEnu,
+        direction,
+        new Cesium.Cartesian3()
+      );
+      const horizontal = Math.sqrt(
+        localDirection.x * localDirection.x + localDirection.y * localDirection.y
+      );
+
+      if (horizontal < 1e-6) {
+        continue;
+      }
+
+      headings[index] = Math.atan2(localDirection.x, localDirection.y);
+      pitches[index] = Math.atan2(localDirection.z, horizontal);
+      lastHeading = headings[index];
+      lastPitch = pitches[index];
+      valid[index] = true;
+    }
+
+    // If the aircraft is stationary at the start, use the first real course
+    // instead of briefly pointing north.
+    const firstValid = valid.indexOf(true);
+    if (firstValid > 0) {
+      for (let index = 0; index < firstValid; index++) {
+        headings[index] = headings[firstValid];
+        pitches[index] = pitches[firstValid];
+      }
+    }
+
+    this.courseHeadings = headings;
+    this.coursePitches = pitches;
+  }
+
+  /**
+   * @param {number} seconds - flight airtime in seconds
+   * @returns {{heading: number, pitch: number, index: number}}
+   */
+  getInterpolatedCourse(seconds) {
+    const count = this.times.length;
+    if (!count || !this.courseHeadings.length) {
+      return { heading: 0, pitch: 0, index: 0 };
+    }
+
+    const index = this.findPointIndex(seconds);
+    const nextIndex = Math.min(index + 1, count - 1);
+    const start = this.times[index];
+    const end = this.times[nextIndex];
+    const ratio = end > start
+      ? Math.max(0, Math.min(1, (seconds - start) / (end - start)))
+      : 0;
+
+    const startHeading = this.courseHeadings[index];
+    const endHeading = this.courseHeadings[nextIndex];
+    let headingDelta = endHeading - startHeading;
+    headingDelta = (
+      (headingDelta + Math.PI) % (2 * Math.PI) + 2 * Math.PI
+    ) % (2 * Math.PI) - Math.PI;
+
+    return {
+      heading: startHeading + headingDelta * ratio,
+      pitch: this.coursePitches[index] +
+        (this.coursePitches[nextIndex] - this.coursePitches[index]) * ratio,
+      index
+    };
+  }
+
+  /**
+   * Damps course changes in real time so the camera turns smoothly.
+   * @param {number} targetHeading
+   * @param {number} targetPitch
+   */
+  smoothCameraAngles(targetHeading, targetPitch) {
+    const now = Date.now();
+
+    if (!this.lastCameraAngleUpdate) {
+      this.smoothedHeading = targetHeading;
+      this.smoothedPitch = targetPitch;
+      this.lastCameraAngleUpdate = now;
+      return;
+    }
+
+    const deltaSeconds = Math.min(0.1, (now - this.lastCameraAngleUpdate) / 1000);
+    this.lastCameraAngleUpdate = now;
+
+    if (deltaSeconds <= 0) {
+      return;
+    }
+
+    const alpha = 1 - Math.exp(-deltaSeconds / 0.15);
+    let headingDelta = targetHeading - this.smoothedHeading;
+    headingDelta = (
+      (headingDelta + Math.PI) % (2 * Math.PI) + 2 * Math.PI
+    ) % (2 * Math.PI) - Math.PI;
+
+    this.smoothedHeading += headingDelta * alpha;
+    this.smoothedPitch += (targetPitch - this.smoothedPitch) * alpha;
   }
 
   createArrow(points) {
     const Cesium = this.Cesium;
     const positionProperty = new Cesium.SampledPositionProperty();
+    this.positionProperty = positionProperty;
 
     points.forEach((point, index) => {
       const time = Cesium.JulianDate.addSeconds(
@@ -450,9 +668,11 @@ export class CesiumMap {
     const color = Cesium.Color.fromCssColorString(ARROW_COLOR);
     this.arrowLength = 0;
     this.arrowBoundingSphere = new Cesium.BoundingSphere();
-    this.arrowShaftPosition = Cesium.Cartesian3.clone(this.positions[0] || Cesium.Cartesian3.ZERO);
-    this.arrowHeadPosition = Cesium.Cartesian3.clone(this.positions[0] || Cesium.Cartesian3.ZERO);
+    this.arrowCenter = Cesium.Cartesian3.clone(this.positions[0] || Cesium.Cartesian3.ZERO);
+    this.arrowShaftPosition = Cesium.Cartesian3.clone(this.arrowCenter);
+    this.arrowHeadPosition = Cesium.Cartesian3.clone(this.arrowCenter);
     this.arrowQuaternion = Cesium.Quaternion.IDENTITY;
+    this.arrowBillboardRotation = 0;
 
     // The arrow is a real 3D object: a cylinder shaft and a cone head,
     // oriented along the 3D flight direction (including climb/sink).
@@ -476,6 +696,22 @@ export class CesiumMap {
         material: color
       }
     });
+    // 2D and Columbus view can't use a sensibly scaled 3D arrow, so they use
+    // this screen-space marker instead.
+    this.arrowBillboard = this.viewer.entities.add({
+      position: new Cesium.CallbackProperty(() => this.arrowCenter, false),
+      billboard: {
+        image: ARROW_ICON,
+        width: 40,
+        height: 40,
+        horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+        verticalOrigin: Cesium.VerticalOrigin.CENTER,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        rotation: new Cesium.CallbackProperty(() => this.arrowBillboardRotation, false),
+        show: false
+      }
+    });
+
     this.arrowShaft.viewFrom = new Cesium.Cartesian3(0, -2500, 1200);
 
     return this.arrowShaft;
@@ -491,16 +727,38 @@ export class CesiumMap {
       return;
     }
     const Cesium = this.Cesium;
-    const center = this.positions[index];
-    const lookahead = this.positions[Math.min(index + HEADING_LOOKAHEAD_POINTS, this.positions.length - 1)];
-    const direction = Cesium.Cartesian3.subtract(lookahead, center, new Cesium.Cartesian3());
+    const time = this.viewer.clock.currentTime;
+    const sampledPosition = this.positionProperty && this.positionProperty.getValue(time);
+    const center = sampledPosition || this.positions[index];
+    const course = this.getInterpolatedCourse(this.getElapsedSeconds());
+
+    this.arrowCenter = center;
+    this.updateArrowDisplay();
+
+    // The billboard (2D/Columbus) points along the map bearing.
+    this.arrowBillboardRotation = -course.heading;
+    this.updateArrowScale(center);
+
+    const pitch = Math.max(
+      -Cesium.Math.toRadians(89),
+      Math.min(Cesium.Math.toRadians(89), course.pitch)
+    );
+    const enu = Cesium.Transforms.eastNorthUpToFixedFrame(center);
+    const localDirection = new Cesium.Cartesian3(
+      Math.cos(pitch) * Math.sin(course.heading),
+      Math.cos(pitch) * Math.cos(course.heading),
+      Math.sin(pitch)
+    );
+    const direction = Cesium.Matrix4.multiplyByPointAsVector(
+      enu,
+      localDirection,
+      new Cesium.Cartesian3()
+    );
 
     if (Cesium.Cartesian3.magnitudeSquared(direction) < 1e-6) {
       return;
     }
     Cesium.Cartesian3.normalize(direction, direction);
-
-    this.updateArrowScale(center);
 
     const shaftOffset = -this.arrowLength * 0.225;
     const headOffset = this.arrowLength * 0.275;
@@ -533,11 +791,65 @@ export class CesiumMap {
   }
 
   /**
-   * Keeps the arrow roughly the same size on screen regardless of zoom.
+   * Repositions the arrow at the current replay time, e.g. after a scene mode change.
+   */
+  getElapsedSeconds() {
+    if (!this.clockStartTime || !this.viewer || this.viewer.isDestroyed()) {
+      return 0;
+    }
+    return this.Cesium.JulianDate.secondsDifference(
+      this.viewer.clock.currentTime,
+      this.clockStartTime
+    );
+  }
+
+  getCurrentIndex() {
+    if (!this.times.length) {
+      return 0;
+    }
+    return this.findPointIndex(this.getElapsedSeconds());
+  }
+
+  updateArrowAtCurrentTime() {
+    if (!this.clockStartTime || !this.times.length || !this.viewer || this.viewer.isDestroyed()) {
+      return;
+    }
+    this.updateArrow(this.getCurrentIndex());
+  }
+
+  /**
+   * Shows the 3D arrow in 3D and the flat marker in 2D/Columbus view.
+   */
+  updateArrowDisplay() {
+    if (!this.viewer || this.viewer.isDestroyed()) {
+      return;
+    }
+
+    const is3d = this.viewer.scene.mode === this.Cesium.SceneMode.SCENE3D;
+    const show3dArrow = is3d && !this.fpvEnabled;
+    const showBillboard = !is3d && !this.fpvEnabled;
+
+    if (this.arrowShaft && this.arrowShaft.show !== show3dArrow) {
+      this.arrowShaft.show = show3dArrow;
+    }
+    if (this.arrowHead && this.arrowHead.show !== show3dArrow) {
+      this.arrowHead.show = show3dArrow;
+    }
+    if (this.arrowBillboard && this.arrowBillboard.billboard.show !== showBillboard) {
+      this.arrowBillboard.billboard.show = showBillboard;
+    }
+  }
+
+  /**
+   * Keeps the 3D arrow roughly the same size on screen regardless of zoom.
+   * Columbus view uses a different projection, so it uses the billboard
+   * marker instead and never reaches this method.
    * @param {Cartesian3} center
    */
   updateArrowScale(center) {
-    if (!this.arrowShaft || !this.arrowHead || !this.viewer) {
+    if (!this.arrowShaft || !this.arrowHead || !this.viewer ||
+      this.viewer.scene.mode !== this.Cesium.SceneMode.SCENE3D
+    ) {
       return;
     }
     const scene = this.viewer.scene;
@@ -553,7 +865,10 @@ export class CesiumMap {
       return;
     }
 
-    const targetLength = pixelSize * 46;
+    // The camera can still be far away while it flies to the track. Keep the
+    // arrow from briefly becoming a huge object in the scene.
+    const maxLength = Math.max(500, (this.trackRadius || 0) * 0.25);
+    const targetLength = Math.min(pixelSize * 46, maxLength);
     if (this.arrowLength && Math.abs(targetLength - this.arrowLength) / this.arrowLength < 0.25) {
       return;
     }
@@ -587,7 +902,7 @@ export class CesiumMap {
       return;
     }
     const Cesium = this.Cesium;
-    const boundingSphere = Cesium.BoundingSphere.fromPoints(this.positions);
+    const boundingSphere = this.trackBoundingSphere || Cesium.BoundingSphere.fromPoints(this.positions);
 
     this.viewer.camera.flyToBoundingSphere(boundingSphere, {
       duration: 1.5,
@@ -644,6 +959,14 @@ export class CesiumMap {
     this.progressIndex = -1;
     this.applyTrackProgress(clampedIndex);
     this.updateArrow(clampedIndex);
+
+    if (this.fpvEnabled) {
+      this.lastCameraAngleUpdate = 0;
+      this.updateFpvCamera();
+    } else if (this.followEnabled && this.viewer.scene.mode === this.Cesium.SceneMode.SCENE3D) {
+      this.lastCameraAngleUpdate = 0;
+      this.updateFollowCamera();
+    }
   }
 
   handleTick(clock) {
@@ -656,6 +979,12 @@ export class CesiumMap {
 
     this.updateTrackProgress(index);
     this.updateArrow(index);
+
+    if (this.fpvEnabled) {
+      this.updateFpvCamera();
+    } else if (this.followEnabled && this.viewer.scene.mode === this.Cesium.SceneMode.SCENE3D) {
+      this.updateFollowCamera();
+    }
 
     if (this.tickListener) {
       this.tickListener(elapsedSeconds);
@@ -733,11 +1062,318 @@ export class CesiumMap {
   }
 
   /**
-   * @param {boolean} follow - whether the camera follows the glider
+   * Follows the glider from behind, looking along its direction of travel.
+   * In 2D/Columbus view it falls back to Cesium's tracked entity.
+   * @param {boolean} follow
    */
   setFollow(follow) {
-    if (this.viewer && !this.viewer.isDestroyed()) {
-      this.viewer.trackedEntity = follow ? this.glider : undefined;
+    if (this.fpvEnabled) {
+      return;
+    }
+
+    const enabled = Boolean(follow);
+    if (this.followEnabled === enabled) {
+      return;
+    }
+    this.followEnabled = enabled;
+
+    if (!this.viewer || this.viewer.isDestroyed()) {
+      return;
+    }
+
+    if (enabled) {
+      this.viewer.trackedEntity = undefined;
+      this.viewer.camera.cancelFlight();
+      this.applyFollowForCurrentMode();
+    } else {
+      this.viewer.trackedEntity = undefined;
+      this.viewer.scene.screenSpaceCameraController.enableInputs = true;
+      this.fitTrack();
+    }
+  }
+
+  applyFollowForCurrentMode() {
+    if (!this.followEnabled || !this.viewer || this.viewer.isDestroyed()) {
+      return;
+    }
+
+    if (this.viewer.scene.mode === this.Cesium.SceneMode.SCENE3D) {
+      this.viewer.trackedEntity = undefined;
+      this.viewer.scene.screenSpaceCameraController.enableInputs = false;
+      this.lastCameraAngleUpdate = 0;
+      this.updateFollowCamera();
+      return;
+    }
+
+    this.viewer.scene.screenSpaceCameraController.enableInputs = true;
+    this.viewer.trackedEntity = this.glider;
+  }
+
+  /**
+   * Chase camera behind the glider, looking along the direction of travel.
+   */
+  updateFollowCamera() {
+    if (!this.followEnabled || !this.viewer || this.viewer.isDestroyed() ||
+      this.viewer.scene.mode !== this.Cesium.SceneMode.SCENE3D || !this.positions.length
+    ) {
+      return;
+    }
+
+    const Cesium = this.Cesium;
+    const time = this.viewer.clock.currentTime;
+    const sampledPosition = this.positionProperty && this.positionProperty.getValue(time);
+    const course = this.getInterpolatedCourse(this.getElapsedSeconds());
+    const basePosition = sampledPosition || this.positions[course.index];
+
+    const targetPitch = Math.max(
+      Cesium.Math.toRadians(-45),
+      Math.min(Cesium.Math.toRadians(30), course.pitch)
+    );
+    this.smoothCameraAngles(course.heading, targetPitch);
+
+    const enu = Cesium.Transforms.eastNorthUpToFixedFrame(basePosition);
+    const localOffset = new Cesium.Cartesian3(
+      -Math.sin(this.smoothedHeading) * FOLLOW_DISTANCE,
+      -Math.cos(this.smoothedHeading) * FOLLOW_DISTANCE,
+      0
+    );
+    const worldOffset = Cesium.Matrix4.multiplyByPointAsVector(
+      enu,
+      localOffset,
+      new Cesium.Cartesian3()
+    );
+    let cameraPosition = Cesium.Cartesian3.add(
+      basePosition,
+      worldOffset,
+      new Cesium.Cartesian3()
+    );
+    const cameraCartographic = Cesium.Cartographic.fromCartesian(cameraPosition);
+    const terrainHeight = this.viewer.scene.globe.getHeight(cameraCartographic);
+    const minHeight = Number.isFinite(terrainHeight)
+      ? terrainHeight + 20
+      : cameraCartographic.height;
+    const cameraHeight = Math.max(cameraCartographic.height + FOLLOW_HEIGHT, minHeight);
+    cameraPosition = Cesium.Cartesian3.fromRadians(
+      cameraCartographic.longitude,
+      cameraCartographic.latitude,
+      cameraHeight
+    );
+
+    // Point the camera at the glider, so it stays centered even while the
+    // course and terrain clearance change.
+    const cameraEnu = Cesium.Transforms.eastNorthUpToFixedFrame(cameraPosition);
+    const inverseEnu = Cesium.Matrix4.inverseTransformation(cameraEnu, new Cesium.Matrix4());
+    const toGlider = Cesium.Cartesian3.subtract(
+      basePosition,
+      cameraPosition,
+      new Cesium.Cartesian3()
+    );
+    const localDirection = Cesium.Matrix4.multiplyByPointAsVector(
+      inverseEnu,
+      toGlider,
+      new Cesium.Cartesian3()
+    );
+    const horizontal = Math.sqrt(
+      localDirection.x * localDirection.x + localDirection.y * localDirection.y
+    );
+    const lookHeading = Math.atan2(localDirection.x, localDirection.y);
+    const lookPitch = Math.atan2(localDirection.z, horizontal || 1e-9);
+
+    this.viewer.camera.setView({
+      destination: cameraPosition,
+      orientation: {
+        heading: lookHeading,
+        pitch: lookPitch,
+        roll: 0
+      }
+    });
+  }
+
+  /**
+   * Toggles a first-person camera looking along the flight direction.
+   * In this mode dragging on the map looks around; the default camera
+   * controls are disabled until FPV is turned off.
+   * @param {boolean} enabled
+   */
+  setFpvEnabled(enabled) {
+    if (!this.viewer || this.viewer.isDestroyed()) {
+      return;
+    }
+
+    const enable = Boolean(enabled);
+
+    if (this.fpvEnabled === enable && !this.pendingFpvEnable) {
+      return;
+    }
+
+    // FPV needs a real 3D camera.
+    if (enable && this.viewer.scene.mode !== this.Cesium.SceneMode.SCENE3D) {
+      this.pendingFpvEnable = true;
+      this.setSceneMode('3d');
+      return;
+    }
+
+    this.pendingFpvEnable = false;
+    this.fpvEnabled = enable;
+    this.fpvDragging = false;
+    this.fpvPointerId = null;
+    this.fpvYawOffset = 0;
+    this.fpvPitchOffset = 0;
+
+    if (enable) {
+      this.followEnabled = false;
+    }
+
+    this.viewer.scene.screenSpaceCameraController.enableInputs = !enable;
+
+    if (enable) {
+      this.viewer.trackedEntity = undefined;
+      this.viewer.camera.cancelFlight();
+      this.fpvDefaultNear = this.viewer.camera.frustum.near;
+      this.viewer.camera.frustum.near = 0.1;
+      if (this.fpvCanvas) {
+        this.fpvCanvas.style.cursor = 'grab';
+      }
+      this.lastCameraAngleUpdate = 0;
+      this.updateArrowDisplay();
+      this.updateFpvCamera();
+    } else {
+      if (this.fpvDefaultNear !== null) {
+        this.viewer.camera.frustum.near = this.fpvDefaultNear;
+        this.fpvDefaultNear = null;
+      }
+      if (this.fpvCanvas) {
+        this.fpvCanvas.style.cursor = '';
+      }
+      this.lastCameraAngleUpdate = 0;
+      this.updateArrowDisplay();
+      this.fitTrack();
+    }
+  }
+
+  /**
+   * Positions the camera at the current flight point and looks along the
+   * interpolated flight direction, plus any look-around offsets.
+   */
+  updateFpvCamera() {
+    if (!this.fpvEnabled || !this.viewer || this.viewer.isDestroyed() ||
+      this.viewer.scene.mode !== this.Cesium.SceneMode.SCENE3D || !this.positions.length
+    ) {
+      return;
+    }
+
+    const Cesium = this.Cesium;
+    const time = this.viewer.clock.currentTime;
+    const sampledPosition = this.positionProperty && this.positionProperty.getValue(time);
+    const course = this.getInterpolatedCourse(this.getElapsedSeconds());
+    const pointPosition = this.positions[course.index];
+    const basePosition = sampledPosition || pointPosition;
+
+    const baseCartographic = Cesium.Cartographic.fromCartesian(basePosition);
+    const terrainHeight = this.viewer.scene.globe.getHeight(baseCartographic);
+    // A little clearance above the rendered terrain keeps the camera from
+    // ending up inside the terrain mesh right after launch.
+    const minEyeHeight = Number.isFinite(terrainHeight)
+      ? terrainHeight + 10
+      : baseCartographic.height + 5;
+    const eyeHeight = Math.max(baseCartographic.height + 5, minEyeHeight);
+    const cameraPosition = Cesium.Cartesian3.fromRadians(
+      baseCartographic.longitude,
+      baseCartographic.latitude,
+      eyeHeight
+    );
+
+    // Keep the view mostly forward; a steep climb or sink shouldn't point the
+    // camera straight up or down.
+    const targetPitch = Math.max(
+      Cesium.Math.toRadians(-45),
+      Math.min(Cesium.Math.toRadians(30), course.pitch)
+    );
+    this.smoothCameraAngles(course.heading, targetPitch);
+
+    const maxLookPitch = Cesium.Math.toRadians(80);
+    const pitch = Math.max(
+      -maxLookPitch,
+      Math.min(maxLookPitch, this.smoothedPitch + this.fpvPitchOffset)
+    );
+
+    this.viewer.camera.setView({
+      destination: cameraPosition,
+      orientation: {
+        heading: this.smoothedHeading + this.fpvYawOffset,
+        pitch,
+        roll: 0
+      }
+    });
+  }
+
+  /**
+   * Drops any look-around offsets and snaps the view back along the
+   * flight direction.
+   */
+  resetFpvView() {
+    if (!this.fpvEnabled) {
+      return;
+    }
+    this.fpvYawOffset = 0;
+    this.fpvPitchOffset = 0;
+    this.lastCameraAngleUpdate = 0;
+    this.updateFpvCamera();
+  }
+
+  handleFpvPointerDown(event) {
+    if (!this.fpvEnabled || event.button !== 0 || !this.fpvCanvas) {
+      return;
+    }
+    event.preventDefault();
+    this.fpvDragging = true;
+    this.fpvPointerId = event.pointerId;
+    this.fpvLastX = event.clientX;
+    this.fpvLastY = event.clientY;
+    this.fpvCanvas.style.cursor = 'grabbing';
+
+    if (this.fpvCanvas.setPointerCapture) {
+      this.fpvCanvas.setPointerCapture(event.pointerId);
+    }
+  }
+
+  handleFpvPointerMove(event) {
+    if (!this.fpvEnabled || !this.fpvDragging) {
+      return;
+    }
+    event.preventDefault();
+
+    const deltaX = event.clientX - this.fpvLastX;
+    const deltaY = event.clientY - this.fpvLastY;
+    this.fpvLastX = event.clientX;
+    this.fpvLastY = event.clientY;
+
+    this.fpvYawOffset += deltaX * 0.005;
+    this.fpvPitchOffset -= deltaY * 0.005;
+
+    const maxPitchOffset = this.Cesium.Math.toRadians(80);
+    this.fpvPitchOffset = Math.max(
+      -maxPitchOffset,
+      Math.min(maxPitchOffset, this.fpvPitchOffset)
+    );
+
+    this.updateFpvCamera();
+  }
+
+  handleFpvPointerUp() {
+    if (!this.fpvDragging) {
+      return;
+    }
+    this.fpvDragging = false;
+
+    if (this.fpvCanvas && this.fpvPointerId !== null && this.fpvCanvas.releasePointerCapture) {
+      try {
+        this.fpvCanvas.releasePointerCapture(this.fpvPointerId);
+      } catch (e) { /* the pointer may already be released */ }
+    }
+    this.fpvPointerId = null;
+    if (this.fpvCanvas && this.fpvEnabled) {
+      this.fpvCanvas.style.cursor = 'grab';
     }
   }
 
@@ -759,11 +1395,29 @@ export class CesiumMap {
       return;
     }
 
+    if (targetMode !== Cesium.SceneMode.SCENE3D && this.fpvEnabled) {
+      this.setFpvEnabled(false);
+    }
+
     const handleMorphComplete = () => {
       scene.morphComplete.removeEventListener(handleMorphComplete);
-      this.fitTrack();
+
+      if (this.pendingFpvEnable) {
+        this.pendingFpvEnable = false;
+        this.setFpvEnabled(true);
+        return;
+      }
+
+      this.updateArrowAtCurrentTime();
+      if (this.followEnabled) {
+        this.applyFollowForCurrentMode();
+      } else {
+        this.fitTrack();
+      }
     };
     scene.morphComplete.addEventListener(handleMorphComplete);
+
+    this.updateArrowAtCurrentTime();
 
     if (mode === '2d') {
       scene.morphTo2D(1.5);
@@ -777,6 +1431,23 @@ export class CesiumMap {
   destroy() {
     this.imageryRequestId++;
     this.baseImageryLayer = null;
+    this.fpvEnabled = false;
+    this.followEnabled = false;
+    this.pendingFpvEnable = false;
+
+    if (this.fpvCanvas) {
+      this.fpvCanvas.removeEventListener('pointerdown', this.handleFpvPointerDown);
+      this.fpvCanvas.removeEventListener('pointermove', this.handleFpvPointerMove);
+      this.fpvCanvas.removeEventListener('pointerup', this.handleFpvPointerUp);
+      this.fpvCanvas.removeEventListener('pointercancel', this.handleFpvPointerUp);
+      this.fpvCanvas = null;
+    }
+
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
+    }
+
     if (this.viewer && !this.viewer.isDestroyed()) {
       this.viewer.destroy();
     }
@@ -784,6 +1455,7 @@ export class CesiumMap {
     this.positions = [];
     this.points = [];
     this.times = [];
+    this.positionProperty = null;
   }
 }
 

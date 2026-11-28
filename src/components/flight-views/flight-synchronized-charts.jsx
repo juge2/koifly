@@ -107,6 +107,17 @@ export default class FlightSynchronizedCharts extends React.Component {
     this.charts.forEach(chart => {
       // Find coordinates within the chart
       const event = chart.pointer.normalize(e);
+      const isInsidePlot = chart.isInsidePlot(
+        event.chartX - chart.plotLeft,
+        event.chartY - chart.plotTop
+      );
+
+      // Only the plotted area should drive the replay time. Moves over chart
+      // titles, axes and the space between charts must not change it.
+      if (!isInsidePlot) {
+        return;
+      }
+
       // Get the hovered point
       const point = chart.series[0] && chart.series[0].searchPoint(event, true);
       if (point) {
@@ -128,6 +139,15 @@ export default class FlightSynchronizedCharts extends React.Component {
     let clickedIndex = null;
     this.charts.forEach(chart => {
       const event = chart.pointer.normalize(e);
+      const isInsidePlot = chart.isInsidePlot(
+        event.chartX - chart.plotLeft,
+        event.chartY - chart.plotTop
+      );
+
+      if (!isInsidePlot) {
+        return;
+      }
+
       const point = chart.series[0] && chart.series[0].searchPoint(event, true);
       if (point) {
         clickedIndex = point.index;
