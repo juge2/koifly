@@ -139,6 +139,17 @@ describe('TrackVisualizationService', () => {
     });
   });
 
+  describe('lift colors', () => {
+    it('uses red for sink and green for climb', () => {
+      const stops = TrackVisualizationService.getColorStops('lift');
+
+      expect(stops[0].color).to.equal('#9f1239');
+      expect(stops[stops.length - 1].color).to.equal('#047857');
+      expect(stops.find(stop => stop.value === -2).color).to.equal('#e11d48');
+      expect(stops.find(stop => stop.value === 2).color).to.equal('#10b981');
+    });
+  });
+
   describe('getColors', () => {
     it('returns a hex color for every point', () => {
       const points = [

@@ -12,8 +12,8 @@ const ARROW_ICON_SVG = [
   '</svg>'
 ].join('');
 const ARROW_ICON = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(ARROW_ICON_SVG);
-const COLOR_BUCKETS = 16;
-const MIN_COLOR_RUN_LENGTH = 6;
+const COLOR_BUCKETS = 64;
+const MIN_COLOR_RUN_LENGTH = 3;
 const HEADING_LOOKAHEAD_POINTS = 5;
 // Cesium ion asset 3: Bing Maps Aerial with Labels.
 const ION_IMAGERY_ASSET_ID = 3;
@@ -25,6 +25,7 @@ const MAP_STYLES = ['topo', 'satellite'];
 const DEFAULT_MAP_STYLE = 'topo';
 const FOLLOW_DISTANCE = 300;
 const FOLLOW_HEIGHT = 100;
+const FPV_MAX_FORWARD_OFFSET = 500;
 
 let loadPromise = null;
 
@@ -120,9 +121,11 @@ export class CesiumMap {
     this.showFullTrack = false;
     this.fpvEnabled = false;
     this.pendingFpvEnable = false;
-    this.fpvYawOffset = 0;
-    this.fpvPitchOffset = 0;
+    this.fpvFreeLook = false;
+    this.fpvManualHeading = 0;
+    this.fpvManualPitch = 0;
     this.fpvDefaultNear = null;
+    this.fpvForwardOffset = 0;
     this.followEnabled = false;
     this.courseHeadings = [];
     this.coursePitches = [];
@@ -134,12 +137,17 @@ export class CesiumMap {
     this.fpvLastY = 0;
     this.fpvPointerId = null;
     this.fpvCanvas = null;
+    this.mapContainer = null;
     this.resizeObserver = null;
+    this.viewListener = null;
+    this.lastViewInfoUpdate = 0;
     this.positionProperty = null;
 
     this.handleFpvPointerDown = this.handleFpvPointerDown.bind(this);
     this.handleFpvPointerMove = this.handleFpvPointerMove.bind(this);
     this.handleFpvPointerUp = this.handleFpvPointerUp.bind(this);
+    this.handleKeyDown = this.handleKeyDown.bind(this);
+    this.handleMapPointerDown = this.handleMapPointerDown.bind(this);
   }
 
   /**
@@ -186,6 +194,7 @@ export class CesiumMap {
     if (options.onTick) {
       this.tickListener = options.onTick;
     }
+    this.viewListener = options.onViewChange || null;
     this.viewer.clock.onTick.addEventListener(clock => this.handleTick(clock));
 
     // Fullscreen and other layout changes need an explicit viewer resize.
@@ -193,6 +202,17 @@ export class CesiumMap {
       this.resizeObserver = new ResizeObserver(() => this.resize());
       this.resizeObserver.observe(container);
     }
+
+    this.mapContainer = container;
+    this.mapContainer.tabIndex = 0;
+    this.mapContainer.setAttribute(
+      'aria-label',
+      'Flight map. Click the map, then use arrow keys to look around.'
+    );
+    this.mapContainer.title =
+      'Keyboard: arrows look around, +/- move, PageUp/PageDown up/down, R reset, Space play/pause';
+    this.mapContainer.addEventListener('keydown', this.handleKeyDown);
+    this.mapContainer.addEventListener('pointerdown', this.handleMapPointerDown);
 
     this.fpvCanvas = this.viewer.canvas;
     if (this.fpvCanvas) {
@@ -397,12 +417,6 @@ export class CesiumMap {
       Math.floor(((value - min) / range) * COLOR_BUCKETS)
     ));
 
-    const bucketColors = [];
-    for (let index = 0; index < COLOR_BUCKETS; index++) {
-      const value = min + ((index + 0.5) * range) / COLOR_BUCKETS;
-      bucketColors.push(Cesium.Color.fromCssColorString(ColorScale.getColor(stops, value)));
-    }
-
     const runs = [];
     let runStart = 0;
     let currentBucket = getBucket(colorData.values[0]);
@@ -430,6 +444,15 @@ export class CesiumMap {
 
     return mergedRuns.map(run => {
       const runPositions = positions.slice(run.from, run.to + 1);
+      let valueSum = 0;
+
+      for (let index = run.from; index <= run.to; index++) {
+        valueSum += colorData.values[index];
+      }
+
+      const averageValue = valueSum / runPositions.length;
+      const color = Cesium.Color.fromCssColorString(ColorScale.getColor(stops, averageValue));
+
       return {
         from: run.from,
         to: run.to,
@@ -437,9 +460,7 @@ export class CesiumMap {
         polyline: this.polylineCollection.add({
           positions: runPositions,
           width: 5,
-          material: Cesium.Material.fromType('Color', {
-            color: bucketColors[run.bucket]
-          })
+          material: Cesium.Material.fromType('Color', { color })
         }),
         renderedCount: runPositions.length
       };
@@ -986,9 +1007,64 @@ export class CesiumMap {
       this.updateFollowCamera();
     }
 
+    this.notifyViewChange();
+
     if (this.tickListener) {
       this.tickListener(elapsedSeconds);
     }
+  }
+
+  notifyViewChange() {
+    if (!this.viewListener || !this.viewer || this.viewer.isDestroyed()) {
+      return;
+    }
+
+    const now = Date.now();
+    if (now - this.lastViewInfoUpdate < 200) {
+      return;
+    }
+    this.lastViewInfoUpdate = now;
+    this.viewListener(this.getViewInfo());
+  }
+
+  /**
+   * Bearing and viewport-center position of the current camera.
+   * @returns {object|null}
+   */
+  getViewInfo() {
+    if (!this.viewer || this.viewer.isDestroyed()) {
+      return null;
+    }
+
+    const Cesium = this.Cesium;
+    const camera = this.viewer.camera;
+    const scene = this.viewer.scene;
+    const canvas = scene.canvas;
+    const center = new Cesium.Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2);
+    let cartographic = null;
+
+    const ray = camera.getPickRay(center);
+    if (ray && scene.globe) {
+      const cartesian = scene.globe.pick(ray, scene);
+      if (cartesian) {
+        cartographic = Cesium.Cartographic.fromCartesian(cartesian);
+      }
+    }
+    if (!cartographic) {
+      const cartesian = camera.pickEllipsoid(center, scene.globe.ellipsoid);
+      if (cartesian) {
+        cartographic = Cesium.Cartographic.fromCartesian(cartesian);
+      }
+    }
+
+    let bearing = camera.heading * 180 / Math.PI;
+    bearing = ((bearing % 360) + 360) % 360;
+
+    return {
+      bearing: Math.round(bearing * 10) / 10,
+      lat: cartographic ? Math.round(Cesium.Math.toDegrees(cartographic.latitude) * 100000) / 100000 : null,
+      lng: cartographic ? Math.round(Cesium.Math.toDegrees(cartographic.longitude) * 100000) / 100000 : null
+    };
   }
 
   /**
@@ -1217,8 +1293,10 @@ export class CesiumMap {
     this.fpvEnabled = enable;
     this.fpvDragging = false;
     this.fpvPointerId = null;
-    this.fpvYawOffset = 0;
-    this.fpvPitchOffset = 0;
+    this.fpvFreeLook = false;
+    this.fpvManualHeading = 0;
+    this.fpvManualPitch = 0;
+    this.fpvForwardOffset = 0;
 
     if (enable) {
       this.followEnabled = false;
@@ -1269,38 +1347,79 @@ export class CesiumMap {
     const pointPosition = this.positions[course.index];
     const basePosition = sampledPosition || pointPosition;
 
-    const baseCartographic = Cesium.Cartographic.fromCartesian(basePosition);
-    const terrainHeight = this.viewer.scene.globe.getHeight(baseCartographic);
+    const maxLookPitch = Cesium.Math.toRadians(80);
+    let heading;
+    let pitch;
+
+    if (this.fpvFreeLook) {
+      // Keep the view angle the pilot chose, even while the flight path turns.
+      heading = this.fpvManualHeading;
+      pitch = Math.max(-maxLookPitch, Math.min(maxLookPitch, this.fpvManualPitch));
+    } else {
+      // Keep the view mostly forward; a steep climb or sink shouldn't point the
+      // camera straight up or down.
+      const targetPitch = Math.max(
+        Cesium.Math.toRadians(-45),
+        Math.min(Cesium.Math.toRadians(30), course.pitch)
+      );
+      this.smoothCameraAngles(course.heading, targetPitch);
+      heading = this.smoothedHeading;
+      pitch = Math.max(-maxLookPitch, Math.min(maxLookPitch, this.smoothedPitch));
+    }
+
+    let targetPosition = basePosition;
+    if (this.fpvForwardOffset) {
+      const enu = Cesium.Transforms.eastNorthUpToFixedFrame(basePosition);
+      const localForward = new Cesium.Cartesian3(
+        Math.cos(pitch) * Math.sin(heading),
+        Math.cos(pitch) * Math.cos(heading),
+        Math.sin(pitch)
+      );
+      const worldForward = Cesium.Matrix4.multiplyByPointAsVector(
+        enu,
+        localForward,
+        new Cesium.Cartesian3()
+      );
+      targetPosition = Cesium.Cartesian3.add(
+        basePosition,
+        Cesium.Cartesian3.multiplyByScalar(
+          worldForward,
+          this.fpvForwardOffset,
+          new Cesium.Cartesian3()
+        ),
+        new Cesium.Cartesian3()
+      );
+    }
+
+    const targetCartographic = Cesium.Cartographic.fromCartesian(targetPosition);
+    const terrainHeight = this.viewer.scene.globe.getHeight(targetCartographic);
     // A little clearance above the rendered terrain keeps the camera from
     // ending up inside the terrain mesh right after launch.
     const minEyeHeight = Number.isFinite(terrainHeight)
       ? terrainHeight + 10
-      : baseCartographic.height + 5;
-    const eyeHeight = Math.max(baseCartographic.height + 5, minEyeHeight);
+      : targetCartographic.height + 5;
+    const eyeHeight = Math.max(targetCartographic.height + 5, minEyeHeight);
     const cameraPosition = Cesium.Cartesian3.fromRadians(
-      baseCartographic.longitude,
-      baseCartographic.latitude,
+      targetCartographic.longitude,
+      targetCartographic.latitude,
       eyeHeight
     );
 
-    // Keep the view mostly forward; a steep climb or sink shouldn't point the
-    // camera straight up or down.
-    const targetPitch = Math.max(
-      Cesium.Math.toRadians(-45),
-      Math.min(Cesium.Math.toRadians(30), course.pitch)
-    );
-    this.smoothCameraAngles(course.heading, targetPitch);
-
-    const maxLookPitch = Cesium.Math.toRadians(80);
-    const pitch = Math.max(
-      -maxLookPitch,
-      Math.min(maxLookPitch, this.smoothedPitch + this.fpvPitchOffset)
-    );
+    // Keep a small HUD arrow pointing toward the flight direction while the
+    // pilot looks around in world space.
+    let relativeHeading = course.heading - heading;
+    relativeHeading = (
+      (relativeHeading + Math.PI) % (2 * Math.PI) + 2 * Math.PI
+    ) % (2 * Math.PI) - Math.PI;
+    const mapRoot = this.mapContainer && this.mapContainer.parentElement;
+    if (mapRoot) {
+      mapRoot.style.setProperty('--fpv-arrow-angle', `${relativeHeading}rad`);
+    }
 
     this.viewer.camera.setView({
       destination: cameraPosition,
       orientation: {
-        heading: this.smoothedHeading + this.fpvYawOffset,
+        heading,
         pitch,
         roll: 0
       }
@@ -1315,10 +1434,142 @@ export class CesiumMap {
     if (!this.fpvEnabled) {
       return;
     }
-    this.fpvYawOffset = 0;
-    this.fpvPitchOffset = 0;
+    this.fpvFreeLook = false;
+    this.fpvManualHeading = 0;
+    this.fpvManualPitch = 0;
+    this.fpvForwardOffset = 0;
     this.lastCameraAngleUpdate = 0;
     this.updateFpvCamera();
+  }
+
+  beginFpvFreeLook() {
+    if (!this.viewer || this.viewer.isDestroyed()) {
+      return;
+    }
+    this.fpvFreeLook = true;
+    this.fpvManualHeading = this.viewer.camera.heading;
+    this.fpvManualPitch = this.viewer.camera.pitch;
+  }
+
+  adjustFpvLook(headingDelta, pitchDelta) {
+    if (!this.fpvEnabled) {
+      return;
+    }
+    if (!this.fpvFreeLook) {
+      this.beginFpvFreeLook();
+    }
+    this.fpvManualHeading += headingDelta;
+    this.fpvManualPitch += pitchDelta;
+
+    const maxPitch = this.Cesium.Math.toRadians(80);
+    this.fpvManualPitch = Math.max(-maxPitch, Math.min(maxPitch, this.fpvManualPitch));
+    this.updateFpvCamera();
+  }
+
+  /**
+   * @param {'left'|'right'|'up'|'down'} direction
+   * @param {number} [multiplier]
+   */
+  look(direction, multiplier = 1) {
+    if (!this.viewer || this.viewer.isDestroyed()) {
+      return;
+    }
+
+    const Cesium = this.Cesium;
+
+    if (this.fpvEnabled) {
+      const yawStep = Cesium.Math.toRadians(4) * multiplier;
+      const pitchStep = Cesium.Math.toRadians(3) * multiplier;
+      if (direction === 'left') {
+        this.adjustFpvLook(-yawStep, 0);
+      } else if (direction === 'right') {
+        this.adjustFpvLook(yawStep, 0);
+      } else if (direction === 'up') {
+        this.adjustFpvLook(0, pitchStep);
+      } else if (direction === 'down') {
+        this.adjustFpvLook(0, -pitchStep);
+      }
+      return;
+    }
+
+    if (this.viewer.scene.mode !== Cesium.SceneMode.SCENE3D) {
+      return;
+    }
+
+    const step = Cesium.Math.toRadians(4) * multiplier;
+    const camera = this.viewer.camera;
+    let heading = Number.isFinite(camera.heading) ? camera.heading : 0;
+    let pitch = Number.isFinite(camera.pitch) ? camera.pitch : 0;
+
+    if (direction === 'left') {
+      heading -= step;
+    } else if (direction === 'right') {
+      heading += step;
+    } else if (direction === 'up') {
+      pitch += step;
+    } else if (direction === 'down') {
+      pitch -= step;
+    }
+
+    pitch = Math.max(-Cesium.Math.toRadians(89), Math.min(Cesium.Math.toRadians(89), pitch));
+
+    // Set heading/pitch with zero roll so the horizon never tilts.
+    camera.setView({
+      destination: camera.positionWC,
+      orientation: { heading, pitch, roll: 0 }
+    });
+  }
+
+  /**
+   * @param {'forward'|'backward'|'up'|'down'} direction
+   * @param {number} [multiplier]
+   */
+  move(direction, multiplier = 1) {
+    if (!this.viewer || this.viewer.isDestroyed()) {
+      return;
+    }
+
+    const Cesium = this.Cesium;
+    const is3d = this.viewer.scene.mode === Cesium.SceneMode.SCENE3D;
+
+    if (this.fpvEnabled) {
+      if (direction === 'forward' || direction === 'backward') {
+        const step = 25 * multiplier;
+        this.fpvForwardOffset = Math.max(
+          -FPV_MAX_FORWARD_OFFSET,
+          Math.min(
+            FPV_MAX_FORWARD_OFFSET,
+            this.fpvForwardOffset + (direction === 'forward' ? step : -step)
+          )
+        );
+        this.updateFpvCamera();
+      }
+      return;
+    }
+
+    const camera = this.viewer.camera;
+    const amount = Math.max(10, camera.positionCartographic.height * 0.03) * multiplier;
+
+    if (direction === 'forward') {
+      camera.moveForward(amount);
+    } else if (direction === 'backward') {
+      camera.moveBackward(amount);
+    } else if (is3d && direction === 'up') {
+      camera.moveUp(amount);
+    } else if (is3d && direction === 'down') {
+      camera.moveDown(amount);
+    }
+  }
+
+  recenterView() {
+    if (!this.viewer || this.viewer.isDestroyed()) {
+      return;
+    }
+    if (this.fpvEnabled) {
+      this.resetFpvView();
+    } else {
+      this.fitTrack();
+    }
   }
 
   handleFpvPointerDown(event) {
@@ -1348,14 +1599,15 @@ export class CesiumMap {
     this.fpvLastX = event.clientX;
     this.fpvLastY = event.clientY;
 
-    this.fpvYawOffset += deltaX * 0.005;
-    this.fpvPitchOffset -= deltaY * 0.005;
+    if (!this.fpvFreeLook) {
+      this.beginFpvFreeLook();
+    }
 
-    const maxPitchOffset = this.Cesium.Math.toRadians(80);
-    this.fpvPitchOffset = Math.max(
-      -maxPitchOffset,
-      Math.min(maxPitchOffset, this.fpvPitchOffset)
-    );
+    this.fpvManualHeading += deltaX * 0.005;
+    this.fpvManualPitch -= deltaY * 0.005;
+
+    const maxPitch = this.Cesium.Math.toRadians(80);
+    this.fpvManualPitch = Math.max(-maxPitch, Math.min(maxPitch, this.fpvManualPitch));
 
     this.updateFpvCamera();
   }
@@ -1374,6 +1626,82 @@ export class CesiumMap {
     this.fpvPointerId = null;
     if (this.fpvCanvas && this.fpvEnabled) {
       this.fpvCanvas.style.cursor = 'grab';
+    }
+  }
+
+  focus() {
+    if (this.mapContainer) {
+      this.mapContainer.focus();
+    }
+  }
+
+  handleMapPointerDown() {
+    this.focus();
+  }
+
+  /**
+   * Keyboard camera controls, active while the map itself has focus.
+   * Arrow keys look around, +/- move forward/back, PageUp/PageDown move
+   * up/down, R resets the view and Space toggles playback.
+   * @param {KeyboardEvent} event
+   */
+  handleKeyDown(event) {
+    if (!this.viewer || this.viewer.isDestroyed() || event.defaultPrevented) {
+      return;
+    }
+    if (event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+
+    const target = event.target;
+    const tagName = target && target.tagName ? target.tagName.toLowerCase() : '';
+    if (['input', 'select', 'textarea', 'button', 'a'].includes(tagName)) {
+      return;
+    }
+
+    const key = event.key;
+    const normalizedKey = key.length === 1 ? key.toLowerCase() : key;
+    const shiftFactor = event.shiftKey ? 3 : 1;
+    let handled = true;
+
+    if (normalizedKey === 'r') {
+      this.recenterView();
+    } else if (key === ' ') {
+      if (this.isPlaying()) {
+        this.pause();
+      } else {
+        this.play();
+      }
+    } else if (key === 'ArrowLeft') {
+      this.look('left', shiftFactor);
+    } else if (key === 'ArrowRight') {
+      this.look('right', shiftFactor);
+    } else if (key === 'ArrowUp') {
+      this.look('up', shiftFactor);
+    } else if (key === 'ArrowDown') {
+      this.look('down', shiftFactor);
+    } else if (key === '+' || key === '=') {
+      this.move('forward', shiftFactor);
+    } else if (key === '-' || key === '_') {
+      this.move('backward', shiftFactor);
+    } else if (key === 'PageUp') {
+      if (this.fpvEnabled || this.viewer.scene.mode !== this.Cesium.SceneMode.SCENE3D) {
+        handled = false;
+      } else {
+        this.move('up', shiftFactor);
+      }
+    } else if (key === 'PageDown') {
+      if (this.fpvEnabled || this.viewer.scene.mode !== this.Cesium.SceneMode.SCENE3D) {
+        handled = false;
+      } else {
+        this.move('down', shiftFactor);
+      }
+    } else {
+      handled = false;
+    }
+
+    if (handled) {
+      event.preventDefault();
     }
   }
 
@@ -1434,6 +1762,13 @@ export class CesiumMap {
     this.fpvEnabled = false;
     this.followEnabled = false;
     this.pendingFpvEnable = false;
+    this.fpvForwardOffset = 0;
+
+    if (this.mapContainer) {
+      this.mapContainer.removeEventListener('keydown', this.handleKeyDown);
+      this.mapContainer.removeEventListener('pointerdown', this.handleMapPointerDown);
+      this.mapContainer = null;
+    }
 
     if (this.fpvCanvas) {
       this.fpvCanvas.removeEventListener('pointerdown', this.handleFpvPointerDown);

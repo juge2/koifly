@@ -1,6 +1,7 @@
 import React from 'react';
 import { arrayOf, bool, func, number, object, string } from 'prop-types';
 import Altitude from '../../../utils/altitude';
+import Arrow3D from './arrow-3d';
 import CesiumFacade, { CesiumMap } from '../../../utils/cesium-facade';
 import dataService from '../../../services/data-service';
 import MapProviderService from '../../../services/map-provider-service';
@@ -16,8 +17,8 @@ const FULL_TRACK_STORAGE_KEY = 'koifly-cesium-full-track';
 const GROUND_SPEED_SMOOTHING = 10;
 const SPEED_MULTIPLIERS = [1, 2, 5, 10, 20, 50, 100];
 const COLOR_MODES = [
-  { value: 'speed', text: 'Speed' },
-  { value: 'lift', text: 'Climb / sink' }
+  { value: 'lift', text: 'Climb / sink' },
+  { value: 'speed', text: 'Speed' }
 ];
 const SCENE_MODES = [
   { value: '3d', text: '3D' },
@@ -91,7 +92,7 @@ export default class CesiumFlightMap extends React.Component {
       errorMessage: null,
       isPlaying: false,
       multiplier: 2,
-      colorMode: 'speed',
+      colorMode: 'lift',
       sceneMode: '3d',
       follow: false,
       showStats: getStoredStatsVisibility(),
@@ -99,7 +100,8 @@ export default class CesiumFlightMap extends React.Component {
       showFullTrack: getStoredFullTrack(),
       fpv: false,
       isFullscreen: false,
-      elapsedSeconds: 0
+      elapsedSeconds: 0,
+      viewInfo: null
     };
 
     this.mapEl = null;
@@ -122,6 +124,10 @@ export default class CesiumFlightMap extends React.Component {
     this.handleFullTrackToggle = this.handleFullTrackToggle.bind(this);
     this.handleFpvToggle = this.handleFpvToggle.bind(this);
     this.handleFpvRecenter = this.handleFpvRecenter.bind(this);
+    this.handleLookButton = this.handleLookButton.bind(this);
+    this.handleMoveButton = this.handleMoveButton.bind(this);
+    this.handleRecenterView = this.handleRecenterView.bind(this);
+    this.handleViewChange = this.handleViewChange.bind(this);
     this.handleMapStyleChange = this.handleMapStyleChange.bind(this);
     this.handleFullscreenToggle = this.handleFullscreenToggle.bind(this);
     this.handleFullscreenChange = this.handleFullscreenChange.bind(this);
@@ -141,6 +147,7 @@ export default class CesiumFlightMap extends React.Component {
         this.map = new CesiumMap(Cesium);
         this.map.create(this.mapEl, {
           onTick: this.handleTick,
+          onViewChange: this.handleViewChange,
           mapStyle: this.state.mapStyle
         });
         this.map.setMultiplier(this.state.multiplier);
@@ -292,6 +299,9 @@ export default class CesiumFlightMap extends React.Component {
 
     if (this.map) {
       this.map.setFpvEnabled(fpv);
+      if (fpv) {
+        this.map.focus();
+      }
     }
 
     this.setState(updates);
@@ -300,7 +310,41 @@ export default class CesiumFlightMap extends React.Component {
   handleFpvRecenter() {
     if (this.map) {
       this.map.resetFpvView();
+      this.map.focus();
     }
+  }
+
+  handleLookButton(direction) {
+    if (this.map) {
+      this.map.look(direction);
+      this.map.focus();
+    }
+  }
+
+  handleMoveButton(direction) {
+    if (this.map) {
+      this.map.move(direction);
+      this.map.focus();
+    }
+  }
+
+  handleRecenterView() {
+    if (this.map) {
+      this.map.recenterView();
+      this.map.focus();
+    }
+  }
+
+  handleViewChange(viewInfo) {
+    const previous = this.state.viewInfo;
+    if (previous && viewInfo &&
+      previous.bearing === viewInfo.bearing &&
+      previous.lat === viewInfo.lat &&
+      previous.lng === viewInfo.lng
+    ) {
+      return;
+    }
+    this.setState({ viewInfo });
   }
 
   handleMapStyleChange(event) {
@@ -350,15 +394,12 @@ export default class CesiumFlightMap extends React.Component {
 
     this.setState({ isFullscreen });
 
-    if (this.map) {
-      this.map.resize();
-      // The browser finishes the layout after the fullscreen event.
-      setTimeout(() => {
-        if (this.map) {
-          this.map.resize();
-        }
-      }, 150);
+    if (this.mapEl) {
+      this.mapEl.style.height = isFullscreen ? '100%' : '';
+      this.mapEl.style.width = isFullscreen ? '100%' : '';
     }
+
+    this.resizeMapWithRetries();
   }
 
   handleOpenWindow() {
@@ -379,6 +420,29 @@ export default class CesiumFlightMap extends React.Component {
     if (this.props.onUnavailable) {
       this.props.onUnavailable();
     }
+  }
+
+  resizeMapWithRetries() {
+    if (!this.map) {
+      return;
+    }
+
+    this.map.resize();
+    if (typeof requestAnimationFrame !== 'undefined') {
+      requestAnimationFrame(() => {
+        if (this.map) {
+          this.map.resize();
+        }
+      });
+    }
+    // The browser finishes the fullscreen layout after the event.
+    [50, 150, 350].forEach(delay => {
+      setTimeout(() => {
+        if (this.map) {
+          this.map.resize();
+        }
+      }, delay);
+    });
   }
 
   setMapRef(el) {
@@ -562,6 +626,135 @@ export default class CesiumFlightMap extends React.Component {
     );
   }
 
+  renderCompass() {
+    if (this.state.sceneMode !== '3d' || !this.state.viewInfo) {
+      return null;
+    }
+
+    const { bearing, lat, lng } = this.state.viewInfo;
+    const cardinal = TrackVisualizationService.getCardinalDirection(bearing);
+    const displayBearing = Math.round(bearing) % 360;
+
+    return (
+      <div className='cesium-map-compass'>
+        <div className='cesium-map-compass-dial'>
+          <span className='cesium-map-compass-label x-n'>N</span>
+          <span className='cesium-map-compass-label x-e'>E</span>
+          <span className='cesium-map-compass-label x-s'>S</span>
+          <span className='cesium-map-compass-label x-w'>W</span>
+          <span
+            className='cesium-map-compass-needle'
+            style={{ transform: `rotate(${displayBearing}deg)` }}
+          />
+          <span className='cesium-map-compass-hub'/>
+        </div>
+        <div className='cesium-map-compass-readout'>
+          <div className='cesium-map-compass-bearing'>
+            {displayBearing}° ({cardinal})
+          </div>
+          {lat !== null && lng !== null && (
+            <div className='cesium-map-compass-position'>
+              {lat.toFixed(5)}, {lng.toFixed(5)}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  renderCameraPad() {
+    if (this.state.sceneMode !== '3d') {
+      return null;
+    }
+
+    const isFpv = this.state.fpv;
+
+    return (
+      <div className='cesium-map-camera-pad'>
+        <div className='cesium-map-camera-orb'>
+          <button
+            className='cesium-map-orb-arrow x-up'
+            type='button'
+            title='Look up (ArrowUp)'
+            onClick={() => this.handleLookButton('up')}
+          >
+            <Arrow3D/>
+          </button>
+          <button
+            className='cesium-map-orb-arrow x-right'
+            type='button'
+            title='Look right (ArrowRight)'
+            onClick={() => this.handleLookButton('right')}
+          >
+            <Arrow3D/>
+          </button>
+          <button
+            className='cesium-map-orb-arrow x-down'
+            type='button'
+            title='Look down (ArrowDown)'
+            onClick={() => this.handleLookButton('down')}
+          >
+            <Arrow3D/>
+          </button>
+          <button
+            className='cesium-map-orb-arrow x-left'
+            type='button'
+            title='Look left (ArrowLeft)'
+            onClick={() => this.handleLookButton('left')}
+          >
+            <Arrow3D/>
+          </button>
+          <button
+            className='cesium-map-orb-reset'
+            type='button'
+            title='Look forward / reset view (R)'
+            onClick={this.handleRecenterView}
+          >
+            <span className='cesium-map-orb-sphere'/>
+          </button>
+        </div>
+        <div className='cesium-map-camera-move'>
+          {!isFpv && (
+            <button
+              className='cesium-map-camera-button'
+              type='button'
+              title='Move up (PageUp)'
+              onClick={() => this.handleMoveButton('up')}
+            >
+              ⇧
+            </button>
+          )}
+          <button
+            className='cesium-map-camera-button'
+            type='button'
+            title='Move backward (−)'
+            onClick={() => this.handleMoveButton('backward')}
+          >
+            −
+          </button>
+          <button
+            className='cesium-map-camera-button'
+            type='button'
+            title='Move forward (+)'
+            onClick={() => this.handleMoveButton('forward')}
+          >
+            +
+          </button>
+          {!isFpv && (
+            <button
+              className='cesium-map-camera-button'
+              type='button'
+              title='Move down (PageDown)'
+              onClick={() => this.handleMoveButton('down')}
+            >
+              ⇩
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   renderControls() {
     return (
       <div className='cesium-map-controls'>
@@ -652,7 +845,9 @@ export default class CesiumFlightMap extends React.Component {
         <button
           className={`cesium-map-icon-button${this.state.fpv ? ' x-active' : ''}`}
           type='button'
-          title={this.state.fpv ? 'Exit first-person view' : 'First-person view'}
+          title={this.state.fpv
+            ? 'Exit first-person view'
+            : 'First-person view (drag or arrow keys to look around)'}
           aria-label={this.state.fpv ? 'Exit first-person view' : 'First-person view'}
           aria-pressed={this.state.fpv}
           onClick={this.handleFpvToggle}
@@ -669,7 +864,7 @@ export default class CesiumFlightMap extends React.Component {
           <button
             className='cesium-map-icon-button'
             type='button'
-            title='Look forward again'
+            title='Look forward again (R)'
             aria-label='Look forward again'
             onClick={this.handleFpvRecenter}
           >
@@ -748,13 +943,27 @@ export default class CesiumFlightMap extends React.Component {
   }
 
   render() {
+    const className = 'cesium-flight-map' +
+      (this.state.isFullscreen ? ' x-fullscreen' : '');
+
     return (
-      <div className='cesium-flight-map' ref={this.setMapRootRef}>
+      <div className={className} ref={this.setMapRootRef}>
         <div className='map-container cesium-map-container' ref={this.setMapRef}/>
         {this.renderStatusOverlay()}
-        {this.state.status === 'ready' && this.renderControls()}
+        {this.state.status === 'ready' && (
+          <div className='cesium-map-top-left'>
+            {this.renderCompass()}
+            {this.renderControls()}
+          </div>
+        )}
         {this.state.status === 'ready' && this.renderLegend()}
         {this.state.status === 'ready' && this.state.showStats && this.renderStats()}
+        {this.state.status === 'ready' && this.renderCameraPad()}
+        {this.state.status === 'ready' && this.state.fpv && (
+          <div className='cesium-map-fpv-arrow' aria-hidden='true'>
+            <Arrow3D/>
+          </div>
+        )}
       </div>
     );
   }

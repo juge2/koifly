@@ -14,14 +14,15 @@ const SPEED_STOPS = [
 ];
 
 // Canonical color stops: climb/sink rate in m/s.
+// Sink is rose, neutral is amber, climb is emerald.
 const LIFT_STOPS = [
-  { value: -5, color: '#1d4ed8' },
-  { value: -2, color: '#60a5fa' },
-  { value: -0.5, color: '#c7d2fe' },
-  { value: 0, color: '#f8fafc' },
-  { value: 0.5, color: '#fca5a5' },
-  { value: 2, color: '#ef4444' },
-  { value: 5, color: '#991b1b' }
+  { value: -5, color: '#9f1239' },
+  { value: -2, color: '#e11d48' },
+  { value: -0.5, color: '#fda4af' },
+  { value: 0, color: '#fbbf24' },
+  { value: 0.5, color: '#6ee7b7' },
+  { value: 2, color: '#10b981' },
+  { value: 5, color: '#047857' }
 ];
 
 const SPEED_UNITS = {

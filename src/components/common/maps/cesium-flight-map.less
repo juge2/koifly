@@ -4,7 +4,8 @@
   position: relative;
 
   &:fullscreen,
-  &:-webkit-full-screen {
+  &:-webkit-full-screen,
+  &.x-fullscreen {
     position: fixed;
     top: 0;
     right: 0;
@@ -27,25 +28,40 @@
 
   .cesium-map-container {
     overflow: hidden;
+    outline: none;
+
+    &:focus-visible {
+      outline: 2px solid @main-blue;
+      outline-offset: -2px;
+    }
 
     .cesium-widget canvas {
       touch-action: none;
     }
   }
 
-  .cesium-map-controls {
+  .cesium-map-top-left {
     position: absolute;
     top: (@row-height * 0.2);
     left: (@row-height * 0.2);
     z-index: 10;
 
     display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: (@row-height * 0.12);
+
+    max-width: calc(100% - @row-height * 0.4);
+  }
+
+  .cesium-map-controls {
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
 
-    max-width: calc(100% - @row-height * 0.4);
+    max-width: 100%;
     padding: (@row-height * 0.1);
-    background-color: fade(@soft-white, 80%);
+    background-color: fade(@soft-white, 65%);
     border-radius: 3px;
     font-size: 12px;
   }
@@ -134,6 +150,306 @@
     }
   }
 
+  .cesium-map-fpv-arrow {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 10;
+
+    width: 22px;
+    height: 22px;
+    padding: 2px;
+
+    background-color: fade(@soft-white, 32%);
+    border-radius: 50%;
+    box-shadow: 0 1px 3px fade(#000, 25%);
+    pointer-events: none;
+    transform: translate(-50%, -50%) rotate(var(--fpv-arrow-angle, 0rad));
+    transform-origin: center;
+
+    svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      filter: drop-shadow(0 1px 1px fade(#000, 30%));
+    }
+  }
+
+  .cesium-map-camera-pad {
+    position: absolute;
+    bottom: (@row-height * 0.55);
+    left: (@row-height * 0.2);
+    z-index: 10;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: (@row-height * 0.08);
+
+    background-color: fade(@soft-white, 65%);
+    border-radius: 10px;
+  }
+
+  .cesium-map-camera-orb {
+    position: relative;
+
+    width: @row-height * 2.15;
+    height: @row-height * 2.15;
+
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at 38% 30%,
+      fade(@soft-white, 70%),
+      fade(@mild-base, 35%)
+    );
+    box-shadow: inset 0 0 8px fade(@dark-base, 25%);
+  }
+
+  .cesium-map-orb-arrow {
+    position: absolute;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: @row-height * 0.62;
+    height: @row-height * 0.62;
+    padding: 3px;
+
+    border: 1px solid fade(@main-blue, 70%);
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at 35% 28%,
+      @soft-white,
+      fade(@mild-base, 72%)
+    );
+    box-shadow:
+      0 2px 5px fade(#000, 30%),
+      inset 0 1px 2px fade(#fff, 85%);
+    cursor: pointer;
+    outline: none;
+
+    svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    &:active {
+      filter: brightness(1.12);
+    }
+
+    &.x-up {
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    &.x-right {
+      top: 50%;
+      right: 0;
+      transform: translateY(-50%);
+
+      svg {
+        transform: rotate(90deg);
+      }
+    }
+
+    &.x-down {
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+
+      svg {
+        transform: rotate(180deg);
+      }
+    }
+
+    &.x-left {
+      top: 50%;
+      left: 0;
+      transform: translateY(-50%);
+
+      svg {
+        transform: rotate(270deg);
+      }
+    }
+  }
+
+  .cesium-map-orb-reset {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+
+    width: @row-height * 1.08;
+    height: @row-height * 1.08;
+    padding: 0;
+
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+    outline: none;
+
+    &:active .cesium-map-orb-sphere {
+      filter: brightness(1.15);
+    }
+  }
+
+  .cesium-map-orb-sphere {
+    display: block;
+    width: 100%;
+    height: 100%;
+
+    border: 2px solid fade(@soft-white, 70%);
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at 32% 28%,
+      #c9effb,
+      @main-blue 45%,
+      @dark-blue 100%
+    );
+    box-shadow:
+      inset -3px -3px 6px fade(#000, 28%),
+      0 2px 4px fade(#000, 25%);
+  }
+
+  .cesium-map-camera-move {
+    display: flex;
+    justify-content: center;
+    margin-top: (@row-height * 0.08);
+  }
+
+  .cesium-map-camera-button {
+    width: @row-height * 0.5;
+    height: @row-height * 0.5;
+    margin: 1px;
+    padding: 0;
+
+    border: none;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at 35% 30%,
+      lighten(@main-blue, 10%),
+      @dark-blue 78%
+    );
+    box-shadow: 0 1px 3px fade(#000, 28%);
+    color: @light-blue;
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+    outline: none;
+
+    &:active {
+      filter: brightness(1.18);
+    }
+  }
+
+  .cesium-map-compass {
+    display: flex;
+    align-items: center;
+
+    padding: (@row-height * 0.08) (@row-height * 0.14);
+
+    background-color: fade(@soft-white, 65%);
+    border-radius: 6px;
+  }
+
+  .cesium-map-compass-dial {
+    position: relative;
+    flex-shrink: 0;
+
+    width: @row-height * 1.25;
+    height: @row-height * 1.25;
+
+    border: 1px solid @mild-base;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at 35% 30%,
+      fade(@soft-white, 85%),
+      fade(@soft-white, 24%)
+    );
+  }
+
+  .cesium-map-compass-readout {
+    margin-left: (@row-height * 0.12);
+    text-align: left;
+  }
+
+  .cesium-map-compass-label {
+    position: absolute;
+    color: @dark-base;
+    font-size: 9px;
+    font-weight: bold;
+
+    &.x-n {
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    &.x-e {
+      top: 50%;
+      right: 2px;
+      transform: translateY(-50%);
+    }
+
+    &.x-s {
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    &.x-w {
+      top: 50%;
+      left: 2px;
+      transform: translateY(-50%);
+    }
+  }
+
+  .cesium-map-compass-needle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+
+    width: 2px;
+    height: @row-height * 0.52;
+    margin-top: -(@row-height * 0.52);
+    margin-left: -1px;
+
+    background: linear-gradient(to top, @dark-blue, #e11d2e);
+    transform-origin: 50% 100%;
+  }
+
+  .cesium-map-compass-hub {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+
+    width: 6px;
+    height: 6px;
+    margin: -3px;
+
+    border-radius: 50%;
+    background-color: @dark-blue;
+    box-shadow: 0 0 0 2px fade(@soft-white, 75%);
+  }
+
+  .cesium-map-compass-bearing {
+    color: @dark-blue;
+    font-size: 11px;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+
+  .cesium-map-compass-position {
+    color: @dark-base;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
   .cesium-map-legend {
     position: absolute;
     top: (@row-height * 0.2);
@@ -141,7 +457,7 @@
     z-index: 10;
 
     padding: (@row-height * 0.1);
-    background-color: fade(@soft-white, 80%);
+    background-color: fade(@soft-white, 65%);
     border-radius: 3px;
     font-size: 11px;
     color: @dark-base;
@@ -198,7 +514,7 @@
     max-width: calc(100% - @row-height * 0.4);
     padding: (@row-height * 0.12) (@row-height * 0.2);
 
-    background-color: fade(@soft-white, 80%);
+    background-color: fade(@soft-white, 65%);
     border-radius: 3px;
     font-size: 12px;
   }
