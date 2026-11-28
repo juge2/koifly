@@ -1,4 +1,5 @@
 import browserHistory from './browser-history';
+import FlightDraftService from './flight-draft-service';
 
 
 const navigationService = {
@@ -64,6 +65,9 @@ const navigationService = {
   },
 
   goToNewItemView(modelKeySingle) {
+    if (modelKeySingle === 'flight') {
+      FlightDraftService.clear();
+    }
     browserHistory.push(`/${encodeURIComponent(modelKeySingle)}/0/edit`);
   },
 

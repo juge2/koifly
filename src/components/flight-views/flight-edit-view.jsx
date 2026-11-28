@@ -3,12 +3,14 @@ import { object, shape, string } from 'prop-types';
 import Altitude from '../../utils/altitude';
 import AltitudeInput from '../common/inputs/altitude-input';
 import Button from '../common/buttons/button';
+import dataService from '../../services/data-service';
 import DateInput from '../common/inputs/date-input';
 import DesktopBottomGrid from '../common/grids/desktop-bottom-grid';
 import DomUtil from '../../utils/dom-util';
 import DropdownInput from '../common/inputs/dropdown-input';
 import ErrorBox from '../common/notice/error-box';
 import errorTypes from '../../errors/error-types';
+import FlightDraftService from '../../services/flight-draft-service';
 import FlightModel from '../../models/flight';
 import FightTrackUpload from './flight-track-upload';
 import GliderModel from '../../models/glider';
@@ -83,6 +85,14 @@ export default class FlightEditView extends React.Component {
       return;
     }
 
+    const isNewFlight = !this.props.match.params.id;
+
+    // Keep the form (including the uploaded IGC) when unrelated store data
+    // changes while a new flight is being edited.
+    if (isNewFlight && this.state.item !== null) {
+      return;
+    }
+
     // Fetch item
     const item = FlightModel.getEditOutput(this.props.match.params.id);
 
@@ -90,6 +100,25 @@ export default class FlightEditView extends React.Component {
     if (item && item.error) {
       this.setState({ loadingError: item.error });
       return;
+    }
+
+    if (isNewFlight && item) {
+      const pilotId = dataService.store.pilot && dataService.store.pilot.id;
+      const draft = FlightDraftService.get(pilotId);
+      if (draft) {
+        const siteId = draft.item && draft.item.siteId;
+        const hasSelectedSite = siteId !== null && siteId !== undefined &&
+          siteId !== '' && siteId !== 0 && siteId !== '0';
+
+        this.setState({
+          item: Object.assign({}, item, draft.item),
+          takeoffCoords: draft.takeoffCoords || null,
+          showNewSiteNotice: Boolean(draft.showNewSiteNotice && !hasSelectedSite),
+          isSledRide: Boolean(draft.isSledRide),
+          loadingError: null
+        });
+        return;
+      }
     }
 
     this.setState({
@@ -119,6 +148,10 @@ export default class FlightEditView extends React.Component {
   }
 
   handleCancelEdit() {
+    if (!this.props.match.params.id) {
+      FlightDraftService.clear();
+    }
+
     if (this.props.match.params.id) {
       navigationService.goToItemView(FlightModel.keys.single, this.props.match.params.id);
     } else {
@@ -159,7 +192,15 @@ export default class FlightEditView extends React.Component {
   }
 
   handleAddNewSite() {
-    this.setState();
+    const pilotId = dataService.store.pilot && dataService.store.pilot.id;
+    FlightDraftService.save({
+      pilotId,
+      item: this.state.item,
+      takeoffCoords: this.state.takeoffCoords,
+      showNewSiteNotice: this.state.showNewSiteNotice,
+      isSledRide: this.state.isSledRide
+    });
+
     this.props.history.push({
       pathname: `/${encodeURIComponent(SiteModel.keys.single)}/0/edit`,
       state: { takeoffCoords: this.state.takeoffCoords }

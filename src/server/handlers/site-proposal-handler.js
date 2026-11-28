@@ -1,27 +1,25 @@
-import axios from 'axios';
+import { enrichSiteProposals, getSiteProposals } from '../helpers/get-site-proposals';
 import KoiflyError from '../../errors/error';
 import errorTypes from '../../errors/error-types';
 
 /**
- * Gets nearest site details from coordinates. Currently, uses  paragliding.earth API.
+ * Gets nearest site details from coordinates. Uses ParaglidingEarth with an
+ * OpenStreetMap Overpass fallback.
  * @param {Object} request
  * @param {Object} reply
  * @return {Promise.<{status: string, siteName: string}>}
  */
 function siteProposalHandler(request, h) {
-  const url = 'http://www.paragliding.earth/api/geojson/getAroundLatLngSites.php';
-  const queryParams = {
+  return getSiteProposals({
     lat: request.query.lat,
     lng: request.query.lng,
-    distance: request.query.dist
-  };
-
-  return axios
-    .get(url, { params: queryParams })
-    .then(res => res.data)
-    .catch(() => {
+    dist: request.query.dist,
+    distUnit: request.query.distUnit
+  })
+    .then(result => enrichSiteProposals(result.data))
+    .catch(error => {
       return h.response({
-        error: new KoiflyError(errorTypes.THIRD_PARTY_ERROR)
+        error: new KoiflyError(errorTypes.THIRD_PARTY_ERROR, error.message)
       });
     });
 }

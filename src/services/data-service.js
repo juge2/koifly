@@ -352,12 +352,13 @@ DataService.prototype.getTimezone = function(latLngString, timestampInSec) {
  * @param {number} dist
  * @return {Promise.<{status: string, site: Object}>}
  */
-DataService.prototype.getSiteProposal = function(lat, lng, dist) {
+DataService.prototype.getSiteProposal = function(lat, lng, dist, distUnit) {
   return ajaxService.get('/api/site-proposal', {
     lat,
     lng,
-    dist
-  });
+    dist,
+    distUnit
+  }, false, 30000);
 };
 
 /**

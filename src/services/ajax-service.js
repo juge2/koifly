@@ -107,12 +107,13 @@ const ajaxService = {
    * @param {Boolean} [isThirdPartyRequest]
    * @returns {Promise} - resolved with server respond or rejected with  server error
    */
-  get(url, queryParams, isThirdPartyRequest = false) {
+  get(url, queryParams, isThirdPartyRequest = false, timeout) {
     return this.send({
       url: url,
       method: 'get',
       queryParams: queryParams,
-      isThirdPartyRequest: isThirdPartyRequest
+      isThirdPartyRequest: isThirdPartyRequest,
+      timeout: timeout
     });
   },
 

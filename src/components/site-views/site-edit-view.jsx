@@ -7,6 +7,7 @@ import CoordinatesInput from '../common/inputs/coordinates-input';
 import dataService from '../../services/data-service';
 import Distance from '../../utils/distance';
 import DesktopBottomGrid from '../common/grids/desktop-bottom-grid';
+import FlightDraftService from '../../services/flight-draft-service';
 import DomUtil from '../../utils/dom-util';
 import DropdownInput from '../common/inputs/dropdown-input';
 import ErrorBox from '../common/notice/error-box';
@@ -47,6 +48,7 @@ export default class SiteEditView extends React.Component {
       item: null, // no data received
       proposals: null,
       proposalError: null,
+      isProposalLoading: false,
       proposalMaxDist: 2,
       loadingError: null,
       processingError: null,
@@ -153,9 +155,20 @@ export default class SiteEditView extends React.Component {
 
     // If no errors
     this.setState({ isSaving: true });
+    const previousLastSiteId = SiteModel.getLastAddedId();
+
     SiteModel
       .saveItem(this.state.item)
-      .then(() => this.handleCancelEdit())
+      .then(() => {
+        // Select the site we just created when returning to a new flight.
+        if (this.state.isTakeoffCoordsApplied && !this.props.match.params.id) {
+          const createdSiteId = SiteModel.getLastAddedId();
+          if (createdSiteId && createdSiteId !== previousLastSiteId) {
+            FlightDraftService.updateSite(createdSiteId);
+          }
+        }
+        this.handleCancelEdit();
+      })
       .catch(error => this.updateProcessingError(error));
   }
 
@@ -230,11 +243,17 @@ export default class SiteEditView extends React.Component {
       const lng = markerPosition.lng;
       // Distance.getDistanceInPilotUnits expects meters
       const dist = Distance.getDistanceInPilotUnits(this.state.proposalMaxDist * 1000);
+
+      this.setState({ isProposalLoading: true, proposalError: null });
+
       dataService
-        .getSiteProposal(lat, lng, dist)
+        .getSiteProposal(lat, lng, dist, Distance.getUserDistanceUnitShort())
         .then(response => {
           if (response.type === 'FeatureCollection') {
-            this.setState({ proposalError: null });
+            this.setState({
+              isProposalLoading: false,
+              proposalError: null
+            });
             if (response.features.length > 0) {
               this.setState({
                 proposals: response.features,
@@ -247,13 +266,20 @@ export default class SiteEditView extends React.Component {
               });
             }
           } else {
-          this.setState({ proposals: null });
-          this.setState({ proposalError: 'ERROR: Unable to get site proposal: ' + JSON.stringify(response) });
+            this.setState({
+              isProposalLoading: false,
+              proposals: null,
+              proposalError: 'Unable to get site proposal: unexpected response.'
+            });
           }
         })
         .catch(err => {
-          this.setState({ proposals: null });
-          this.setState({ proposalError: 'ERROR: Unable to get site proposal for ' + lat + '/' + lng + ': ' + JSON.stringify(err) });
+          const reason = err && err.message ? err.message : JSON.stringify(err);
+          this.setState({
+            isProposalLoading: false,
+            proposals: null,
+            proposalError: 'Unable to get site proposal for ' + lat + '/' + lng + ': ' + reason
+          });
         });
     }
   }
@@ -283,8 +309,6 @@ export default class SiteEditView extends React.Component {
     if (!Util.isEmptyString(this.state.item.coordinates)) {
       // Hard validation in order to check coordinates format
       const validationErrors = this.getValidationErrors();
-      // eslint-disable-next-line no-console
-      console.error(validationErrors);
       if (!validationErrors || !validationErrors.coordinates) {
         // Change user input in { lat: 56.56734543, lng: 123.4567543 } format
         return Util.stringToCoordinates(this.state.item.coordinates);
@@ -500,13 +524,25 @@ export default class SiteEditView extends React.Component {
   }
 
   renderSiteProposalNotices() {
+    if (this.state.isProposalLoading) {
+      return (
+        <SiteProposalNotice
+          key='loading'
+          text='Looking for nearby launch sites...'
+        />
+      );
+    }
+
     if (this.state.proposals) {
       if (this.state.proposals.length > 0) {
         const propNotices = [];
         for (const index in this.state.proposals) {
           if (this.state.isSiteProposalsShown[index]) {
+            const source = this.state.proposals[index].properties.source;
+            const sourceText = source ? ' (' + source + ')' : '';
             const proposalMessage = 'We found the site "' + this.state.proposals[index].properties.name +
-                                    '" at ' + Distance.getDistanceInPilotUnits(this.state.proposals[index].properties.distance).toFixed(2) +
+                                    '"' + sourceText +
+                                    ' at ' + Distance.getDistanceInPilotUnits(this.state.proposals[index].properties.distance).toFixed(2) +
                                     Distance.getUserDistanceUnitShort() + ' distance';
             propNotices.push(
               <SiteProposalNotice
@@ -525,7 +561,7 @@ export default class SiteEditView extends React.Component {
       if (this.state.proposals.length === 0 && this.state.isSiteProposalsShown[0]) {
         const proposalMessage = 'No site found within a distance of ' +
                                  this.state.proposalMaxDist + Distance.getUserDistanceUnitShort() +
-                                 '. Consider adding new site data to paraglidingearth.com or increase search radius.';
+                                 '. Consider adding the site to OpenStreetMap or paraglidingearth.com, or increase the search radius.';
         return (
           <SiteProposalNotice
             key={0}
