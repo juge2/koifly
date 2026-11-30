@@ -339,6 +339,7 @@ export default class CesiumFlightMap extends React.Component {
     const previous = this.state.viewInfo;
     if (previous && viewInfo &&
       previous.bearing === viewInfo.bearing &&
+      previous.flightBearing === viewInfo.flightBearing &&
       previous.lat === viewInfo.lat &&
       previous.lng === viewInfo.lng
     ) {
@@ -631,26 +632,40 @@ export default class CesiumFlightMap extends React.Component {
       return null;
     }
 
-    const { bearing, lat, lng } = this.state.viewInfo;
+    const { bearing, flightBearing, lat, lng } = this.state.viewInfo;
     const cardinal = TrackVisualizationService.getCardinalDirection(bearing);
+    const flightCardinal = TrackVisualizationService.getCardinalDirection(flightBearing);
     const displayBearing = Math.round(bearing) % 360;
+    const displayFlight = Math.round(flightBearing) % 360;
+    const relativeFlight = ((flightBearing - bearing) % 360 + 360) % 360;
 
     return (
       <div className='cesium-map-compass'>
-        <div className='cesium-map-compass-dial'>
-          <span className='cesium-map-compass-label x-n'>N</span>
-          <span className='cesium-map-compass-label x-e'>E</span>
-          <span className='cesium-map-compass-label x-s'>S</span>
-          <span className='cesium-map-compass-label x-w'>W</span>
-          <span
-            className='cesium-map-compass-needle'
-            style={{ transform: `rotate(${displayBearing}deg)` }}
-          />
-          <span className='cesium-map-compass-hub'/>
+        <div className='cesium-map-compass-dial-wrap'>
+          <div className='cesium-map-compass-dial'>
+            <div
+              className='cesium-map-compass-rose'
+              style={{ transform: `rotate(${-bearing}deg)` }}
+            >
+              <span className='cesium-map-compass-label x-n'>N</span>
+              <span className='cesium-map-compass-label x-e'>E</span>
+              <span className='cesium-map-compass-label x-s'>S</span>
+              <span className='cesium-map-compass-label x-w'>W</span>
+            </div>
+            <span
+              className='cesium-map-compass-needle'
+              title={`Flight bearing ${displayFlight}° (${flightCardinal})`}
+              style={{ transform: `rotate(${relativeFlight}deg)` }}
+            />
+            <span className='cesium-map-compass-hub'/>
+          </div>
         </div>
         <div className='cesium-map-compass-readout'>
           <div className='cesium-map-compass-bearing'>
-            {displayBearing}° ({cardinal})
+            View {displayBearing}° ({cardinal})
+          </div>
+          <div className='cesium-map-compass-flight'>
+            Flight {displayFlight}° ({flightCardinal})
           </div>
           {lat !== null && lng !== null && (
             <div className='cesium-map-compass-position'>
@@ -758,10 +773,22 @@ export default class CesiumFlightMap extends React.Component {
   renderControls() {
     return (
       <div className='cesium-map-controls'>
-        <button className='cesium-map-control' type='button' onClick={this.handleTogglePlay}>
+        <button
+          className='cesium-map-control'
+          type='button'
+          title={this.state.isPlaying ? 'Pause (Space)' : 'Play (Space)'}
+          aria-label={this.state.isPlaying ? 'Pause' : 'Play'}
+          onClick={this.handleTogglePlay}
+        >
           {this.state.isPlaying ? 'Pause' : 'Play'}
         </button>
-        <button className='cesium-map-control' type='button' onClick={this.handleRestart}>
+        <button
+          className='cesium-map-control'
+          type='button'
+          title='Restart (Home)'
+          aria-label='Restart'
+          onClick={this.handleRestart}
+        >
           Restart
         </button>
         <span className='cesium-map-time'>{formatElapsedTime(this.state.elapsedSeconds)}</span>
@@ -947,23 +974,22 @@ export default class CesiumFlightMap extends React.Component {
       (this.state.isFullscreen ? ' x-fullscreen' : '');
 
     return (
-      <div className={className} ref={this.setMapRootRef}>
+      <div className={className} ref={this.setMapRootRef} tabIndex={0}>
         <div className='map-container cesium-map-container' ref={this.setMapRef}/>
         {this.renderStatusOverlay()}
         {this.state.status === 'ready' && (
           <div className='cesium-map-top-left'>
-            {this.renderCompass()}
             {this.renderControls()}
           </div>
         )}
-        {this.state.status === 'ready' && this.renderLegend()}
-        {this.state.status === 'ready' && this.state.showStats && this.renderStats()}
-        {this.state.status === 'ready' && this.renderCameraPad()}
-        {this.state.status === 'ready' && this.state.fpv && (
-          <div className='cesium-map-fpv-arrow' aria-hidden='true'>
-            <Arrow3D/>
+        {this.state.status === 'ready' && (
+          <div className='cesium-map-top-right'>
+            {this.renderCompass()}
+            {this.renderLegend()}
           </div>
         )}
+        {this.state.status === 'ready' && this.state.showStats && this.renderStats()}
+        {this.state.status === 'ready' && this.renderCameraPad()}
       </div>
     );
   }

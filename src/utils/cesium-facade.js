@@ -26,6 +26,17 @@ const DEFAULT_MAP_STYLE = 'topo';
 const FOLLOW_DISTANCE = 300;
 const FOLLOW_HEIGHT = 100;
 const FPV_MAX_FORWARD_OFFSET = 500;
+// Turn banking: a coordinated turn has tan(bank) = v * turnRate / g.
+const GRAVITY = 9.81;
+const EARTH_RADIUS = 6371000;
+const FPV_TURN_WINDOW_SECONDS = 3;
+const FPV_MAX_BANK = 45 * Math.PI / 180;
+const FPV_MIN_BANK_SPEED = 2;
+// Exaggerate the flight-path pitch a little so climbs and sink are noticeable.
+const FPV_PITCH_STRETCH = 1.5;
+const FPV_MAX_CLIMB_PITCH = 45 * Math.PI / 180;
+const FPV_MAX_SINK_PITCH = 60 * Math.PI / 180;
+const FPV_BANK_SIGN = 1;
 
 let loadPromise = null;
 
@@ -129,15 +140,21 @@ export class CesiumMap {
     this.followEnabled = false;
     this.courseHeadings = [];
     this.coursePitches = [];
+    this.courseBanks = [];
     this.smoothedHeading = 0;
     this.smoothedPitch = 0;
+    this.smoothedRoll = 0;
     this.lastCameraAngleUpdate = 0;
+    this.lastRollUpdate = 0;
     this.fpvDragging = false;
     this.fpvLastX = 0;
     this.fpvLastY = 0;
     this.fpvPointerId = null;
     this.fpvCanvas = null;
     this.mapContainer = null;
+    this.mapRoot = null;
+    this.focusObserver = null;
+    this.hasAutoFocused = false;
     this.resizeObserver = null;
     this.viewListener = null;
     this.lastViewInfoUpdate = 0;
@@ -204,15 +221,37 @@ export class CesiumMap {
     }
 
     this.mapContainer = container;
-    this.mapContainer.tabIndex = 0;
     this.mapContainer.setAttribute(
       'aria-label',
-      'Flight map. Click the map, then use arrow keys to look around.'
+      'Flight map. Use arrow keys to look around.'
     );
     this.mapContainer.title =
-      'Keyboard: arrows look around, +/- move, PageUp/PageDown up/down, R reset, Space play/pause';
-    this.mapContainer.addEventListener('keydown', this.handleKeyDown);
+      'Keyboard: arrows look around, +/- move, PageUp/PageDown up/down, ' +
+      'R reset, Home restart, Space play/pause';
     this.mapContainer.addEventListener('pointerdown', this.handleMapPointerDown);
+
+    this.mapRoot = container.parentElement;
+    if (this.mapRoot) {
+      this.mapRoot.tabIndex = 0;
+      this.mapRoot.addEventListener('keydown', this.handleKeyDown);
+
+      if (typeof IntersectionObserver !== 'undefined') {
+        this.focusObserver = new IntersectionObserver(entries => {
+          if (this.hasAutoFocused) {
+            return;
+          }
+          if (entries.some(entry => entry.isIntersecting)) {
+            this.hasAutoFocused = true;
+            this.focusMapRoot();
+            this.focusObserver.disconnect();
+            this.focusObserver = null;
+          }
+        }, { threshold: 0.35 });
+        this.focusObserver.observe(this.mapRoot);
+      } else {
+        this.focusMapRoot();
+      }
+    }
 
     this.fpvCanvas = this.viewer.canvas;
     if (this.fpvCanvas) {
@@ -603,18 +642,61 @@ export class CesiumMap {
       }
     }
 
+    // Estimate bank angles from the turn rate and ground speed. A window of a
+    // few seconds each side keeps GPS jitter and sparse samples manageable.
+    const banks = new Array(count).fill(0);
+    for (let index = 0; index < count; index++) {
+      const fromIndex = this.findPointIndex(this.times[index] - FPV_TURN_WINDOW_SECONDS);
+      const toIndex = this.findPointIndex(this.times[index] + FPV_TURN_WINDOW_SECONDS);
+      const deltaSeconds = this.times[toIndex] - this.times[fromIndex];
+
+      if (toIndex <= fromIndex || deltaSeconds <= 0) {
+        continue;
+      }
+
+      const fromCartographic = Cesium.Cartographic.fromCartesian(this.positions[fromIndex]);
+      const toCartographic = Cesium.Cartographic.fromCartesian(this.positions[toIndex]);
+      const meanLatitude = (fromCartographic.latitude + toCartographic.latitude) / 2;
+      const east = (toCartographic.longitude - fromCartographic.longitude) *
+        Math.cos(meanLatitude);
+      const north = toCartographic.latitude - fromCartographic.latitude;
+      const groundSpeed = Math.sqrt(east * east + north * north) *
+        EARTH_RADIUS / deltaSeconds;
+
+      if (groundSpeed < FPV_MIN_BANK_SPEED) {
+        continue;
+      }
+
+      let headingDelta = headings[toIndex] - headings[fromIndex];
+      headingDelta = (
+        (headingDelta + Math.PI) % (2 * Math.PI) + 2 * Math.PI
+      ) % (2 * Math.PI) - Math.PI;
+
+      const turnRate = headingDelta / deltaSeconds;
+      const bank = Math.atan((groundSpeed * turnRate) / GRAVITY);
+      banks[index] = Math.max(-FPV_MAX_BANK, Math.min(FPV_MAX_BANK, bank));
+    }
+
+    // A small moving average removes single-point GPS spikes.
+    const smoothedBanks = banks.map((bank, index) => {
+      const previous = banks[Math.max(0, index - 1)];
+      const next = banks[Math.min(count - 1, index + 1)];
+      return (previous + bank + next) / 3;
+    });
+
     this.courseHeadings = headings;
     this.coursePitches = pitches;
+    this.courseBanks = smoothedBanks;
   }
 
   /**
    * @param {number} seconds - flight airtime in seconds
-   * @returns {{heading: number, pitch: number, index: number}}
+   * @returns {{heading: number, pitch: number, bank: number, index: number}}
    */
   getInterpolatedCourse(seconds) {
     const count = this.times.length;
     if (!count || !this.courseHeadings.length) {
-      return { heading: 0, pitch: 0, index: 0 };
+      return { heading: 0, pitch: 0, bank: 0, index: 0 };
     }
 
     const index = this.findPointIndex(seconds);
@@ -632,10 +714,14 @@ export class CesiumMap {
       (headingDelta + Math.PI) % (2 * Math.PI) + 2 * Math.PI
     ) % (2 * Math.PI) - Math.PI;
 
+    const startBank = this.courseBanks[index] || 0;
+    const endBank = this.courseBanks[nextIndex] || 0;
+
     return {
       heading: startHeading + headingDelta * ratio,
       pitch: this.coursePitches[index] +
         (this.coursePitches[nextIndex] - this.coursePitches[index]) * ratio,
+      bank: startBank + (endBank - startBank) * ratio,
       index
     };
   }
@@ -670,6 +756,32 @@ export class CesiumMap {
 
     this.smoothedHeading += headingDelta * alpha;
     this.smoothedPitch += (targetPitch - this.smoothedPitch) * alpha;
+  }
+
+  /**
+   * Damps the bank angle so turns ease in and out instead of snapping.
+   * @param {number} targetRoll
+   * @returns {number}
+   */
+  smoothCameraRoll(targetRoll) {
+    const now = Date.now();
+
+    if (!this.lastRollUpdate) {
+      this.smoothedRoll = targetRoll;
+      this.lastRollUpdate = now;
+      return this.smoothedRoll;
+    }
+
+    const deltaSeconds = Math.min(0.1, (now - this.lastRollUpdate) / 1000);
+    this.lastRollUpdate = now;
+
+    if (deltaSeconds <= 0) {
+      return this.smoothedRoll;
+    }
+
+    const alpha = 1 - Math.exp(-deltaSeconds / 0.2);
+    this.smoothedRoll += (targetRoll - this.smoothedRoll) * alpha;
+    return this.smoothedRoll;
   }
 
   createArrow(points) {
@@ -983,6 +1095,7 @@ export class CesiumMap {
 
     if (this.fpvEnabled) {
       this.lastCameraAngleUpdate = 0;
+      this.lastRollUpdate = 0;
       this.updateFpvCamera();
     } else if (this.followEnabled && this.viewer.scene.mode === this.Cesium.SceneMode.SCENE3D) {
       this.lastCameraAngleUpdate = 0;
@@ -1060,8 +1173,13 @@ export class CesiumMap {
     let bearing = camera.heading * 180 / Math.PI;
     bearing = ((bearing % 360) + 360) % 360;
 
+    const course = this.getInterpolatedCourse(this.getElapsedSeconds());
+    let flightBearing = course.heading * 180 / Math.PI;
+    flightBearing = ((flightBearing % 360) + 360) % 360;
+
     return {
       bearing: Math.round(bearing * 10) / 10,
+      flightBearing: Math.round(flightBearing * 10) / 10,
       lat: cartographic ? Math.round(Cesium.Math.toDegrees(cartographic.latitude) * 100000) / 100000 : null,
       lng: cartographic ? Math.round(Cesium.Math.toDegrees(cartographic.longitude) * 100000) / 100000 : null
     };
@@ -1313,6 +1431,8 @@ export class CesiumMap {
         this.fpvCanvas.style.cursor = 'grab';
       }
       this.lastCameraAngleUpdate = 0;
+      this.lastRollUpdate = 0;
+      this.smoothedRoll = 0;
       this.updateArrowDisplay();
       this.updateFpvCamera();
     } else {
@@ -1324,6 +1444,8 @@ export class CesiumMap {
         this.fpvCanvas.style.cursor = '';
       }
       this.lastCameraAngleUpdate = 0;
+      this.lastRollUpdate = 0;
+      this.smoothedRoll = 0;
       this.updateArrowDisplay();
       this.fitTrack();
     }
@@ -1356,16 +1478,18 @@ export class CesiumMap {
       heading = this.fpvManualHeading;
       pitch = Math.max(-maxLookPitch, Math.min(maxLookPitch, this.fpvManualPitch));
     } else {
-      // Keep the view mostly forward; a steep climb or sink shouldn't point the
-      // camera straight up or down.
+      // Exaggerate the flight-path pitch a little so climbs and sink read
+      // clearly, while keeping steep dives from looking straight down.
       const targetPitch = Math.max(
-        Cesium.Math.toRadians(-45),
-        Math.min(Cesium.Math.toRadians(30), course.pitch)
+        -FPV_MAX_SINK_PITCH,
+        Math.min(FPV_MAX_CLIMB_PITCH, course.pitch * FPV_PITCH_STRETCH)
       );
       this.smoothCameraAngles(course.heading, targetPitch);
       heading = this.smoothedHeading;
       pitch = Math.max(-maxLookPitch, Math.min(maxLookPitch, this.smoothedPitch));
     }
+
+    const roll = this.smoothCameraRoll((course.bank || 0) * FPV_BANK_SIGN);
 
     let targetPosition = basePosition;
     if (this.fpvForwardOffset) {
@@ -1405,23 +1529,14 @@ export class CesiumMap {
       eyeHeight
     );
 
-    // Keep a small HUD arrow pointing toward the flight direction while the
-    // pilot looks around in world space.
-    let relativeHeading = course.heading - heading;
-    relativeHeading = (
-      (relativeHeading + Math.PI) % (2 * Math.PI) + 2 * Math.PI
-    ) % (2 * Math.PI) - Math.PI;
-    const mapRoot = this.mapContainer && this.mapContainer.parentElement;
-    if (mapRoot) {
-      mapRoot.style.setProperty('--fpv-arrow-angle', `${relativeHeading}rad`);
-    }
-
+    // Apply the chosen heading/pitch, banking into turns so the horizon tilts
+    // naturally in curves.
     this.viewer.camera.setView({
       destination: cameraPosition,
       orientation: {
         heading,
         pitch,
-        roll: 0
+        roll
       }
     });
   }
@@ -1439,6 +1554,8 @@ export class CesiumMap {
     this.fpvManualPitch = 0;
     this.fpvForwardOffset = 0;
     this.lastCameraAngleUpdate = 0;
+    this.lastRollUpdate = 0;
+    this.smoothedRoll = 0;
     this.updateFpvCamera();
   }
 
@@ -1629,14 +1746,23 @@ export class CesiumMap {
     }
   }
 
-  focus() {
-    if (this.mapContainer) {
-      this.mapContainer.focus();
+  focusMapRoot() {
+    if (!this.mapRoot) {
+      return;
+    }
+    try {
+      this.mapRoot.focus({ preventScroll: true });
+    } catch (e) {
+      this.mapRoot.focus();
     }
   }
 
+  focus() {
+    this.focusMapRoot();
+  }
+
   handleMapPointerDown() {
-    this.focus();
+    this.focusMapRoot();
   }
 
   /**
@@ -1655,17 +1781,23 @@ export class CesiumMap {
 
     const target = event.target;
     const tagName = target && target.tagName ? target.tagName.toLowerCase() : '';
-    if (['input', 'select', 'textarea', 'button', 'a'].includes(tagName)) {
+    if (['input', 'select', 'textarea'].includes(tagName) || (target && target.isContentEditable)) {
       return;
     }
 
     const key = event.key;
+    if (key === ' ' && (tagName === 'button' || tagName === 'a')) {
+      return;
+    }
+
     const normalizedKey = key.length === 1 ? key.toLowerCase() : key;
     const shiftFactor = event.shiftKey ? 3 : 1;
     let handled = true;
 
     if (normalizedKey === 'r') {
       this.recenterView();
+    } else if (key === 'Home') {
+      this.restart();
     } else if (key === ' ') {
       if (this.isPlaying()) {
         this.pause();
@@ -1765,9 +1897,18 @@ export class CesiumMap {
     this.fpvForwardOffset = 0;
 
     if (this.mapContainer) {
-      this.mapContainer.removeEventListener('keydown', this.handleKeyDown);
       this.mapContainer.removeEventListener('pointerdown', this.handleMapPointerDown);
       this.mapContainer = null;
+    }
+
+    if (this.mapRoot) {
+      this.mapRoot.removeEventListener('keydown', this.handleKeyDown);
+      this.mapRoot = null;
+    }
+
+    if (this.focusObserver) {
+      this.focusObserver.disconnect();
+      this.focusObserver = null;
     }
 
     if (this.fpvCanvas) {
@@ -1790,6 +1931,9 @@ export class CesiumMap {
     this.positions = [];
     this.points = [];
     this.times = [];
+    this.courseHeadings = [];
+    this.coursePitches = [];
+    this.courseBanks = [];
     this.positionProperty = null;
   }
 }
