@@ -37,6 +37,15 @@ const FPV_PITCH_STRETCH = 1.5;
 const FPV_MAX_CLIMB_PITCH = 45 * Math.PI / 180;
 const FPV_MAX_SINK_PITCH = 60 * Math.PI / 180;
 const FPV_BANK_SIGN = 1;
+// Anchor the rendered 3D track to the terrain at takeoff and landing, where
+// the real altitude is known, and skew the pressure-altitude datum linearly
+// between them. This keeps the smooth pressure profile without its offset.
+const TRACK_ANCHOR_CLEARANCE = 2;
+const TRACK_MAX_DATUM_CORRECTION = 250;
+// Small residual floor for points that still dip into the terrain after the
+// skew (for example when the terrain profile is coarse).
+const TRACK_FLOOR_CLEARANCE = 2;
+const TRACK_MAX_FLOOR_LIFT = 60;
 
 let loadPromise = null;
 
@@ -159,6 +168,8 @@ export class CesiumMap {
     this.viewListener = null;
     this.lastViewInfoUpdate = 0;
     this.positionProperty = null;
+    this.trackData = null;
+    this.meshRefreshTimer = null;
 
     this.handleFpvPointerDown = this.handleFpvPointerDown.bind(this);
     this.handleFpvPointerMove = this.handleFpvPointerMove.bind(this);
@@ -362,11 +373,101 @@ export class CesiumMap {
   }
 
   /**
+   * Builds track positions with a takeoff/landing-anchored datum correction.
+   * @param {Array<object>} points
+   * @param {Array<number|null>} [profileTerrain] - terrain height per point from the stored profile
+   * @param {Array<number|null>} [meshTerrain] - terrain height per point from the rendered mesh
+   * @returns {Array<object>} Cesium Cartesian3 positions
+   */
+  createTrackPositions(points, profileTerrain, meshTerrain) {
+    const Cesium = this.Cesium;
+    const hasProfile = Array.isArray(profileTerrain);
+    const hasMesh = Array.isArray(meshTerrain);
+    const terrainAt = index => {
+      const mesh = hasMesh ? meshTerrain[index] : null;
+      if (Number.isFinite(mesh)) {
+        return mesh;
+      }
+      return hasProfile ? profileTerrain[index] : null;
+    };
+    const first = points[0];
+    const last = points[points.length - 1];
+    const duration = last.airtimeInSeconds - first.airtimeInSeconds;
+
+    const startCorrection = this.getDatumCorrection(first.altitude, terrainAt(0));
+    const endCorrection = this.getDatumCorrection(
+      last.altitude,
+      terrainAt(points.length - 1)
+    );
+
+    // If only one end has terrain data, use its correction for the whole track.
+    const corrStart = startCorrection === null ? (endCorrection || 0) : startCorrection;
+    const corrEnd = endCorrection === null ? (startCorrection || 0) : endCorrection;
+
+    return points.map((point, index) => {
+      const ratio = duration > 0
+        ? Math.max(0, Math.min(1, (point.airtimeInSeconds - first.airtimeInSeconds) / duration))
+        : 0;
+      let altitude = point.altitude + corrStart + (corrEnd - corrStart) * ratio;
+      const terrain = terrainAt(index);
+
+      if (Number.isFinite(terrain) && Number.isFinite(altitude)) {
+        const floor = terrain + TRACK_FLOOR_CLEARANCE;
+        if (altitude < floor && floor - altitude <= TRACK_MAX_FLOOR_LIFT) {
+          altitude = floor;
+        }
+      }
+
+      return Cesium.Cartesian3.fromDegrees(point.lng, point.lat, altitude);
+    });
+  }
+
+  /**
+   * Samples the currently rendered terrain mesh under every track point.
+   * Points outside the loaded tiles have no height and fall back to the profile.
+   * @param {Array<object>} points
+   * @returns {Array<number|null>}
+   */
+  getMeshElevations(points) {
+    const Cesium = this.Cesium;
+    const globe = this.viewer && this.viewer.scene.globe;
+
+    if (!globe) {
+      return points.map(() => null);
+    }
+
+    return points.map(point => {
+      const height = globe.getHeight(Cesium.Cartographic.fromDegrees(point.lng, point.lat));
+      return Number.isFinite(height) ? height : null;
+    });
+  }
+
+  /**
+   * Returns the vertical shift that puts a track point on the ground, clamped
+   * so implausible data can't distort the flight.
+   * @param {number} altitude
+   * @param {number|null} terrain
+   * @returns {number|null}
+   */
+  getDatumCorrection(altitude, terrain) {
+    if (!Number.isFinite(altitude) || !Number.isFinite(terrain)) {
+      return null;
+    }
+
+    const correction = terrain + TRACK_ANCHOR_CLEARANCE - altitude;
+    return Math.max(
+      -TRACK_MAX_DATUM_CORRECTION,
+      Math.min(TRACK_MAX_DATUM_CORRECTION, correction)
+    );
+  }
+
+  /**
    * Replaces the displayed track and, when points have airtime, the replay timeline.
    * @param {Array<{lat: number, lng: number, altitude: number, airtimeInSeconds: number}>} points
    * @param {{values: number[], stops: Array<{value: number, color: string}>}} [colorData]
+   * @param {Array<number|null>} [terrainElevations] - real terrain height per point, in meters
    */
-  setTrack(points, colorData) {
+  setTrack(points, colorData, terrainElevations) {
     const Cesium = this.Cesium;
     if (!this.viewer || this.viewer.isDestroyed() || !points || !points.length) {
       return;
@@ -375,7 +476,12 @@ export class CesiumMap {
     this.clearTrack();
 
     this.points = points;
-    this.positions = points.map(point => Cesium.Cartesian3.fromDegrees(point.lng, point.lat, point.altitude));
+    this.trackData = { points, colorData, profileTerrain: terrainElevations };
+    this.positions = this.createTrackPositions(
+      points,
+      terrainElevations,
+      this.getMeshElevations(points)
+    );
     this.times = points.map(point => point.airtimeInSeconds);
     this.trackBoundingSphere = Cesium.BoundingSphere.fromPoints(this.positions);
     this.trackRadius = this.trackBoundingSphere.radius;
@@ -393,12 +499,123 @@ export class CesiumMap {
     }
 
     this.fitTrack();
+    this.startMeshRefresh();
+  }
+
+  /**
+   * Polls until the terrain under the track ends is loaded, then re-anchors
+   * the track against the rendered mesh instead of the stored profile.
+   */
+  startMeshRefresh() {
+    this.stopMeshRefresh();
+    if (!this.trackData || !this.trackData.points.length) {
+      return;
+    }
+
+    const Cesium = this.Cesium;
+    const points = this.trackData.points;
+    const firstPoint = points[0];
+    const lastPoint = points[points.length - 1];
+    let attempts = 0;
+
+    this.meshRefreshTimer = setInterval(() => {
+      attempts++;
+      const globe = this.viewer && !this.viewer.isDestroyed() && this.viewer.scene.globe;
+
+      if (!globe) {
+        this.stopMeshRefresh();
+        return;
+      }
+
+      const startHeight = globe.getHeight(Cesium.Cartographic.fromDegrees(
+        firstPoint.lng,
+        firstPoint.lat
+      ));
+      const endHeight = globe.getHeight(Cesium.Cartographic.fromDegrees(
+        lastPoint.lng,
+        lastPoint.lat
+      ));
+      const ready = globe.tilesLoaded &&
+        Number.isFinite(startHeight) &&
+        Number.isFinite(endHeight);
+
+      if (ready || attempts >= 40) {
+        this.refreshTrackPositions();
+        this.stopMeshRefresh();
+      }
+    }, 500);
+  }
+
+  stopMeshRefresh() {
+    if (this.meshRefreshTimer) {
+      clearInterval(this.meshRefreshTimer);
+      this.meshRefreshTimer = null;
+    }
+  }
+
+  /**
+   * Rebuilds the track positions against the current terrain mesh so the
+   * takeoff and landing sit on the ground that is actually rendered.
+   */
+  refreshTrackPositions() {
+    if (!this.viewer || this.viewer.isDestroyed() || !this.trackData ||
+      !this.positions.length
+    ) {
+      return;
+    }
+
+    const Cesium = this.Cesium;
+    const { points, profileTerrain } = this.trackData;
+    const positions = this.createTrackPositions(
+      points,
+      profileTerrain,
+      this.getMeshElevations(points)
+    );
+    this.positions = positions;
+    this.trackBoundingSphere = Cesium.BoundingSphere.fromPoints(positions);
+    this.trackRadius = this.trackBoundingSphere.radius;
+
+    this.trackRuns.forEach(run => {
+      run.positions = positions.slice(run.from, run.to + 1);
+      run.renderedCount = -1;
+    });
+
+    const index = this.showFullTrack
+      ? positions.length - 1
+      : this.findPointIndex(this.getElapsedSeconds());
+    this.progressIndex = -1;
+    this.applyTrackProgress(index);
+
+    this.rebuildPositionProperty();
+    this.computeCourse();
+    this.updateArrow(index);
+  }
+
+  /**
+   * Re-samples the arrow position property after the track positions changed.
+   */
+  rebuildPositionProperty() {
+    const Cesium = this.Cesium;
+    const property = new Cesium.SampledPositionProperty();
+
+    this.points.forEach((point, index) => {
+      const time = Cesium.JulianDate.addSeconds(
+        this.clockStartTime,
+        point.airtimeInSeconds,
+        new Cesium.JulianDate()
+      );
+      property.addSample(time, this.positions[index]);
+    });
+
+    this.positionProperty = property;
   }
 
   clearTrack() {
     if (!this.viewer || this.viewer.isDestroyed()) {
       return;
     }
+    this.stopMeshRefresh();
+    this.trackData = null;
     this.polylineCollection.removeAll();
     this.trackRuns = [];
     this.isDrawing = false;
@@ -1895,6 +2112,7 @@ export class CesiumMap {
     this.followEnabled = false;
     this.pendingFpvEnable = false;
     this.fpvForwardOffset = 0;
+    this.stopMeshRefresh();
 
     if (this.mapContainer) {
       this.mapContainer.removeEventListener('pointerdown', this.handleMapPointerDown);

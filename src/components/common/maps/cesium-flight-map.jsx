@@ -461,8 +461,44 @@ export default class CesiumFlightMap extends React.Component {
     };
   }
 
+  /**
+   * Returns the real terrain height under every flight point. The stored
+   * profile may have been shifted down to hide a vario datum offset, so that
+   * offset is added back for the 3D track anchoring.
+   * @returns {Array<number|null>|null}
+   */
+  getTerrainElevations() {
+    const { flightPoints, terrainProfile } = this.props;
+    if (!flightPoints || !terrainProfile) {
+      return null;
+    }
+
+    let profile = terrainProfile;
+    if (typeof profile === 'string') {
+      try {
+        profile = JSON.parse(profile);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    const rawOffset = profile && Number.isFinite(profile.offset) ? profile.offset : 0;
+
+    return flightPoints.map(point => {
+      const elevation = terrainProfileService.getElevationAt(
+        profile,
+        point.airtimeInSeconds
+      );
+      return Number.isFinite(elevation) ? elevation + rawOffset : null;
+    });
+  }
+
   updateTrack() {
-    this.map.setTrack(this.props.flightPoints, this.getColorData());
+    this.map.setTrack(
+      this.props.flightPoints,
+      this.getColorData(),
+      this.getTerrainElevations()
+    );
     this.map.setSceneMode(this.state.sceneMode);
     this.setState({ elapsedSeconds: 0, isPlaying: false });
   }
