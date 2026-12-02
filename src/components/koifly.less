@@ -84,8 +84,9 @@ input[type=checkbox] {
   }
 }
 
-// Let the flights table use the available window width when many columns are
-// selected, instead of always scrolling inside the fixed 1000px content box.
+// The flights card fits its table instead of stretching every column across
+// the whole window. It may grow a little with the window, but stops at a
+// comfortable width so extra space becomes page padding.
 @media (min-width: @medium-viewport) {
   .content:has(.flight-list-table) {
     width: max-content;
@@ -97,6 +98,6 @@ input[type=checkbox] {
 
 @media (min-width: @large-viewport) {
   .content:has(.flight-list-table) {
-    min-width: @content-width;
+    min-width: ~"clamp(@{content-width}, 75vw, 1200px)";
   }
 }
