@@ -45,6 +45,37 @@
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
   }
 
+  .flight-list-columns-search {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 0 10px 6px;
+    background: white;
+
+    input {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 5px 8px;
+      border: 1px solid @light-base;
+      border-radius: 3px;
+      background: white;
+      color: @dark-base;
+      font-size: @font-mini;
+
+      &:focus {
+        outline: none;
+        border-color: @main-blue;
+        box-shadow: 0 0 0 1px @main-blue;
+      }
+    }
+  }
+
+  .flight-list-columns-no-results {
+    padding: 8px 14px;
+    color: @dark-base;
+    opacity: 0.7;
+  }
+
   .flight-list-columns-option {
     display: flex;
     align-items: center;
@@ -63,8 +94,24 @@
       box-shadow: inset 0 2px 0 @main-blue;
     }
 
+    .flight-list-columns-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 0;
+      cursor: pointer;
+    }
+
+    .flight-list-columns-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     input[type='checkbox'] {
       margin: 0;
+      flex-shrink: 0;
       cursor: pointer;
     }
 
@@ -75,6 +122,19 @@
 
     input[type='checkbox']:disabled {
       cursor: not-allowed;
+    }
+
+    // Keep the per-column filter icons compact inside the dropdown.
+    .column-filter-wrapper {
+      flex-shrink: 0;
+    }
+
+    .column-filter-icon {
+      min-width: 24px;
+      min-height: 24px;
+      padding: 4px;
+      margin: 0;
+      opacity: 0.45;
     }
   }
 

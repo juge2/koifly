@@ -254,4 +254,62 @@ describe('ColumnFilter slider', () => {
     dates = c2.querySelectorAll('input[type="date"]');
     expect(dates[1].value).to.equal('2026-12-31');
   });
+
+  describe('select search', () => {
+    const siteColumn = { key: 'siteName', label: 'Site', defaultSortingDirection: true, filter: { type: 'select' } };
+    const siteRows = [
+      { id: 1, siteName: 'Airfield Stapelburg' },
+      { id: 2, siteName: 'Altes Lager' },
+      { id: 3, siteName: 'Amisbühl' },
+      { id: 4, siteName: 'Despegue Alto Hospicio' }
+    ];
+
+    const openSelect = () => {
+      const rendered = render(
+        <ColumnFilter column={siteColumn} rows={siteRows} value={'All'} onChange={() => {}} />
+      );
+      fireEvent.click(rendered.container.querySelector('.column-filter-icon'));
+      return rendered;
+    };
+
+    const optionTexts = container => Array.from(container.querySelectorAll('.filter-option'))
+      .map(option => option.textContent.trim());
+
+    it('renders a search field on top of the value list', () => {
+      const { container } = openSelect();
+      const search = container.querySelector('.filter-search-input');
+
+      expect(search).to.be.ok;
+      expect(search.placeholder).to.equal('Search…');
+      expect(search.parentElement).to.equal(container.querySelector('.filter-select').firstElementChild);
+    });
+
+    it('filters values by name', () => {
+      const { container } = openSelect();
+
+      fireEvent.change(container.querySelector('.filter-search-input'), { target: { value: 'lager' } });
+
+      expect(optionTexts(container)).to.deep.equal([ 'All', 'Altes Lager' ]);
+    });
+
+    it('fuzzy-matches non-contiguous characters and ignores accents', () => {
+      const { container } = openSelect();
+      const search = container.querySelector('.filter-search-input');
+
+      fireEvent.change(search, { target: { value: 'astp' } });
+      expect(optionTexts(container)).to.deep.equal([ 'All', 'Airfield Stapelburg' ]);
+
+      fireEvent.change(search, { target: { value: 'amisbuhl' } });
+      expect(optionTexts(container)).to.deep.equal([ 'All', 'Amisbühl' ]);
+    });
+
+    it('shows a no-results message and keeps All available', () => {
+      const { container } = openSelect();
+
+      fireEvent.change(container.querySelector('.filter-search-input'), { target: { value: 'zzzz' } });
+
+      expect(container.querySelector('.filter-no-results')).to.be.ok;
+      expect(optionTexts(container)).to.deep.equal([ 'All' ]);
+    });
+  });
 });

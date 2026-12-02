@@ -17,8 +17,19 @@ describe('FlightListColumnsMenu component', () => {
     { key: 'formattedThermalEventCount', label: 'Thermals' }
   ];
 
+  const filterableColumns = [
+    { key: 'siteName', label: 'Site', filter: { type: 'select' } },
+    { key: 'formattedAirtime', label: 'Airtime', sortingKey: 'airtime', filter: { type: 'range' } }
+  ];
+
+  const filterableRows = [
+    { id: 1, siteName: 'Alpha', airtime: 100 },
+    { id: 2, siteName: 'Beta', airtime: 200 }
+  ];
+
   let onChange;
   let onReorder;
+  let onFilterChange;
 
   const openMenu = container => {
     fireEvent.click(container.querySelector('.flight-list-columns-button'));
@@ -29,6 +40,7 @@ describe('FlightListColumnsMenu component', () => {
   beforeEach(() => {
     onChange = Sinon.spy();
     onReorder = Sinon.spy();
+    onFilterChange = Sinon.spy();
   });
 
   afterEach(() => {
@@ -193,5 +205,102 @@ describe('FlightListColumnsMenu component', () => {
     fireEvent.mouseDown(document.body);
 
     expect(container.querySelector('.flight-list-columns-dropdown')).to.not.be.ok;
+  });
+
+  it('shows a filter icon for every filterable column and marks active filters', () => {
+    const { container } = render(
+      <FlightListColumnsMenu
+        columns={filterableColumns}
+        rows={filterableRows}
+        hiddenColumns={[]}
+        columnFilters={{ siteName: [ 'Alpha' ] }}
+        onChange={onChange}
+        onReorder={onReorder}
+        onFilterChange={onFilterChange}
+      />
+    );
+
+    openMenu(container);
+
+    const icons = container.querySelectorAll('.column-filter-icon');
+    expect(icons).to.have.lengthOf(2);
+    expect(icons[0].classList.contains('active')).to.be.true;
+    expect(icons[1].classList.contains('active')).to.be.false;
+  });
+
+  it('opens the filter editor from the columns menu without hiding the column', () => {
+    const { container } = render(
+      <FlightListColumnsMenu
+        columns={filterableColumns}
+        rows={filterableRows}
+        hiddenColumns={[]}
+        columnFilters={{}}
+        onChange={onChange}
+        onReorder={onReorder}
+        onFilterChange={onFilterChange}
+      />
+    );
+
+    openMenu(container);
+    fireEvent.click(container.querySelector('.column-filter-icon'));
+
+    expect(container.querySelector('.column-filter-dropdown')).to.be.ok;
+    expect(onChange).to.not.have.been.called;
+
+    const beta = Array.from(container.querySelectorAll('.filter-option'))
+      .find(option => option.textContent.trim() === 'Beta');
+    fireEvent.click(beta);
+
+    expect(onFilterChange).to.have.been.calledWith('siteName', [ 'Beta' ]);
+    expect(onChange).to.not.have.been.called;
+  });
+
+  it('searches the column list and keeps its filter icons', () => {
+    const { container } = render(
+      <FlightListColumnsMenu
+        columns={columns}
+        hiddenColumns={[]}
+        onChange={onChange}
+        onReorder={onReorder}
+      />
+    );
+
+    openMenu(container);
+
+    const search = container.querySelector('.flight-list-columns-search input');
+    expect(search).to.be.ok;
+
+    fireEvent.change(search, { target: { value: 'therm' } });
+
+    const labels = Array.from(container.querySelectorAll('.flight-list-columns-label'))
+      .map(label => label.textContent.trim());
+    expect(labels).to.deep.equal([ 'Thermals' ]);
+  });
+
+  it('fuzzy-searches the column list and shows a no-results message', () => {
+    const { container } = render(
+      <FlightListColumnsMenu
+        columns={filterableColumns}
+        rows={filterableRows}
+        hiddenColumns={[]}
+        onChange={onChange}
+        onReorder={onReorder}
+        onFilterChange={onFilterChange}
+      />
+    );
+
+    openMenu(container);
+
+    const search = container.querySelector('.flight-list-columns-search input');
+
+    // Subsequence match: airtime -> "artm".
+    fireEvent.change(search, { target: { value: 'artm' } });
+    expect(Array.from(container.querySelectorAll('.flight-list-columns-label'))
+      .map(label => label.textContent.trim())).to.deep.equal([ 'Airtime' ]);
+    expect(container.querySelectorAll('.column-filter-icon')).to.have.lengthOf(1);
+
+    fireEvent.change(search, { target: { value: 'zzzz' } });
+    expect(container.querySelector('.flight-list-columns-no-results')).to.be.ok;
+    expect(container.querySelectorAll('.flight-list-columns-option')).to.have.lengthOf(0);
   });
 });

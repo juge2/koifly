@@ -111,6 +111,13 @@ const Flight = db.define(
       defaultValue: null
     },
 
+    altitudeAboveGround: {
+      type: Sequelize.FLOAT,
+      allowNull: true,
+      defaultValue: null,
+      comment: 'Maximum height above the terrain along the flight track (meters)'
+    },
+
     terrainProfile: {
       type: Sequelize.JSON,
       allowNull: true,

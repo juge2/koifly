@@ -1,5 +1,7 @@
 import React from 'react';
 import { arrayOf, func, object, shape, string } from 'prop-types';
+import ColumnFilter from '../common/column-filter';
+import { filterBySearch } from '../../utils/search';
 
 require('./flight-list-columns-menu.less');
 
@@ -7,7 +9,7 @@ require('./flight-list-columns-menu.less');
 export default class FlightListColumnsMenu extends React.Component {
   constructor() {
     super();
-    this.state = { open: false, dragIndex: null, overIndex: null };
+    this.state = { open: false, dragIndex: null, overIndex: null, search: '' };
     this.wrapperRef = React.createRef();
     this.handleClickOutside = this.handleClickOutside.bind(this);
     this.handleKeyDown = this.handleKeyDown.bind(this);
@@ -92,7 +94,7 @@ export default class FlightListColumnsMenu extends React.Component {
 
   toggleOpen(e) {
     e.stopPropagation();
-    this.setState(prev => ({ open: !prev.open }));
+    this.setState(prev => ({ open: !prev.open, search: '' }));
   }
 
   isVisible(columnKey) {
@@ -129,6 +131,11 @@ export default class FlightListColumnsMenu extends React.Component {
 
   render() {
     const { columns } = this.props;
+    const filteredColumns = filterBySearch(
+      columns.map((column, index) => ({ column, index })),
+      this.state.search,
+      entry => entry.column.label
+    );
 
     return (
       <span className='flight-list-columns' ref={this.wrapperRef}>
@@ -144,8 +151,21 @@ export default class FlightListColumnsMenu extends React.Component {
         </button>
         {this.state.open && (
           <div className='flight-list-columns-dropdown' onClick={e => e.stopPropagation()}>
-            {columns.map((column, index) => (
-              <label
+            <div className='flight-list-columns-search'>
+              <input
+                type='search'
+                value={this.state.search}
+                placeholder='Search columns…'
+                aria-label='Search columns'
+                autoFocus={true}
+                onChange={e => this.setState({ search: e.target.value })}
+              />
+            </div>
+            {filteredColumns.length === 0 && (
+              <div className='flight-list-columns-no-results'>No matching columns</div>
+            )}
+            {filteredColumns.map(({ column, index }) => (
+              <div
                 key={column.key}
                 className={[
                   'flight-list-columns-option',
@@ -165,22 +185,31 @@ export default class FlightListColumnsMenu extends React.Component {
                 >
                   &#8801;
                 </span>
-                <input
-                  type='checkbox'
-                  checked={this.isVisible(column.key)}
-                  disabled={this.isVisible(column.key) && columns.length - (this.props.hiddenColumns || []).length <= 1}
-                  onChange={() => this.toggleColumn(column.key)}
+                <label className='flight-list-columns-toggle'>
+                  <input
+                    type='checkbox'
+                    checked={this.isVisible(column.key)}
+                    disabled={this.isVisible(column.key) && columns.length - (this.props.hiddenColumns || []).length <= 1}
+                    onChange={() => this.toggleColumn(column.key)}
+                  />
+                  <span className='flight-list-columns-label'>{column.label}</span>
+                  {!this.isVisible(column.key) && this.isFilterActive(column.key) && (
+                    <span
+                      className='flight-list-columns-filter-dot'
+                      title='A filter is still applied to this hidden column'
+                    >
+                      •
+                    </span>
+                  )}
+                </label>
+                <ColumnFilter
+                  column={column}
+                  rows={this.props.rows}
+                  value={(this.props.columnFilters || {})[column.key]}
+                  onChange={this.props.onFilterChange}
+                  currentPilotName={this.props.currentPilotName}
                 />
-                <span>{column.label}</span>
-                {!this.isVisible(column.key) && this.isFilterActive(column.key) && (
-                  <span
-                    className='flight-list-columns-filter-dot'
-                    title='A filter is still applied to this hidden column'
-                  >
-                    •
-                  </span>
-                )}
-              </label>
+              </div>
             ))}
           </div>
         )}
@@ -197,6 +226,14 @@ FlightListColumnsMenu.propTypes = {
   })).isRequired,
   hiddenColumns: arrayOf(string),
   columnFilters: object,
+  rows: arrayOf(object),
+  currentPilotName: string,
   onChange: func.isRequired,
-  onReorder: func.isRequired
+  onReorder: func.isRequired,
+  onFilterChange: func
+};
+
+FlightListColumnsMenu.defaultProps = {
+  rows: [],
+  onFilterChange: () => {}
 };

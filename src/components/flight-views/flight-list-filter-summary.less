@@ -1,0 +1,236 @@
+@import (reference) '../constants';
+
+.flight-filter-summary {
+  margin: 8px 12px 12px;
+  padding: 8px 10px;
+  background-color: @light-blue;
+  border: 1px solid @light-base;
+  border-radius: 6px;
+  font-size: @font-mini;
+}
+
+.flight-filter-summary-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.flight-filter-summary-title {
+  font-weight: bold;
+  color: @dark-base;
+}
+
+.flight-filter-summary-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: none;
+  background: transparent;
+  color: @dark-base;
+  cursor: pointer;
+  font: inherit;
+  font-weight: bold;
+
+  &:hover,
+  &:focus {
+    color: @main-blue;
+    outline: none;
+  }
+}
+
+.flight-filter-summary-caret {
+  font-size: 0.75em;
+}
+
+.flight-filter-summary-count {
+  color: @main-blue;
+  font-weight: bold;
+}
+
+.flight-filter-summary-spacer {
+  flex: 1;
+}
+
+.flight-filter-summary-clear {
+  padding: 4px 8px;
+  border: none;
+  background: transparent;
+  color: @link-color;
+  cursor: pointer;
+  font-size: inherit;
+
+  &:hover {
+    color: @dark-blue;
+    text-decoration: underline;
+  }
+}
+
+.flight-filter-summary-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.flight-filter-summary-empty {
+  color: @dark-base;
+  opacity: 0.8;
+}
+
+.flight-filter-chip {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  border: 1px solid @grey-blue;
+  border-radius: 999px;
+  background-color: @soft-white;
+  overflow: hidden;
+
+  &.x-editing {
+    border-color: @main-blue;
+    box-shadow: 0 0 0 1px @main-blue;
+  }
+}
+
+.flight-filter-chip-main {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 6px 4px 10px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: inherit;
+  color: @dark-base;
+
+  &:hover {
+    background-color: lighten(@main-blue, 47%);
+  }
+}
+
+.flight-filter-chip-label {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+.flight-filter-chip-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: @dark-blue;
+  font-weight: bold;
+}
+
+.flight-filter-chip-remove {
+  flex-shrink: 0;
+  width: 26px;
+  padding: 0;
+  border: none;
+  border-left: 1px solid @light-base;
+  background: transparent;
+  color: @dark-base;
+  cursor: pointer;
+  font-size: 1.1em;
+  line-height: 1;
+
+  &:hover {
+    background-color: @light-brick;
+    color: @brick-color;
+  }
+}
+
+.flight-filter-editor {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed @light-base;
+}
+
+.flight-filter-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.flight-filter-editor-title {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-weight: bold;
+  color: @dark-base;
+}
+
+.flight-filter-editor-hint {
+  font-weight: normal;
+  font-size: 0.9em;
+  color: @dark-base;
+  opacity: 0.75;
+}
+
+.flight-filter-editor-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flight-filter-editor-remove,
+.flight-filter-editor-done {
+  padding: 4px 10px;
+  border: 1px solid @grey-blue;
+  border-radius: 4px;
+  background-color: @soft-white;
+  color: @link-color;
+  cursor: pointer;
+  font-size: inherit;
+
+  &:hover {
+    border-color: @main-blue;
+    color: @dark-blue;
+  }
+}
+
+.flight-filter-editor-remove {
+  border-color: @light-brick;
+  color: @brick-color;
+
+  &:hover {
+    border-color: @brick-color;
+    background-color: @light-brick;
+    color: @brick-color;
+  }
+}
+
+// The inline editor reuses the column filter controls, but there is no
+// dropdown to cap its height, so long option lists scroll here instead.
+.flight-filter-summary .column-filter-inline {
+  max-height: 280px;
+  overflow-y: auto;
+  margin-top: 6px;
+  border: 1px solid @light-base;
+  border-radius: 4px;
+  background-color: @soft-white;
+}
+
+@media (max-width: (@medium-viewport - 1)) {
+  .flight-filter-summary {
+    margin: 8px;
+  }
+
+  .flight-filter-summary-header {
+    gap: 6px;
+  }
+
+  // Two full-width date pickers plus the separator are a few pixels wider
+  // than the summary on narrow phones, which would add a horizontal scrollbar.
+  .flight-filter-summary .filter-range-field-input--date {
+    width: 126px;
+  }
+}

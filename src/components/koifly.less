@@ -83,3 +83,20 @@ input[type=checkbox] {
     box-shadow: none;
   }
 }
+
+// Let the flights table use the available window width when many columns are
+// selected, instead of always scrolling inside the fixed 1000px content box.
+@media (min-width: @medium-viewport) {
+  .content:has(.flight-list-table) {
+    width: max-content;
+    max-width: calc(100vw - 40px);
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+@media (min-width: @large-viewport) {
+  .content:has(.flight-list-table) {
+    min-width: @content-width;
+  }
+}

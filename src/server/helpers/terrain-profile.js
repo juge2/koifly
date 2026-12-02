@@ -72,6 +72,7 @@ export function ensureTerrainProfile(flight, options = {}) {
     return withTimeout(pendingProfiles.get(flight.id), PROFILE_RESPONSE_TIMEOUT_MS).then(profile => {
       if (profile) {
         flight.terrainProfile = profile;
+        flight.altitudeAboveGround = profile.maxAgl;
       }
       return flight;
     });
@@ -85,7 +86,7 @@ export function ensureTerrainProfile(flight, options = {}) {
 
       return Flight
         .update(
-          { terrainProfile: profile },
+          { terrainProfile: profile, altitudeAboveGround: profile.maxAgl },
           { where: { id: flight.id }, validate: false }
         )
         .then(() => profile);
@@ -103,6 +104,7 @@ export function ensureTerrainProfile(flight, options = {}) {
   return withTimeout(promise, PROFILE_RESPONSE_TIMEOUT_MS).then(profile => {
     if (profile) {
       flight.terrainProfile = profile;
+      flight.altitudeAboveGround = profile.maxAgl;
     }
     return flight;
   });

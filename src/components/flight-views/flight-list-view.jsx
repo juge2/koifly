@@ -9,6 +9,7 @@ import EmptyList from '../common/empty-list';
 import ErrorBox from '../common/notice/error-box';
 import FlightModel from '../../models/flight';
 import FlightListColumnsMenu from './flight-list-columns-menu';
+import FlightListFilterSummary from './flight-list-filter-summary';
 import MetricIcon from './metric-icon';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
@@ -251,16 +252,16 @@ export default class FlightListView extends React.Component {
         icon: <MetricIcon name='maxAltitude' size='small'/>
       },
       {
-        key: 'formattedMaxAltitude',
-        label: 'Max altitude',
+        key: 'formattedAltitudeAboveGround',
+        label: 'Altitude above ground',
         defaultSortingDirection: false,
-        sortingKey: 'maxAltitude',
+        sortingKey: 'altitudeAboveGround',
         filter: { type: 'range' },
         icon: <MetricIcon name='maxAltitude' size='small'/>
       },
       {
         key: 'formattedAltitudeAboveLaunch',
-        label: 'Above launch',
+        label: 'Altitude above launch',
         defaultSortingDirection: false,
         sortingKey: 'altitudeAboveLaunch',
         filter: { type: 'range' },
@@ -480,8 +481,8 @@ export default class FlightListView extends React.Component {
         formattedGliderName: Util.formatText(flight.gliderName),
         formattedAltitude: Altitude.formatAltitudeShort(flight.altitude),
         formattedAirtime: Util.formatTime(flight.airtime),
-        formattedMaxAltitude: Altitude.formatAltitudeShort(flight.maxAltitude),
         formattedAltitudeAboveLaunch: Altitude.formatAltitudeShort(flight.altitudeAboveLaunch),
+        formattedAltitudeAboveGround: Altitude.formatAltitudeShort(flight.altitudeAboveGround),
         formattedAltitudeGain: Altitude.formatAltitudeShort(flight.altitudeGain),
         formattedTowClimb: Altitude.formatAltitudeShort(flight.towClimb),
         formattedTowTime: Util.formatDuration(flight.towTime),
@@ -564,13 +565,36 @@ export default class FlightListView extends React.Component {
   }
 
   renderColumnsMenu() {
+    const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
+
     return (
       <FlightListColumnsMenu
         columns={this.getOrderedColumns()}
         hiddenColumns={this.getHiddenColumns()}
         columnFilters={this.state.columnFilters}
+        rows={this.getRows()}
+        currentPilotName={currentPilotName}
         onChange={this.handleHiddenColumnsChange}
         onReorder={this.handleColumnOrderChange}
+        onFilterChange={this.handleColumnFilterChange}
+      />
+    );
+  }
+
+  renderFilterSummary() {
+    if (!this.state.items || this.state.items.length === 0) {
+      return null;
+    }
+
+    const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
+
+    return (
+      <FlightListFilterSummary
+        columns={this.getOrderedColumns()}
+        columnFilters={this.state.columnFilters}
+        rows={this.getRows()}
+        currentPilotName={currentPilotName}
+        onChange={this.handleColumnFilterChange}
       />
     );
   }
@@ -626,6 +650,7 @@ export default class FlightListView extends React.Component {
             {this.renderFlightCounter()}
             {this.renderColumnsMenu()}
           </div>
+          {this.renderFilterSummary()}
           {content}
           {this.renderLoader()}
         </Section>

@@ -1,6 +1,7 @@
 import React from 'react';
-import { arrayOf, func, object, oneOfType, string } from 'prop-types';
+import { arrayOf, bool, func, object, oneOfType, string } from 'prop-types';
 import orderBy from 'lodash.orderby';
+import { filterBySearch } from '../../utils/search';
 
 
 const DAY_MS = 86400000;
@@ -48,7 +49,7 @@ function dateStrToDateNum(dateStr) {
 export default class ColumnFilter extends React.Component {
   constructor() {
     super();
-    this.state = { open: false, dropdownAlign: 'center' };
+    this.state = { open: false, dropdownAlign: 'center', search: '' };
     this.wrapperRef = React.createRef();
     this.dropdownRef = React.createRef();
     this.handleClickOutside = this.handleClickOutside.bind(this);
@@ -74,7 +75,7 @@ export default class ColumnFilter extends React.Component {
   }
 
   handleClickOutside(e) {
-    if (this.wrapperRef.current && !this.wrapperRef.current.contains(e.target)) {
+    if (this.state.open && this.wrapperRef.current && !this.wrapperRef.current.contains(e.target)) {
       this.setState({ open: false });
     }
   }
@@ -291,7 +292,7 @@ export default class ColumnFilter extends React.Component {
 
   toggleOpen(e) {
     e.stopPropagation();
-    this.setState(prev => ({ open: !prev.open, dropdownAlign: 'center' }));
+    this.setState(prev => ({ open: !prev.open, dropdownAlign: 'center', search: '' }));
   }
 
   isSelectedPilot(value, pilot) {
@@ -319,12 +320,28 @@ export default class ColumnFilter extends React.Component {
     return /pilot/i.test(dataKey);
   }
 
+  getFilteredSelectOptions() {
+    return filterBySearch(this.getSelectOptions(), this.state.search);
+  }
+
   renderSelect() {
-    const { value, currentPilotName } = this.props;
-    const options = this.getSelectOptions();
+    const { value, currentPilotName, isInline } = this.props;
+    const options = this.getFilteredSelectOptions();
 
     return (
       <div className='filter-select'>
+        <div className='filter-search'>
+          <input
+            type='search'
+            className='filter-search-input'
+            value={this.state.search}
+            placeholder='Search…'
+            aria-label='Search filter values'
+            autoFocus={!isInline}
+            onClick={e => e.stopPropagation()}
+            onChange={e => this.setState({ search: e.target.value })}
+          />
+        </div>
         <div
           className={'filter-option' + ((value === 'All' || !value) ? ' active' : '')}
           onClick={() => this.emitChange('All')}
@@ -340,6 +357,9 @@ export default class ColumnFilter extends React.Component {
             <input type='checkbox' checked={this.isSelectedPilot(value, currentPilotName)} readOnly={true} />
             Me
           </div>
+        )}
+        {options.length === 0 && (
+          <div className='filter-no-results'>No matches</div>
         )}
         {options.map(opt => (
           <div
@@ -556,10 +576,21 @@ export default class ColumnFilter extends React.Component {
   }
 
   render() {
-    const { column } = this.props;
+    const { column, isInline } = this.props;
     const { open, dropdownAlign } = this.state;
 
     if (!column.filter) return null;
+
+    // Inline mode renders just the editor, so it can be embedded in a filter
+    // summary without the header filter icon and its dropdown positioning.
+    if (isInline) {
+      return (
+        <div className='column-filter-inline'>
+          {column.filter.type === 'select' && this.renderSelect()}
+          {column.filter.type === 'range' && (this.isDateRange() ? this.renderRangeDate() : this.renderRange())}
+        </div>
+      );
+    }
 
     return (
       <span className='column-filter-wrapper' ref={this.wrapperRef}>
@@ -613,5 +644,6 @@ ColumnFilter.propTypes = {
   rows: arrayOf(object).isRequired,
   value: oneOfType([string, arrayOf(string), object]),
   onChange: func.isRequired,
-  currentPilotName: string
+  currentPilotName: string,
+  isInline: bool
 };
