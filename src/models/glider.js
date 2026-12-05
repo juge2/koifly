@@ -4,6 +4,11 @@ import GliderInspectionModel from './glider-inspection';
 import Util from '../utils/util';
 
 
+// Show a warning this long before an inspection is actually due.
+const INSPECTION_WARNING_MONTHS = 3;
+const INSPECTION_WARNING_HOURS = 20;
+
+
 let GliderModel = {
   keys: {
     single: 'glider',
@@ -142,11 +147,27 @@ let GliderModel = {
       : 0;
     const airtimeSinceInspection = Math.max(0, totalAirtime - airtimeAtInspection);
     const nextDueAirtime = airtimeAtInspection + intervalMinutes;
-    const dueByAirtime = totalAirtime >= nextDueAirtime;
+    const airtimeUntilDue = Math.max(0, nextDueAirtime - totalAirtime);
+    const today = Util.today();
     const nextDueDate = lastInspection ? Util.addMonths(lastInspection.date, intervalMonths) : null;
-    const dueByDate = !!nextDueDate && nextDueDate <= Util.today();
+    const dueByDate = !!nextDueDate && nextDueDate <= today;
+    const dueByAirtime = totalAirtime >= nextDueAirtime;
     const inspectionDue = dueByDate || dueByAirtime;
+
+    const warningDate = Util.addMonths(today, INSPECTION_WARNING_MONTHS);
+    const warningByDate = !inspectionDue && !!nextDueDate && nextDueDate <= warningDate;
+    const warningByAirtime = !inspectionDue &&
+      airtimeUntilDue <= INSPECTION_WARNING_HOURS * 60;
+    const inspectionWarning = warningByDate || warningByAirtime;
+    let inspectionStatus = 'ok';
+    if (inspectionDue) {
+      inspectionStatus = 'due';
+    } else if (inspectionWarning) {
+      inspectionStatus = 'warning';
+    }
+
     const reasons = [];
+    const warningReasons = [];
     const formattedInspections = inspections.map(inspection => Object.assign({}, inspection, {
       formattedDate: Util.formatDate(inspection.date),
       formattedAirtimeAtInspection: Util.formatTime(inspection.airtimeAtInspection)
@@ -164,6 +185,18 @@ let GliderModel = {
       reasons.unshift('no inspection is recorded');
     }
 
+    if (warningByDate) {
+      warningReasons.push(`time limit approaching (${intervalMonths}-month interval ends on ${Util.formatDate(nextDueDate)})`);
+    }
+    if (warningByAirtime) {
+      warningReasons.push(lastInspection
+        ? `airtime limit approaching (${Util.formatTime(airtimeUntilDue)} remaining of ${intervalHours} h)`
+        : `airtime limit approaching (${Util.formatTime(airtimeUntilDue)} remaining of ${intervalHours} h in total)`);
+    }
+    if (!lastInspection && warningByAirtime) {
+      warningReasons.unshift('no inspection is recorded');
+    }
+
     return {
       inspectionIntervalMonths: intervalMonths,
       inspectionIntervalHours: intervalHours,
@@ -172,24 +205,31 @@ let GliderModel = {
       inspections: formattedInspections,
       airtimeAtInspection,
       airtimeSinceInspection,
+      airtimeUntilDue,
       nextDueDate,
       nextDueAirtime,
       dueByDate,
       dueByAirtime,
+      dueSoonByDate: warningByDate,
+      dueSoonByAirtime: warningByAirtime,
       inspectionDue,
       inspectionDueReason: reasons.join('; '),
+      inspectionWarning,
+      inspectionWarningReason: warningReasons.join('; '),
+      inspectionStatus,
       inspectionSignature: [
         lastInspection ? lastInspection.id : 'none',
         nextDueDate || '',
-        nextDueAirtime
+        nextDueAirtime,
+        inspectionStatus
       ].join(':')
     };
   },
 
   /**
-   * @returns {Object[]} - own gliders with a due inspection
+   * @returns {Object[]} - own gliders with a due or soon-due inspection
    */
-  getDueInspections() {
+  getInspectionAlerts() {
     const storeContent = this.getStoreContent();
     if (!storeContent || storeContent.error) {
       return [];
@@ -210,10 +250,20 @@ let GliderModel = {
           name: glider.name,
           inspectionDue: inspection.inspectionDue,
           inspectionDueReason: inspection.inspectionDueReason,
+          inspectionWarning: inspection.inspectionWarning,
+          inspectionWarningReason: inspection.inspectionWarningReason,
+          inspectionStatus: inspection.inspectionStatus,
           inspectionSignature: inspection.inspectionSignature
         };
       })
-      .filter(glider => glider.inspectionDue);
+      .filter(glider => glider.inspectionStatus !== 'ok');
+  },
+
+  /**
+   * @returns {Object[]} - own gliders with a due inspection
+   */
+  getDueInspections() {
+    return this.getInspectionAlerts().filter(glider => glider.inspectionDue);
   },
 
   /**

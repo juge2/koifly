@@ -65,8 +65,8 @@ class GliderInspectionNotice extends React.Component {
     return match ? Number(match[1]) : null;
   }
 
-  getDueGliders() {
-    return GliderModel.getDueInspections();
+  getInspectionAlerts() {
+    return GliderModel.getInspectionAlerts();
   }
 
   reportHeight() {
@@ -79,13 +79,19 @@ class GliderInspectionNotice extends React.Component {
   }
 
   renderBanner(glider, isCurrentGlider) {
+    const isDue = glider.inspectionStatus === 'due';
+    const reason = isDue ? glider.inspectionDueReason : glider.inspectionWarningReason;
+
     return (
-      <div key={glider.id} className='glider-inspection-banner-item'>
+      <div
+        key={glider.id}
+        className={'glider-inspection-banner-item ' + (isDue ? 'x-due' : 'x-warning')}
+      >
         <Notice
           isScrollToTopEnabled={false}
           text={(
             <span>
-              Inspection due:{' '}
+              {isDue ? 'Inspection due:' : 'Inspection due soon:'}{' '}
               <a
                 href={`/glider/${glider.id}`}
                 onClick={event => {
@@ -98,7 +104,7 @@ class GliderInspectionNotice extends React.Component {
               >
                 {glider.name}
               </a>
-              {glider.inspectionDueReason ? ` — ${glider.inspectionDueReason}` : ''}
+              {reason ? ` — ${reason}` : ''}
             </span>
           )}
           onClose={isCurrentGlider ? undefined : () => this.handleClose(glider)}
@@ -109,18 +115,18 @@ class GliderInspectionNotice extends React.Component {
 
   render() {
     const currentGliderId = this.getCurrentGliderId();
-    const dueGliders = this.getDueGliders().filter(glider => {
+    const alerts = this.getInspectionAlerts().filter(glider => {
       return glider.id === currentGliderId || !this.isDismissed(glider);
     });
 
-    if (!dueGliders.length) {
+    if (!alerts.length) {
       return null;
     }
 
     return (
       <div className='glider-inspection-banner' ref={this.wrapperRef}>
         <div className='glider-inspection-banner-inner'>
-          {dueGliders.map(glider => this.renderBanner(glider, glider.id === currentGliderId))}
+          {alerts.map(glider => this.renderBanner(glider, glider.id === currentGliderId))}
         </div>
       </div>
     );

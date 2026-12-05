@@ -32,6 +32,12 @@ export default class GliderView extends React.Component {
     this.handleEditItem = this.handleEditItem.bind(this);
   }
 
+  componentDidUpdate(prevProps) {
+    if (prevProps.match.params.id !== this.props.match.params.id) {
+      this.handleStoreModified();
+    }
+  }
+
   /**
    * Once store data was modified or on initial rendering,
    * requests for presentational data form the Model
@@ -152,15 +158,15 @@ export default class GliderView extends React.Component {
           </SectionTitle>
 
           <SectionRow>
+            <RowContent label='Type:' value={Util.formatText(this.state.item.gliderType)}/>
+          </SectionRow>
+
+          <SectionRow>
             <RowContent label='Size:' value={Util.formatText(this.state.item.size)}/>
           </SectionRow>
 
           <SectionRow>
             <RowContent label='EN Class:' value={Util.formatText(this.state.item.enClass)}/>
-          </SectionRow>
-
-          <SectionRow>
-            <RowContent label='Type:' value={Util.formatText(this.state.item.gliderType)}/>
           </SectionRow>
 
           <SectionRow>

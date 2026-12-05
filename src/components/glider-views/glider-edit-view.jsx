@@ -366,6 +366,25 @@ export default class GliderEditView extends React.Component {
             </SectionTitle>
 
             <SectionRow>
+              <DropdownInput
+                selectedValue={this.state.item.gliderType}
+                options={[
+                  { value: 'Hang glider', text: 'Hang glider' },
+                  { value: 'Paraglider', text: 'Paraglider' }
+                ]}
+                labelText='Type:'
+                inputName='gliderType'
+                emptyText='Not specified'
+                emptyValue=''
+                noSort={true}
+                errorMessage={this.state.validationErrors.gliderType}
+                onChangeFunc={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+
+            <SectionRow>
               <TextInput
                 inputValue={this.state.item.size}
                 labelText='Size:'
@@ -394,18 +413,6 @@ export default class GliderEditView extends React.Component {
                 noSort={true}
                 errorMessage={this.state.validationErrors.enClass}
                 onChangeFunc={this.handleInputChange}
-                onFocus={this.handleInputFocus}
-                onBlur={this.handleInputBlur}
-              />
-            </SectionRow>
-
-            <SectionRow>
-              <TextInput
-                inputValue={this.state.item.gliderType}
-                labelText='Type:'
-                inputName='gliderType'
-                errorMessage={this.state.validationErrors.gliderType}
-                onChange={this.handleInputChange}
                 onFocus={this.handleInputFocus}
                 onBlur={this.handleInputBlur}
               />

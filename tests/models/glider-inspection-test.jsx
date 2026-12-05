@@ -28,9 +28,93 @@ describe('glider inspection status', () => {
     const status = GliderModel.getInspectionStatus({ id: 1, inspectionIntervalMonths: 24, inspectionIntervalHours: 150 }, 100 * HOUR);
 
     expect(status.inspectionDue).to.equal(false);
+    expect(status.inspectionWarning).to.equal(false);
+    expect(status.inspectionStatus).to.equal('ok');
     expect(status.lastInspection).to.equal(null);
     expect(status.nextDueDate).to.equal(null);
     expect(status.airtimeSinceInspection).to.equal(100 * HOUR);
+  });
+
+  it('warns three months before the date limit', () => {
+    stubInspections([ {
+      id: 10,
+      gliderId: 1,
+      date: Util.addMonths(Util.today(), -21),
+      airtimeAtInspection: 0
+    } ]);
+
+    const status = GliderModel.getInspectionStatus({ id: 1, inspectionIntervalMonths: 24, inspectionIntervalHours: 150 }, 10 * HOUR);
+
+    expect(status.inspectionDue).to.equal(false);
+    expect(status.inspectionWarning).to.equal(true);
+    expect(status.inspectionStatus).to.equal('warning');
+    expect(status.dueSoonByDate).to.equal(true);
+    expect(status.inspectionWarningReason).to.contain('time limit approaching');
+    expect(status.inspectionSignature).to.contain(':warning');
+  });
+
+  it('does not warn more than three months before the date limit', () => {
+    stubInspections([ {
+      id: 10,
+      gliderId: 1,
+      date: Util.addMonths(Util.today(), -20),
+      airtimeAtInspection: 0
+    } ]);
+
+    const status = GliderModel.getInspectionStatus({ id: 1, inspectionIntervalMonths: 24, inspectionIntervalHours: 150 }, 10 * HOUR);
+
+    expect(status.inspectionDue).to.equal(false);
+    expect(status.inspectionWarning).to.equal(false);
+    expect(status.inspectionStatus).to.equal('ok');
+  });
+
+  it('warns when 20 hours of airtime are left', () => {
+    stubInspections([ {
+      id: 10,
+      gliderId: 1,
+      date: Util.today(),
+      airtimeAtInspection: 0
+    } ]);
+
+    const status = GliderModel.getInspectionStatus({ id: 1, inspectionIntervalMonths: 24, inspectionIntervalHours: 150 }, 130 * HOUR);
+
+    expect(status.inspectionDue).to.equal(false);
+    expect(status.inspectionWarning).to.equal(true);
+    expect(status.dueSoonByAirtime).to.equal(true);
+    expect(status.airtimeUntilDue).to.equal(20 * HOUR);
+    expect(status.inspectionWarningReason).to.contain('airtime limit approaching');
+  });
+
+  it('does not warn when more than 20 hours of airtime are left', () => {
+    stubInspections([ {
+      id: 10,
+      gliderId: 1,
+      date: Util.today(),
+      airtimeAtInspection: 0
+    } ]);
+
+    const status = GliderModel.getInspectionStatus({ id: 1, inspectionIntervalMonths: 24, inspectionIntervalHours: 150 }, 129 * HOUR);
+
+    expect(status.inspectionWarning).to.equal(false);
+    expect(status.airtimeUntilDue).to.equal(21 * HOUR);
+  });
+
+  it('reports due instead of warning when the limit is exceeded', () => {
+    stubInspections([ {
+      id: 10,
+      gliderId: 1,
+      date: Util.addMonths(Util.today(), -24),
+      airtimeAtInspection: 0
+    } ]);
+
+    const status = GliderModel.getInspectionStatus({ id: 1, inspectionIntervalMonths: 24, inspectionIntervalHours: 150 }, 160 * HOUR);
+
+    expect(status.inspectionDue).to.equal(true);
+    expect(status.inspectionWarning).to.equal(false);
+    expect(status.inspectionStatus).to.equal('due');
+    expect(status.inspectionDueReason).to.contain('time limit exceeded');
+    expect(status.inspectionDueReason).to.contain('airtime limit exceeded');
+    expect(status.inspectionSignature).to.contain(':due');
   });
 
   it('is due by airtime when there are no inspections and the limit is reached', () => {
