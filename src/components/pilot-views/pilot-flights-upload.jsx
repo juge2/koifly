@@ -228,6 +228,7 @@ export default class PilotFlightsUpload extends React.Component {
                     <li>"longitude" – site coordinates;</li>
                     <li>"glider" – name of the glider;</li>
                     <li>"remarks"</li>
+                    <li>"tags" – optional tags separated by commas or semicolons, e.g. "holiday; coastal"</li>
                   </ul>
                   Each line must have "date" value, other column values are optional.
                 </div>

@@ -21,6 +21,7 @@ import NavigationMenu from '../common/menu/navigation-menu';
 import navigationService from '../../services/navigation-service';
 import RemarksRow from '../common/section/remarks-row';
 import RowContent from '../common/section/row-content';
+import TagsValue from '../common/section/tags-value';
 import { saveAs } from 'file-saver';
 import Section from '../common/section/section';
 import SectionLoader from '../common/section/section-loader';
@@ -589,6 +590,13 @@ export default class FlightView extends React.Component {
           </SectionTitle>
 
           {this.renderFlightMetrics()}
+
+          <SectionRow>
+            <RowContent
+              label='Tags:'
+              value={<TagsValue tags={this.state.item.tags}/>}
+            />
+          </SectionRow>
 
           <RemarksRow value={this.state.item.remarks}/>
 

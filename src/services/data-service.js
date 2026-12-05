@@ -17,7 +17,8 @@ const DataService = function() {
     sites: null,
     gliders: null,
     gliderInspections: null,
-    buddies: null
+    buddies: null,
+    tagSuggestions: null
   };
 };
 
@@ -413,6 +414,11 @@ DataService.prototype.populateStore = function(serverResponse) {
   // If we got a valid response, there were no errors
   this.loadingError = null;
 
+  // Suggestion pools have no record ids, so keep them outside addItems.
+  if (serverResponse.tagSuggestions) {
+    this.store.tagSuggestions = serverResponse.tagSuggestions;
+  }
+
   // If we got new data, update front-end store
   if (this.lastModified === null ||
     this.lastModified < serverResponse.lastModified
@@ -431,6 +437,10 @@ DataService.prototype.populateStore = function(serverResponse) {
         (serverResponse[key] || []).forEach(item => {
           this.store.buddies[item.id] = item;
         });
+        return;
+      }
+
+      if (key === 'tagSuggestions') {
         return;
       }
 

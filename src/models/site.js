@@ -1,6 +1,7 @@
 import Altitude from '../utils/altitude';
 import BaseModel from './base-model';
 import Util from '../utils/util';
+import { normalizeTags } from '../utils/tags';
 
 
 let SiteModel = {
@@ -61,6 +62,12 @@ let SiteModel = {
         maxLength: 10000,
         field: 'Remarks'
       }
+    },
+    tags: {
+      method: 'tags',
+      rules: {
+        field: 'Tags'
+      }
     }
   },
 
@@ -97,6 +104,7 @@ let SiteModel = {
         launchAltitude: Altitude.getAltitudeInPilotUnits(site.launchAltitude),
         altitudeUnit: Altitude.getUserAltitudeUnit(),
         launchType: site.launchType,
+        tags: normalizeTags(site.tags),
         latLng: latLng,
         coordinates: Util.coordinatesToString(latLng)
       };
@@ -133,6 +141,7 @@ let SiteModel = {
       flightNum: flightStats.total,
       flightNumThisYear: flightStats.thisYear,
       remarks: site.remarks,
+      tags: normalizeTags(site.tags),
       pilotName: site.pilotName,
       pilotId: site.pilotId
     };
@@ -168,6 +177,7 @@ let SiteModel = {
       altitudeUnit: Altitude.getUserAltitudeUnit(),
       launchType: site.launchType,
       remarks: site.remarks,
+      tags: normalizeTags(site.tags),
       pilotId: site.pilotId
     };
   },
@@ -191,7 +201,8 @@ let SiteModel = {
       launchAltitude: '',
       altitudeUnit: Altitude.getUserAltitudeUnit(),
       launchType: 'foot',
-      remarks: ''
+      remarks: '',
+      tags: []
     };
   },
 
@@ -212,7 +223,8 @@ let SiteModel = {
       name: newSite.name,
       location: newSite.location,
       launchType: newSite.launchType,
-      remarks: newSite.remarks
+      remarks: newSite.remarks,
+      tags: normalizeTags(newSite.tags)
     };
 
     const latLng = newSite.coordinates ? Util.stringToCoordinates(newSite.coordinates) : { lat: null, lng: null };

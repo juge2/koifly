@@ -2,6 +2,7 @@ import BaseModel from './base-model';
 import dataService from '../services/data-service';
 import GliderInspectionModel from './glider-inspection';
 import Util from '../utils/util';
+import { normalizeTags } from '../utils/tags';
 
 
 // Show a warning this long before an inspection is actually due.
@@ -122,6 +123,12 @@ let GliderModel = {
         defaultVal: '',
         maxLength: 10000,
         field: 'Remarks'
+      }
+    },
+    tags: {
+      method: 'tags',
+      rules: {
+        field: 'Tags'
       }
     }
   },
@@ -305,7 +312,8 @@ let GliderModel = {
         inspectionDue: inspection.inspectionDue,
         inspectionDueReason: inspection.inspectionDueReason,
         inspectionSignature: inspection.inspectionSignature,
-        nextInspectionDate: inspection.nextDueDate
+        nextInspectionDate: inspection.nextDueDate,
+        tags: normalizeTags(glider.tags)
       };
     });
   },
@@ -350,6 +358,7 @@ let GliderModel = {
       inspectionIntervalMonths: inspection.inspectionIntervalMonths,
       inspectionIntervalHours: inspection.inspectionIntervalHours,
       inspection: inspection,
+      tags: normalizeTags(glider.tags),
       pilotName: glider.pilotName,
       pilotId: glider.pilotId
     };
@@ -391,7 +400,8 @@ let GliderModel = {
       buyDate: glider.buyDate || '',
       manufactureDate: glider.manufactureDate || '',
       serialNumber: glider.serialNumber || '',
-      remarks: glider.remarks
+      remarks: glider.remarks,
+      tags: normalizeTags(glider.tags)
     };
   },
 
@@ -420,7 +430,8 @@ let GliderModel = {
       buyDate: '',
       manufactureDate: '',
       serialNumber: '',
-      remarks: ''
+      remarks: '',
+      tags: []
     };
   },
 
@@ -449,7 +460,8 @@ let GliderModel = {
       buyDate: newGlider.buyDate || null,
       manufactureDate: newGlider.manufactureDate || null,
       serialNumber: newGlider.serialNumber || null,
-      remarks: newGlider.remarks
+      remarks: newGlider.remarks,
+      tags: normalizeTags(newGlider.tags)
     };
   },
 

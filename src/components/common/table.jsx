@@ -3,6 +3,7 @@ import { arrayOf, bool, element, func, number, object, oneOfType, shape, string 
 import orderBy from 'lodash.orderby';
 import ColumnFilter from './column-filter';
 import Util from '../../utils/util';
+import { normalizeTags } from '../../utils/tags';
 
 require('./table.less');
 
@@ -26,6 +27,13 @@ export function getFilteredRows(rows, columns, columnFilters) {
       const dataKey = column.sortingKey || column.key;
       const selected = Array.isArray(filterValue) ? filterValue : [ filterValue ];
       filtered = filtered.filter(row => selected.includes(String(row[dataKey])));
+    } else if (column.filter.type === 'tags') {
+      const dataKey = column.sortingKey || column.key;
+      const selected = (Array.isArray(filterValue) ? filterValue : [ filterValue ])
+        .map(tag => String(tag).toLowerCase());
+      filtered = filtered.filter(row => {
+        return normalizeTags(row[dataKey]).some(tag => selected.includes(tag.toLowerCase()));
+      });
     } else if (column.filter.type === 'range') {
       const dataKey = column.sortingKey || column.key;
       filtered = filtered.filter(row => {
@@ -209,10 +217,11 @@ export default class Table extends React.Component {
     const rowNodes = sortedRows.map(row => {
       const rowToDisplay = [];
       for (let i = 0; i < visibleColumns.length; i++) {
-        const columnKey = visibleColumns[i].key;
+        const column = visibleColumns[i];
+        const columnKey = column.key;
         rowToDisplay.push(
           <td key={'cell-' + row.id + '-' + columnKey}>
-            {Util.formatText(row[columnKey])}
+            {column.renderCell ? column.renderCell(row) : Util.formatText(row[columnKey])}
           </td>
         );
       }
@@ -250,7 +259,8 @@ Table.propTypes = {
     defaultSortingDirection: bool.isRequired,
     sortingKey: string,
     filter: object,
-    icon: element
+    icon: element,
+    renderCell: func
   })).isRequired,
   columnFilters: object,
   onColumnFilterChange: func,

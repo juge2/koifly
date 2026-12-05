@@ -4,6 +4,7 @@ import db from '../sequelize-db';
 import errorMessages from '../../errors/error-messages';
 import isUnique from '../validation-helpers/is-unique';
 import ormConstants from '../../constants/orm-constants';
+import { normalizeTags } from '../../utils/tags';
 
 import Pilot from './pilots';
 
@@ -131,6 +132,13 @@ const Glider = db.define(
       }
     },
 
+    tags: {
+      type: Sequelize.JSON,
+      allowNull: true,
+      defaultValue: null,
+      comment: 'Pilot-defined tags (JSON array of strings)'
+    },
+
     see: {
       type: Sequelize.BOOLEAN,
       allowNull: false,
@@ -162,6 +170,16 @@ const Glider = db.define(
     },
 
     hooks: {
+      afterFind: function(result) {
+        const records = Array.isArray(result) ? result : [ result ];
+        records.forEach(record => {
+          const values = record && (record.dataValues || record);
+          if (values && typeof values.tags === 'string') {
+            values.tags = normalizeTags(values.tags);
+          }
+        });
+      },
+
       beforeValidate: function(instance, options) {
         const errorMsg = errorMessages.DOUBLE_VALUE.replace('%field', 'Glider');
         return isUnique(Glider, instance, 'name', errorMsg, options.transaction);

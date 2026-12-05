@@ -36,6 +36,11 @@ const metricIconStyleOptions = [
   { value: 'monochrome', text: 'Monochrome' }
 ];
 
+const tagScopeOptions = [
+  { value: 'global', text: 'Global — share tags with other pilots' },
+  { value: 'personal', text: 'Personal — keep tags to myself' }
+];
+
 
 export default class PilotEditView extends React.Component {
   constructor() {
@@ -49,6 +54,7 @@ export default class PilotEditView extends React.Component {
       excludeTowClimb: null,
       metricIconStyle: null,
       mapProvider: null,
+      tagScope: null,
       hours: null,
       minutes: null
     };
@@ -420,12 +426,24 @@ export default class PilotEditView extends React.Component {
                 onBlur={this.handleInputBlur}
               />
             </SectionRow>
-            <SectionRow isLast={true}>
+            <SectionRow>
               <DropdownInput
                 selectedValue={this.state.item.metricIconStyle}
                 options={metricIconStyleOptions}
                 labelText='Metric icons:'
                 inputName='metricIconStyle'
+                onChangeFunc={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+            <SectionRow isLast={true}>
+              <DropdownInput
+                selectedValue={this.state.item.tagScope}
+                options={tagScopeOptions}
+                labelText='Tags:'
+                inputName='tagScope'
+                noSort={true}
                 onChangeFunc={this.handleInputChange}
                 onFocus={this.handleInputFocus}
                 onBlur={this.handleInputBlur}

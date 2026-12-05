@@ -18,6 +18,7 @@ import Section from '../common/section/section';
 import SectionLoader from '../common/section/section-loader';
 import Table, { getFilteredRows } from '../common/table';
 import Util from '../../utils/util';
+import TagsValue from '../common/section/tags-value';
 import View from '../common/view';
 
 require('./flight-list-view.less');
@@ -298,6 +299,13 @@ export default class FlightListView extends React.Component {
         sortingKey: 'xcDistance',
         filter: { type: 'range' },
         icon: <MetricIcon name='xcDistance' size='small'/>
+      },
+      {
+        key: 'tags',
+        label: 'Tags',
+        defaultSortingDirection: true,
+        filter: { type: 'tags' },
+        renderCell: row => <TagsValue tags={row.tags}/>
       },
       {
         key: 'xcCategory',

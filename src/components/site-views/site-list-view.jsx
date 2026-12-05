@@ -12,6 +12,7 @@ import Section from '../common/section/section';
 import SectionLoader from '../common/section/section-loader';
 import SiteModel from '../../models/site';
 import Table from '../common/table';
+import TagsValue from '../common/section/tags-value';
 import View from '../common/view';
 
 require('./site-list-view.less');
@@ -146,6 +147,13 @@ export default class SiteListView extends React.Component {
         label: 'Launch',
         defaultSortingDirection: true,
         filter: { type: 'select' }
+      },
+      {
+        key: 'tags',
+        label: 'Tags',
+        defaultSortingDirection: true,
+        filter: { type: 'tags' },
+        renderCell: row => <TagsValue tags={row.tags}/>
       }
     ];
 

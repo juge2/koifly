@@ -2,6 +2,7 @@ import React from 'react';
 import { arrayOf, bool, func, object, oneOfType, string } from 'prop-types';
 import orderBy from 'lodash.orderby';
 import { filterBySearch } from '../../utils/search';
+import { normalizeTags } from '../../utils/tags';
 
 
 const DAY_MS = 86400000;
@@ -324,24 +325,102 @@ export default class ColumnFilter extends React.Component {
     return filterBySearch(this.getSelectOptions(), this.state.search);
   }
 
+  getTagOptions() {
+    const { column, rows } = this.props;
+    const dataKey = column.sortingKey || column.key;
+    const seen = {};
+    const values = [];
+
+    rows.forEach(row => {
+      normalizeTags(row[dataKey]).forEach(tag => {
+        const key = tag.toLowerCase();
+        if (!seen[key]) {
+          seen[key] = true;
+          values.push(tag);
+        }
+      });
+    });
+
+    const sorted = values.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    return filterBySearch(sorted, this.state.search);
+  }
+
+  isSelectedTag(value, tag) {
+    if (!Array.isArray(value)) {
+      return false;
+    }
+    const key = tag.toLowerCase();
+    return value.some(selected => selected.toLowerCase() === key);
+  }
+
+  toggleTag(tag) {
+    const selected = Array.isArray(this.props.value) ? this.props.value.slice() : [];
+    const index = selected.findIndex(item => item.toLowerCase() === tag.toLowerCase());
+
+    if (index === -1) {
+      selected.push(tag);
+    } else {
+      selected.splice(index, 1);
+    }
+
+    this.emitChange(selected.length ? selected : 'All');
+  }
+
+  renderSearch() {
+    return (
+      <div className='filter-search'>
+        <input
+          type='search'
+          className='filter-search-input'
+          value={this.state.search}
+          placeholder='Search…'
+          aria-label='Search filter values'
+          autoFocus={!this.props.isInline}
+          onClick={e => e.stopPropagation()}
+          onChange={e => this.setState({ search: e.target.value })}
+        />
+      </div>
+    );
+  }
+
+  renderTags() {
+    const { value } = this.props;
+    const options = this.getTagOptions();
+
+    return (
+      <div className='filter-select'>
+        {this.renderSearch()}
+        <div
+          className={'filter-option' + ((value === 'All' || !value) ? ' active' : '')}
+          onClick={() => this.emitChange('All')}
+        >
+          <input type='checkbox' checked={value === 'All' || !value} readOnly={true} />
+          All
+        </div>
+        {options.length === 0 && (
+          <div className='filter-no-results'>No matches</div>
+        )}
+        {options.map(tag => (
+          <div
+            key={tag.toLowerCase()}
+            className={'filter-option' + (this.isSelectedTag(value, tag) ? ' active' : '')}
+            onClick={() => this.toggleTag(tag)}
+          >
+            <input type='checkbox' checked={this.isSelectedTag(value, tag)} readOnly={true} />
+            {tag}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   renderSelect() {
-    const { value, currentPilotName, isInline } = this.props;
+    const { value, currentPilotName } = this.props;
     const options = this.getFilteredSelectOptions();
 
     return (
       <div className='filter-select'>
-        <div className='filter-search'>
-          <input
-            type='search'
-            className='filter-search-input'
-            value={this.state.search}
-            placeholder='Search…'
-            aria-label='Search filter values'
-            autoFocus={!isInline}
-            onClick={e => e.stopPropagation()}
-            onChange={e => this.setState({ search: e.target.value })}
-          />
-        </div>
+        {this.renderSearch()}
         <div
           className={'filter-option' + ((value === 'All' || !value) ? ' active' : '')}
           onClick={() => this.emitChange('All')}
@@ -587,6 +666,7 @@ export default class ColumnFilter extends React.Component {
       return (
         <div className='column-filter-inline'>
           {column.filter.type === 'select' && this.renderSelect()}
+          {column.filter.type === 'tags' && this.renderTags()}
           {column.filter.type === 'range' && (this.isDateRange() ? this.renderRangeDate() : this.renderRange())}
         </div>
       );
@@ -630,6 +710,7 @@ export default class ColumnFilter extends React.Component {
               </svg>
             </button>
             {column.filter.type === 'select' && this.renderSelect()}
+            {column.filter.type === 'tags' && this.renderTags()}
             {column.filter.type === 'range' && (this.isDateRange() ? this.renderRangeDate() : this.renderRange())}
           </div>
         )}

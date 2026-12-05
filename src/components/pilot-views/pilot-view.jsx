@@ -386,10 +386,19 @@ export default class PilotView extends React.Component {
             />
           </SectionRow>
 
-          <SectionRow isLast={true}>
+          <SectionRow>
             <RowContent
               label='Metric icons:'
               value={this.state.pilot.metricIconStyle === 'monochrome' ? 'Monochrome' : 'Colored'}
+            />
+          </SectionRow>
+
+          <SectionRow isMobileLast={true}>
+            <RowContent
+              label='Tags:'
+              value={this.state.pilot.tagScope === 'personal'
+                ? 'Personal — only my tags'
+                : 'Global — shared with other pilots'}
             />
           </SectionRow>
 

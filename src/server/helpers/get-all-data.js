@@ -1,5 +1,6 @@
 import errorTypes from '../../errors/error-types';
 import getPilotValuesForFrontend from './get-pilot-values';
+import getTagSuggestions from './tag-suggestions';
 import KoiflyError from '../../errors/error';
 import ormConstants from '../../constants/orm-constants';
 import Sequelize from 'sequelize';
@@ -95,9 +96,12 @@ function finalizeResult(result, maxLastModified, pilot, ownFlights) {
     daysSinceLastFlight
   };
   
-  result.lastModified = maxLastModified;
-  result.pilot = { ...pilotValues, ...pilotStats };
-  return result;
+  return getTagSuggestions().then(tagSuggestions => {
+    result.tagSuggestions = tagSuggestions;
+    result.lastModified = maxLastModified;
+    result.pilot = { ...pilotValues, ...pilotStats };
+    return result;
+  });
 }
 
 

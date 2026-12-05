@@ -6,6 +6,8 @@ import errorTypes from '../../errors/error-types';
 import KoiflyError from '../../errors/error';
 import normalizeError from '../../errors/normalize-error';
 import ormConstants from '../../constants/orm-constants';
+import { normalizeTags, validateTags } from '../../utils/tags';
+import { invalidateTagSuggestions } from '../helpers/tag-suggestions';
 
 import Glider from '../../orm/models/gliders';
 import Flight from '../../orm/models/flights';
@@ -33,6 +35,7 @@ const Converter = require('csvtojson').Converter;
  * @property {number} longitude – Site coordinates longitude.
  * @property {string} glider – Name of a glider.
  * @property {string} remarks
+ * @property {string} tags – Optional comma/semicolon separated list.
  *
  * @typedef {Object} SuccessCounts
  * @property {number} flightsNum
@@ -99,6 +102,7 @@ function importFlightsHandler(request) {
       });
     })
     .then(() => {
+      invalidateTagSuggestions();
       return JSON.stringify(counts);
     })
     .catch(error => {
@@ -225,6 +229,15 @@ function saveRow(row, rowIndex, pilotId, glidersHashMap, sitesHashMap, validatio
   const newSite = composeSite(row, pilotId, altitudeUnit);
   const newGlider = composeGlider(row, pilotId);
 
+  const tagsError = validateTags(newFlight.tags);
+  if (tagsError) {
+    validationErrors.push({
+      row: rowIndex + 1,
+      error: new KoiflyError(errorTypes.VALIDATION_ERROR, tagsError)
+    });
+    return Promise.resolve();
+  }
+
   return saveGlider(newGlider, glidersHashMap, transactionId)
     .catch(error => saveValidationError(error, rowIndex, validationErrors))
     .then(glider => {
@@ -287,6 +300,7 @@ function composeFlight(row, pilotId, glidersHashMap, sitesHashMap, altitudeUnit)
     airtime: row.airtime,
     altitude: Altitude.convertAltitudeToMeters(row.altitude || 0, altitudeUnit),
     remarks: row.remarks,
+    tags: normalizeTags(row.tags),
     pilotId: pilotId,
     gliderId: gliderId,
     siteId: siteId

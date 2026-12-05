@@ -1,5 +1,6 @@
 import errorMessages from '../errors/error-messages';
 import Util from './util';
+import { MAX_TAGS, MAX_TAG_LENGTH, normalizeTags } from './tags';
 
 
 const Validation = {
@@ -103,6 +104,27 @@ const Validation = {
       // If quality control failed
       if (errorElements.length) {
         return `${rules.field} must be${errorElements.join(',')}`;
+      }
+
+      return null;
+    },
+
+
+    /**
+     * Checks tag count and per-tag length
+     * @param {object} formData - data from html form { fieldName: userInput }
+     * @param {string} fieldName
+     * @returns {string|null} - error message or null if validation passed
+     */
+    tags(formData, fieldName) {
+      const tags = normalizeTags(formData[fieldName]);
+
+      if (tags.length > MAX_TAGS) {
+        return `Tags cannot have more than ${MAX_TAGS} items.`;
+      }
+
+      if (tags.some(tag => tag.length > MAX_TAG_LENGTH)) {
+        return `Each tag must be at most ${MAX_TAG_LENGTH} characters long.`;
       }
 
       return null;

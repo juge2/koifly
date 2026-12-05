@@ -14,6 +14,7 @@ import Section from '../common/section/section';
 import SectionLoader from '../common/section/section-loader';
 import Table from '../common/table';
 import Util from '../../utils/util';
+import TagsValue from '../common/section/tags-value';
 import View from '../common/view';
 
 require('./glider-list-view.less');
@@ -158,6 +159,13 @@ export default class GliderListView extends React.Component {
         label: 'Serial number',
         defaultSortingDirection: true,
         filter: { type: 'select' }
+      },
+      {
+        key: 'tags',
+        label: 'Tags',
+        defaultSortingDirection: true,
+        filter: { type: 'tags' },
+        renderCell: row => <TagsValue tags={row.tags}/>
       },
       {
         key: 'formattedManufactureDate',

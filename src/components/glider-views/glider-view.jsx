@@ -12,6 +12,7 @@ import NavigationMenu from '../common/menu/navigation-menu';
 import navigationService from '../../services/navigation-service';
 import RemarksRow from '../common/section/remarks-row';
 import RowContent from '../common/section/row-content';
+import TagsValue from '../common/section/tags-value';
 import Section from '../common/section/section';
 import SectionLoader from '../common/section/section-loader';
 import SectionRow from '../common/section/section-row';
@@ -179,6 +180,10 @@ export default class GliderView extends React.Component {
 
           <SectionRow>
             <RowContent label='Buy date:' value={Util.formatText(Util.formatDate(this.state.item.buyDate))}/>
+          </SectionRow>
+
+          <SectionRow>
+            <RowContent label='Tags:' value={<TagsValue tags={this.state.item.tags}/>}/>
           </SectionRow>
 
           <SectionTitle isSubtitle={true}>

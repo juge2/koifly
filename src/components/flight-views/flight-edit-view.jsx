@@ -21,6 +21,8 @@ import NavigationMenu from '../common/menu/navigation-menu';
 import navigationService from '../../services/navigation-service';
 import Notice from '../common/notice/notice';
 import RemarksInput from '../common/inputs/remarks-input';
+import TagsInput from '../common/inputs/tags-input';
+import TagService from '../../services/tag-service';
 import Section from '../common/section/section';
 import SectionLoader from '../common/section/section-loader';
 import SectionRow from '../common/section/section-row';
@@ -43,6 +45,7 @@ export default class FlightEditView extends React.Component {
       airtime: null,
       gliderId: null,
       remarks: null,
+      tags: null,
       hours: null,
       minutes: null
     };
@@ -87,9 +90,9 @@ export default class FlightEditView extends React.Component {
 
     const isNewFlight = !this.props.match.params.id;
 
-    // Keep the form (including the uploaded IGC) when unrelated store data
-    // changes while a new flight is being edited.
-    if (isNewFlight && this.state.item !== null) {
+    // Keep the current form (including uploaded IGC and unsaved edits) when
+    // unrelated store data changes while the flight is being edited.
+    if (this.state.item !== null) {
       return;
     }
 
@@ -581,6 +584,19 @@ export default class FlightEditView extends React.Component {
                 onChangeFunc={(inputName, inputValue) => {
                   this.handleInputChange(inputName, inputValue === '0' ? null : inputValue);
                 }}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+
+            <SectionRow>
+              <TagsInput
+                tags={this.state.item.tags}
+                suggestions={TagService.getSuggestions(FlightModel.keys.plural)}
+                labelText='Tags:'
+                inputName='tags'
+                errorMessage={this.state.validationErrors.tags}
+                onChange={this.handleInputChange}
                 onFocus={this.handleInputFocus}
                 onBlur={this.handleInputBlur}
               />

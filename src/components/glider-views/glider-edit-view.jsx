@@ -14,6 +14,8 @@ import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
 import navigationService from '../../services/navigation-service';
 import RemarksInput from '../common/inputs/remarks-input';
+import TagsInput from '../common/inputs/tags-input';
+import TagService from '../../services/tag-service';
 import Section from '../common/section/section';
 import SectionLoader from '../common/section/section-loader';
 import SectionRow from '../common/section/section-row';
@@ -41,7 +43,8 @@ export default class GliderEditView extends React.Component {
       buyDate: null,
       manufactureDate: null,
       serialNumber: null,
-      remarks: null
+      remarks: null,
+      tags: null
     };
 
     this.state = {
@@ -511,6 +514,19 @@ export default class GliderEditView extends React.Component {
                 inputName='inspectionIntervalHours'
                 isNumber={true}
                 errorMessage={this.state.validationErrors.inspectionIntervalHours}
+                onChange={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+
+            <SectionRow>
+              <TagsInput
+                tags={this.state.item.tags}
+                suggestions={TagService.getSuggestions(GliderModel.keys.plural)}
+                labelText='Tags:'
+                inputName='tags'
+                errorMessage={this.state.validationErrors.tags}
                 onChange={this.handleInputChange}
                 onFocus={this.handleInputFocus}
                 onBlur={this.handleInputBlur}

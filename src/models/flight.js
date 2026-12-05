@@ -5,6 +5,7 @@ import Distance from '../utils/distance';
 import GliderModel from './glider';
 import SiteModel from './site';
 import Util from '../utils/util';
+import { normalizeTags } from '../utils/tags';
 
 
 let FlightModel = {
@@ -62,6 +63,12 @@ let FlightModel = {
         maxLength: 10000,
         field: 'Remarks'
       }
+    },
+    tags: {
+      method: 'tags',
+      rules: {
+        field: 'Tags'
+      }
     }
   },
 
@@ -116,6 +123,7 @@ let FlightModel = {
         thermalGainAvg: (flight.thermalGainAvg !== null && flight.thermalGainAvg !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainAvg) : null,
         thermalGainMax: (flight.thermalGainMax !== null && flight.thermalGainMax !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainMax) : null,
         pilotName: flight.pilotName,
+        tags: normalizeTags(flight.tags),
         createdAt: flight.createdAt
       };
     });
@@ -183,6 +191,7 @@ let FlightModel = {
       thermalGainAvg: (flight.thermalGainAvg !== null && flight.thermalGainAvg !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainAvg) : null,
       thermalGainMax: (flight.thermalGainMax !== null && flight.thermalGainMax !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainMax) : null,
       remarks: flight.remarks,
+      tags: normalizeTags(flight.tags),
       igc: flight.igc,
       igcFileName: flight.igcFileName,
       terrainProfile: flight.terrainProfile || null,
@@ -231,6 +240,7 @@ let FlightModel = {
       hours: hoursMinutes.hours ? hoursMinutes.hours.toString() : '',
       minutes: hoursMinutes.minutes ? hoursMinutes.minutes.toString() : '',
       remarks: flight.remarks,
+      tags: normalizeTags(flight.tags),
       igc: flight.igc,
       igcFileName: flight.igcFileName,
       maxAltitude: flight.maxAltitude !== null && flight.maxAltitude !== undefined ? Altitude.getAltitudeInPilotUnits(flight.maxAltitude) : null,
@@ -272,6 +282,7 @@ let FlightModel = {
       hours: '',
       minutes: '',
       remarks: '',
+      tags: [],
       igc: null,
       igcFileName: null
     };
@@ -297,6 +308,7 @@ let FlightModel = {
       gliderId: (newFlight.gliderId === null) ? null : parseInt(newFlight.gliderId),
       airtime: parseInt(newFlight.hours) * 60 + parseInt(newFlight.minutes),
       remarks: newFlight.remarks,
+      tags: normalizeTags(newFlight.tags),
       igc: newFlight.igc,
       igcFileName: newFlight.igcFileName
     };
@@ -579,12 +591,20 @@ let FlightModel = {
   },
 
   _getStoreVersion(storeContent) {
-    // Use a simple version based on store size and last item's updatedAt
+    // Use the latest update across all records, not just the last key: editing
+    // an old flight must also invalidate the cached list.
     const keys = Object.keys(storeContent);
     if (keys.length === 0) return 'empty';
-    const lastKey = keys[keys.length - 1];
-    const lastItem = storeContent[lastKey];
-    return `${keys.length}:${lastItem?.updatedAt || ''}`;
+
+    let latestUpdatedAt = '';
+    keys.forEach(key => {
+      const updatedAt = storeContent[key] && storeContent[key].updatedAt;
+      if (updatedAt && updatedAt > latestUpdatedAt) {
+        latestUpdatedAt = updatedAt;
+      }
+    });
+
+    return `${keys.length}:${latestUpdatedAt}`;
   }
 };
 

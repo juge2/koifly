@@ -104,6 +104,13 @@ const Pilot = db.define(
       validate: { isIn: [ ['google', 'cesium'] ] }
     },
 
+    tagScope: {
+      type: Sequelize.ENUM('global', 'personal'), // eslint-disable-line new-cap
+      allowNull: false,
+      defaultValue: 'global',
+      validate: { isIn: [ ['global', 'personal'] ] }
+    },
+
     token: {
       type: Sequelize.STRING(64), // eslint-disable-line new-cap
       allowNull: true,

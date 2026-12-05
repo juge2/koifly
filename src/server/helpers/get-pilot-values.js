@@ -14,6 +14,7 @@ export default function getPilotValuesForFrontend(pilot) {
     excludeTowClimb: pilot.get('excludeTowClimb'),
     metricIconStyle: pilot.get('metricIconStyle'),
     mapProvider: pilot.get('mapProvider'),
+    tagScope: pilot.get('tagScope') || 'global',
     updatedAt: pilot.get('updatedAt'),
     isActivated: pilot.get('isActivated') // true / false
   };

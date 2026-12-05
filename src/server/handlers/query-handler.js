@@ -2,6 +2,7 @@
 /* since I define helpers functions which are not invoked in this file  */
 import db from '../../orm/sequelize-db';
 import { ensureTerrainProfile } from '../helpers/terrain-profile';
+import { invalidateTagSuggestions } from '../helpers/tag-suggestions';
 import errorTypes from '../../errors/error-types';
 import getAllData from '../helpers/get-all-data';
 import getFlightMetrics from '../helpers/get-flight-metrics';
@@ -16,6 +17,7 @@ import GliderInspection from '../../orm/models/glider-inspections';
 import Pilot from '../../orm/models/pilots';
 import Site from '../../orm/models/sites';
 import xcScoringService from '../../services/xc-scoring-service';
+import { normalizeTags } from '../../utils/tags';
 
 /**
  * Saves data in case of POST request
@@ -61,6 +63,8 @@ function queryHandler(request) {
             throw normalizeError(error, errorTypes.DB_WRITE_ERROR);
           })
           .then(() => {
+            // Saved tags or the tag scope may have changed the shared pools.
+            invalidateTagSuggestions();
             // Get all data from the DB since lastModified
             return getAllData(pilot, requestPayload.lastModified);
           });
@@ -121,6 +125,7 @@ function saveFlight(data, pilot) {
     airtime: data.airtime,
     gliderId: data.gliderId,
     remarks: data.remarks,
+    tags: normalizeTags(data.tags),
     igc: data.igc,
     igcFileName: data.igcFileName
   };
@@ -264,6 +269,7 @@ function saveSite(data, pilotId) {
       lat: data.lat,
       lng: data.lng,
       remarks: data.remarks,
+      tags: normalizeTags(data.tags),
       launchType: data.launchType
     };
   }
@@ -340,7 +346,8 @@ function saveGlider(data, pilotId) {
       buyDate: data.buyDate,
       manufactureDate: data.manufactureDate,
       serialNumber: data.serialNumber,
-      remarks: data.remarks
+      remarks: data.remarks,
+      tags: normalizeTags(data.tags)
     };
   }
 
@@ -499,6 +506,11 @@ function savePilotInfo(data, pilot) {
     ? data.mapProvider
     : previousMapProvider;
 
+  const previousTagScope = pilot.tagScope || 'global';
+  const tagScope = (data.tagScope === 'global' || data.tagScope === 'personal')
+    ? data.tagScope
+    : previousTagScope;
+
   // Make sure that we updating the information that user is allowed to update
   data = {
     userName: data.userName,
@@ -508,7 +520,8 @@ function savePilotInfo(data, pilot) {
     distanceUnit: data.distanceUnit,
     excludeTowClimb,
     metricIconStyle,
-    mapProvider
+    mapProvider,
+    tagScope
   };
 
   return pilot

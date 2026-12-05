@@ -5,6 +5,7 @@ import errorMessages from '../../errors/error-messages';
 import isDate from '../validation-helpers/is-date';
 import isValidId from '../validation-helpers/is-valid-id';
 import ormConstants from '../../constants/orm-constants';
+import { normalizeTags } from '../../utils/tags';
 
 import Pilot from './pilots';
 import Site from './sites';
@@ -85,6 +86,13 @@ const Flight = db.define(
           msg: errorMessages.MAX_LENGTH.replace('%field', 'Remarks').replace('%max', '10000')
         }
       }
+    },
+
+    tags: {
+      type: Sequelize.JSON,
+      allowNull: true,
+      defaultValue: null,
+      comment: 'Pilot-defined tags (JSON array of strings)'
     },
 
     igc: {
@@ -296,14 +304,20 @@ const Flight = db.define(
         const records = Array.isArray(result) ? result : [ result ];
         records.forEach(record => {
           const values = record && (record.dataValues || record);
-          if (!values || typeof values.terrainProfile !== 'string') {
+          if (!values) {
             return;
           }
 
-          try {
-            values.terrainProfile = JSON.parse(values.terrainProfile);
-          } catch (e) {
-            values.terrainProfile = null;
+          if (typeof values.terrainProfile === 'string') {
+            try {
+              values.terrainProfile = JSON.parse(values.terrainProfile);
+            } catch (e) {
+              values.terrainProfile = null;
+            }
+          }
+
+          if (typeof values.tags === 'string') {
+            values.tags = normalizeTags(values.tags);
           }
         });
       },

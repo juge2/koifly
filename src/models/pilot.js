@@ -76,6 +76,7 @@ let PilotModel = {
       excludeTowClimb: pilot.excludeTowClimb,
       metricIconStyle: pilot.metricIconStyle || 'colored',
       mapProvider: pilot.mapProvider || 'google',
+      tagScope: pilot.tagScope || 'global',
       daysSinceLastFlight: pilot.daysSinceLastFlight
     };
   },
@@ -106,6 +107,7 @@ let PilotModel = {
       excludeTowClimb: pilot.excludeTowClimb ? 'true' : 'false',
       metricIconStyle: pilot.metricIconStyle || 'colored',
       mapProvider: pilot.mapProvider || 'google',
+      tagScope: pilot.tagScope || 'global',
       hours: hoursMinutes.hours ? hoursMinutes.hours.toString() : '',
       minutes: hoursMinutes.minutes ? hoursMinutes.minutes.toString() : ''
     };
@@ -130,7 +132,8 @@ let PilotModel = {
       distanceUnit: newPilotInfo.distanceUnit,
       excludeTowClimb: newPilotInfo.excludeTowClimb === true || newPilotInfo.excludeTowClimb === 'true',
       metricIconStyle: newPilotInfo.metricIconStyle === 'monochrome' ? 'monochrome' : 'colored',
-      mapProvider: newPilotInfo.mapProvider || 'google'
+      mapProvider: newPilotInfo.mapProvider || 'google',
+      tagScope: newPilotInfo.tagScope === 'personal' ? 'personal' : 'global'
     };
   },
 
