@@ -38,6 +38,17 @@ describe('TagService', () => {
     expect(TagService.getSuggestions('sites')).to.deep.equal([ 'own-tag' ]);
   });
 
+  it('includes extra built-in suggestions in personal scope', () => {
+    setStore(
+      { id: 2, tagScope: 'personal' },
+      [ { id: 1, pilotId: 2, tags: [ 'own-tag' ] } ],
+      { sites: [ 'global-tag' ] }
+    );
+
+    expect(TagService.getSuggestions('sites', [ 'sled ride' ]))
+      .to.deep.equal([ 'own-tag', 'sled ride' ]);
+  });
+
   it('adds the shared pool in global scope', () => {
     setStore(
       { id: 2, tagScope: 'global' },

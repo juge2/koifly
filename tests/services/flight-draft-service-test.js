@@ -16,8 +16,7 @@ describe('FlightDraftService', () => {
         siteId: 0
       },
       takeoffCoords: '45.1 6.2',
-      showNewSiteNotice: true,
-      isSledRide: false
+      showNewSiteNotice: true
     });
   };
 

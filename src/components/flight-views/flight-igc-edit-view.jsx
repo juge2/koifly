@@ -21,6 +21,7 @@ import SectionLoader from '../common/section/section-loader';
 import SectionRow from '../common/section/section-row';
 import SectionTitle from '../common/section/section-title';
 import Util from '../../utils/util';
+import { normalizeTags } from '../../utils/tags';
 import View from '../common/view';
 
 require('./flight-igc-edit-view.less');
@@ -754,6 +755,10 @@ export default class FlightIgcEditView extends React.Component {
       .then(parsedIgc => {
         const item = this.state.item;
         const hoursMinutes = Util.getHoursMinutes(parsedIgc.airtime);
+        const tags = normalizeTags(item.tags);
+        const nextTags = parsedIgc.isSledRide
+          ? normalizeTags(tags.concat('sled ride'))
+          : tags;
         const newItem = Object.assign({}, item, {
           altitude: (parsedIgc.maxAltitude !== null && parsedIgc.maxAltitude !== undefined)
             ? parsedIgc.maxAltitude
@@ -766,7 +771,8 @@ export default class FlightIgcEditView extends React.Component {
           minAltitude: parsedIgc.minAltitude,
           minutes: hoursMinutes.minutes,
           siteId: parsedIgc.siteId || item.siteId,
-          time: (parsedIgc.tz && parsedIgc.time) ? parsedIgc.time : item.time
+          time: (parsedIgc.tz && parsedIgc.time) ? parsedIgc.time : item.time,
+          tags: nextTags
         });
 
         return FlightModel.saveItem(newItem);

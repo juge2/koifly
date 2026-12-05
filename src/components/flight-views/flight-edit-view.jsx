@@ -1,6 +1,5 @@
 import React from 'react';
 import { object, shape, string } from 'prop-types';
-import Altitude from '../../utils/altitude';
 import AltitudeInput from '../common/inputs/altitude-input';
 import Button from '../common/buttons/button';
 import dataService from '../../services/data-service';
@@ -23,6 +22,7 @@ import Notice from '../common/notice/notice';
 import RemarksInput from '../common/inputs/remarks-input';
 import TagsInput from '../common/inputs/tags-input';
 import TagService from '../../services/tag-service';
+import { normalizeTags } from '../../utils/tags';
 import Section from '../common/section/section';
 import SectionLoader from '../common/section/section-loader';
 import SectionRow from '../common/section/section-row';
@@ -54,7 +54,6 @@ export default class FlightEditView extends React.Component {
       isDeleting: false,
       isInputInFocus: false,
       isSaving: false,
-      isSledRide: false,
       item: null, // no data received
       loadingError: null,
       processingError: null,
@@ -71,7 +70,6 @@ export default class FlightEditView extends React.Component {
     this.handleSubmit = this.handleSubmit.bind(this);
     this.handleDeleteItem = this.handleDeleteItem.bind(this);
     this.handleAddNewSite = this.handleAddNewSite.bind(this);
-    this.handleSledRide = this.handleSledRide.bind(this);
     this.handleFlightTrackData = this.handleFlightTrackData.bind(this);
     this.handleEditIGC = this.handleEditIGC.bind(this);
   }
@@ -117,7 +115,6 @@ export default class FlightEditView extends React.Component {
           item: Object.assign({}, item, draft.item),
           takeoffCoords: draft.takeoffCoords || null,
           showNewSiteNotice: Boolean(draft.showNewSiteNotice && !hasSelectedSite),
-          isSledRide: Boolean(draft.isSledRide),
           loadingError: null
         });
         return;
@@ -200,34 +197,12 @@ export default class FlightEditView extends React.Component {
       pilotId,
       item: this.state.item,
       takeoffCoords: this.state.takeoffCoords,
-      showNewSiteNotice: this.state.showNewSiteNotice,
-      isSledRide: this.state.isSledRide
+      showNewSiteNotice: this.state.showNewSiteNotice
     });
 
     this.props.history.push({
       pathname: `/${encodeURIComponent(SiteModel.keys.single)}/0/edit`,
       state: { takeoffCoords: this.state.takeoffCoords }
-    });
-  }
-
-  handleSledRide(isSledRide) {
-    if (!isSledRide) {
-      this.setState({ isSledRide: false });
-      return;
-    }
-
-    let altitude = this.state.item.altitude;
-    let altitudeUnit = this.state.item.altitudeUnit;
-    if (this.state.item.siteId) {
-      altitude = SiteModel.getLaunchAltitude(this.state.item.siteId).toString();
-      altitudeUnit = Altitude.getUserAltitudeUnit();
-    }
-
-    const item = Object.assign({}, this.state.item, { altitude: altitude, altitudeUnit: altitudeUnit });
-
-    this.setState({
-      item: item,
-      isSledRide: true
     });
   }
 
@@ -256,6 +231,10 @@ export default class FlightEditView extends React.Component {
 
     const { altitude, date, time, hours, minutes, siteId } = this.state.item;
     const flightTrackHoursMinutes = Util.getHoursMinutes(flightTrackData.airtime);
+    const tags = normalizeTags(this.state.item.tags);
+    const nextTags = flightTrackData.isSledRide
+      ? normalizeTags(tags.concat('sled ride'))
+      : tags;
 
     const newItem = Object.assign({}, this.state.item, {
       date: flightTrackData.date || date,
@@ -267,6 +246,7 @@ export default class FlightEditView extends React.Component {
       minAltitude: flightTrackData.minAltitude,
       hours: flightTrackData.airtime ? flightTrackHoursMinutes.hours : hours,
       minutes: flightTrackData.airtime ? flightTrackHoursMinutes.minutes : minutes,
+      tags: nextTags,
       igc,
       igcFileName
     });
@@ -548,11 +528,9 @@ export default class FlightEditView extends React.Component {
                 selectedAltitudeUnit={this.state.item.altitudeUnit}
                 labelText='Max altitude:'
                 errorMessage={this.state.validationErrors.altitude}
-                isSledRide={this.state.isSledRide}
                 onChange={this.handleInputChange}
                 onFocus={this.handleInputFocus}
                 onBlur={this.handleInputBlur}
-                onSledRide={this.handleSledRide}
               />
             </SectionRow>
 
@@ -592,7 +570,7 @@ export default class FlightEditView extends React.Component {
             <SectionRow>
               <TagsInput
                 tags={this.state.item.tags}
-                suggestions={TagService.getSuggestions(FlightModel.keys.plural)}
+                suggestions={TagService.getSuggestions(FlightModel.keys.plural, [ 'sled ride' ])}
                 labelText='Tags:'
                 inputName='tags'
                 errorMessage={this.state.validationErrors.tags}

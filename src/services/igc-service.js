@@ -8,6 +8,8 @@ import Util from '../utils/util';
 
 // Altitude gain ignores smaller altitude variations to filter out GPS noise (meters).
 const ALTITUDE_GAIN_THRESHOLD = 2;
+// A flight that gains no more than this after the tow is a sled ride (meters).
+const SLED_RIDE_MAX_GAIN = 50;
 // How long after the flight start a tow climb may begin (seconds).
 const TOW_START_MAX_TIME = 300;
 // How long after the flight start a tow release may happen (seconds).
@@ -70,6 +72,7 @@ const igcService = {
  * @property {number} minAltitude
  * @property {number} airtime
  * @property {string} [siteId] – id of the nearest site from the pilot's library.
+ * @property {boolean} isSledRide – Whether the flight gained no altitude after launch/tow.
  *
  * Parses IGC file into list of flight points with IGC B record (Fixed record) information.
  * Extract date, airtime, max altitude, and nearest site from the records.
@@ -99,6 +102,8 @@ const igcService = {
     const lastRecord = flightPoints[flightPoints.length - 1];
     const airtimeInMinutes = Math.ceil(lastRecord.airtimeInSeconds / 60);
     const nearestSite = this.findNearestSite(firstRecord.lat, firstRecord.lng) || {};
+    const siteId = nearestSite.id ? nearestSite.id.toString() : null;
+    const launchType = siteId ? SiteModel.getLaunchType(siteId) : 'foot';
 
     return this.findFlightDate(records, firstRecord.timeInSeconds, firstRecord.lat, firstRecord.lng)
       .then(({ date, time, tz }) => {
@@ -110,7 +115,8 @@ const igcService = {
           maxAltitude,
           minAltitude,
           airtime: airtimeInMinutes,
-          siteId: nearestSite.id ? nearestSite.id.toString() : null
+          siteId,
+          isSledRide: this.isSledRide(flightPoints, { launchType })
         };
       });
   },
@@ -946,6 +952,27 @@ const igcService = {
   getCircleMetrics(flightPoints, options) {
     return this.getCircleAnalysis(flightPoints, options).summary;
   },
+
+  /**
+   * Detects a sled ride: the flight gained no meaningful altitude after the
+   * launch (or, for winch launches, after the tow release).
+   * @param {igcRecord[]} flightPoints
+   * @param {object} [options]
+   * @param {string} [options.launchType] – 'winch' or 'foot'.
+   * @return {boolean}
+   */
+  isSledRide(flightPoints, { launchType = 'foot' } = {}) {
+    if (!flightPoints || flightPoints.length < 2) {
+      return false;
+    }
+
+    const gainStartIndex = launchType === 'winch'
+      ? this.findTowReleaseIndex(flightPoints, this.getCircles(flightPoints))
+      : 0;
+
+    return this.getAltitudeGain(flightPoints, gainStartIndex) <= SLED_RIDE_MAX_GAIN;
+  },
+
 
   /**
    * Sums all altitude increases of the flight after the given point.

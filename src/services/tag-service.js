@@ -21,15 +21,17 @@ const TagService = {
    * Returns the tag suggestions for the current pilot. Personal scope only
    * uses the pilot's own tags; global scope also includes the shared pool.
    * @param {string} storeKey
+   * @param {Array<string>} [extraTags] - tags always offered (e.g. built-ins)
    * @returns {Array<string>}
    */
-  getSuggestions(storeKey) {
+  getSuggestions(storeKey, extraTags = []) {
     const store = dataService.store || {};
-    const ownTags = this.getOwnTags(storeKey);
+    const ownTags = this.getOwnTags(storeKey).concat(extraTags);
     const isGlobal = !store.pilot || store.pilot.tagScope !== 'personal';
 
     if (!isGlobal) {
-      return ownTags.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+      return normalizeTags(ownTags)
+        .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
     }
 
     const sharedTags = (store.tagSuggestions && store.tagSuggestions[storeKey]) || [];

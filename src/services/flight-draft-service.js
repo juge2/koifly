@@ -14,15 +14,13 @@ const FlightDraftService = {
    * @param {object} data.item - flight form values, including igc
    * @param {string|null} data.takeoffCoords
    * @param {boolean} data.showNewSiteNotice
-   * @param {boolean} data.isSledRide
    */
-  save({ pilotId, item, takeoffCoords, showNewSiteNotice, isSledRide }) {
+  save({ pilotId, item, takeoffCoords, showNewSiteNotice }) {
     draft = {
       pilotId,
       item: Object.assign({}, item),
       takeoffCoords,
       showNewSiteNotice,
-      isSledRide,
       updatedAt: Date.now()
     };
   },

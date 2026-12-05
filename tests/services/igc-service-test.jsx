@@ -595,6 +595,78 @@ describe('igcService.getFlightMetrics', () => {
   });
 });
 
+describe('igcService.isSledRide', () => {
+  it('detects a descending flight as a sled ride', () => {
+    const flightPoints = [
+      { lat: 0, lng: 0, altitude: 300, airtimeInSeconds: 0 },
+      { lat: 0.001, lng: 0, altitude: 250, airtimeInSeconds: 60 },
+      { lat: 0.002, lng: 0, altitude: 200, airtimeInSeconds: 120 }
+    ];
+
+    expect(igcService.isSledRide(flightPoints)).to.equal(true);
+  });
+
+  it('does not detect a climbing flight as a sled ride', () => {
+    const flightPoints = [
+      { lat: 0, lng: 0, altitude: 100, airtimeInSeconds: 0 },
+      { lat: 0.001, lng: 0, altitude: 180, airtimeInSeconds: 60 },
+      { lat: 0.002, lng: 0, altitude: 250, airtimeInSeconds: 120 }
+    ];
+
+    expect(igcService.isSledRide(flightPoints)).to.equal(false);
+  });
+
+  it('uses the 50 m gain threshold', () => {
+    const below = [
+      { lat: 0, lng: 0, altitude: 100, airtimeInSeconds: 0 },
+      { lat: 0.001, lng: 0, altitude: 140, airtimeInSeconds: 60 }
+    ];
+    const above = [
+      { lat: 0, lng: 0, altitude: 100, airtimeInSeconds: 0 },
+      { lat: 0.001, lng: 0, altitude: 160, airtimeInSeconds: 60 }
+    ];
+
+    expect(igcService.isSledRide(below)).to.equal(true);
+    expect(igcService.isSledRide(above)).to.equal(false);
+  });
+
+  it('ignores the tow climb for winch launches', () => {
+    const winchSled = [
+      { lat: 0, lng: 0, altitude: 100, airtimeInSeconds: 0 },
+      { lat: 0.001, lng: 0, altitude: 200, airtimeInSeconds: 20 },
+      { lat: 0.002, lng: 0, altitude: 300, airtimeInSeconds: 40 },
+      { lat: 0.003, lng: 0, altitude: 300, airtimeInSeconds: 55 },
+      { lat: 0.004, lng: 0, altitude: 280, airtimeInSeconds: 70 },
+      { lat: 0.005, lng: 0, altitude: 260, airtimeInSeconds: 90 }
+    ];
+
+    // The whole track gained 200 m, but nothing after the tow release.
+    expect(igcService.isSledRide(winchSled, { launchType: 'winch' })).to.equal(true);
+    expect(igcService.isSledRide(winchSled, { launchType: 'foot' })).to.equal(false);
+  });
+
+  it('does not flag a winch launch with a climb after the tow', () => {
+    const winchThermal = [
+      { lat: 0, lng: 0, altitude: 100, airtimeInSeconds: 0 },
+      { lat: 0.001, lng: 0, altitude: 200, airtimeInSeconds: 20 },
+      { lat: 0.002, lng: 0, altitude: 300, airtimeInSeconds: 40 },
+      { lat: 0.003, lng: 0, altitude: 300, airtimeInSeconds: 55 },
+      { lat: 0.004, lng: 0, altitude: 280, airtimeInSeconds: 70 },
+      { lat: 0.005, lng: 0, altitude: 350, airtimeInSeconds: 90 },
+      { lat: 0.006, lng: 0, altitude: 400, airtimeInSeconds: 110 }
+    ];
+
+    expect(igcService.isSledRide(winchThermal, { launchType: 'winch' })).to.equal(false);
+  });
+
+  it('does not flag a single point', () => {
+    expect(igcService.isSledRide([
+      { lat: 0, lng: 0, altitude: 100, airtimeInSeconds: 0 }
+    ])).to.equal(false);
+  });
+});
+
+
 describe('igcService B record editing', () => {
   const bRecord = 'B1311515159856N01258984EA000890011381';
   const gpsAltIndexes = { start: 30, end: 35 };
