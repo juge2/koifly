@@ -160,6 +160,55 @@ describe('getSiteProposals', () => {
     expect(error.fallbackProvider).to.equal('OpenStreetMap Overpass');
   });
 
+  it('tries the next Overpass mirror when one returns an error page with HTTP 200', async () => {
+    const calls = [];
+    const http = {
+      get: () => Promise.reject({ response: { status: 503 } }),
+      post: (url, body, config) => {
+        calls.push({ url, headers: config && config.headers });
+        if (calls.length === 1) {
+          return Promise.resolve({ data: '<html>overpass error</html>' });
+        }
+        return Promise.resolve(makeOverpassResponse([ {
+          type: 'node',
+          id: 20,
+          lat: -20.2737,
+          lon: -70.1103,
+          tags: { name: 'Working mirror', sport: 'free_flying' }
+        } ]));
+      }
+    };
+
+    const result = await getSiteProposals({
+      ...coordinates,
+      dist: 2,
+      distUnit: 'km'
+    }, http);
+
+    expect(result.provider).to.equal('OpenStreetMap Overpass');
+    expect(result.data.features[0].properties.name).to.equal('Working mirror');
+    expect(calls).to.have.length(2);
+    expect(calls[1].url).to.contain('api.overpass-turbo.eu');
+    expect(calls[1].headers.Referer).to.equal('https://overpass-turbo.eu/');
+  });
+
+  it('reports an invalid Overpass response when every mirror returns an error page', async () => {
+    const http = {
+      get: () => Promise.reject({ response: { status: 503 } }),
+      post: () => Promise.resolve({ data: '<html>overpass error</html>' })
+    };
+
+    let error = null;
+    try {
+      await getSiteProposals({ ...coordinates, dist: 2, distUnit: 'km' }, http);
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(error).to.be.an('error');
+    expect(error.message).to.contain('OpenStreetMap Overpass: invalid response');
+  });
+
   it('converts the pilot distance unit into the fallback radius', () => {
     expect(getRadiusMeters(2, 'km')).to.equal(2000);
     expect(getRadiusMeters(2, 'mi')).to.be.closeTo(3218.688, 0.01);
@@ -263,6 +312,50 @@ describe('parseOverpassResponse', () => {
     expect(result.features[0].properties.name).to.equal('Close site');
     expect(result.features[0].properties.takeoff_altitude).to.equal(200.5);
     expect(result.features[1].properties.name).to.equal('Far site');
+  });
+
+  it('finds both takeoff sites near Obereichstätt and skips the landing', () => {
+    const result = parseOverpassResponse({
+      elements: [
+        {
+          type: 'way',
+          id: 1273734812,
+          center: { lat: 48.898886583333336, lon: 11.127785175 },
+          tags: {
+            name: 'Schleppstrecke Schernfeld',
+            sport: 'free_flying',
+            'free_flying:site': 'takeoff'
+          }
+        },
+        {
+          type: 'way',
+          id: 1273734813,
+          center: { lat: 48.89674327777778, lon: 11.134603777777777 },
+          tags: {
+            name: 'Startplatz Obereichstätt',
+            sport: 'free_flying',
+            'free_flying:site': 'takeoff'
+          }
+        },
+        {
+          type: 'node',
+          id: 13192250936,
+          lat: 48.891116,
+          lon: 11.1324362,
+          tags: {
+            name: 'Landeplatz Obereichstätt',
+            sport: 'free_flying',
+            'free_flying:site': 'landing'
+          }
+        }
+      ]
+    }, 48.8988456, 11.1280397);
+
+    expect(result.features).to.have.length(2);
+    expect(result.features[0].properties.name).to.equal('Schleppstrecke Schernfeld');
+    expect(result.features[0].properties.distance).to.be.lessThan(100);
+    expect(result.features[1].properties.name).to.equal('Startplatz Obereichstätt');
+    expect(result.features[1].properties.distance).to.be.closeTo(534, 10);
   });
 
   it('builds an Overpass query for takeoff and free-flight sites', () => {

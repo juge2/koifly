@@ -4,8 +4,17 @@ import elevationService from '../../services/elevation-service';
 
 const PARAGLIDING_EARTH_URL = 'http://www.paragliding.earth/api/geojson/getAroundLatLngSites.php';
 const OVERPASS_ENDPOINTS = [
-  { url: 'https://overpass.kumi.systems/api/interpreter', timeout: 6000 },
-  { url: 'https://overpass.openstreetmap.fr/api/interpreter', timeout: 15000 }
+  { url: 'https://overpass-api.de/api/interpreter', timeout: 7000 },
+  {
+    url: 'https://api.overpass-turbo.eu/interpreter',
+    timeout: 6000,
+    headers: {
+      Referer: 'https://overpass-turbo.eu/',
+      Origin: 'https://overpass-turbo.eu'
+    }
+  },
+  { url: 'https://overpass.kumi.systems/api/interpreter', timeout: 4000 },
+  { url: 'https://overpass.openstreetmap.fr/api/interpreter', timeout: 6000 }
 ];
 const OVERPASS_USER_AGENT = 'Koifly/1.0 (+https://www.koifly.com; site proposals)';
 const PARAGLIDING_EARTH_TIMEOUT = 3000;
@@ -262,13 +271,22 @@ async function fetchOverpass(lat, lng, radiusMeters, http) {
   for (const endpoint of OVERPASS_ENDPOINTS) {
     try {
       const response = await http.post(endpoint.url, body, {
-        headers: {
+        headers: Object.assign({
           'Content-Type': 'application/x-www-form-urlencoded',
           'User-Agent': OVERPASS_USER_AGENT
-        },
+        }, endpoint.headers || {}),
         timeout: endpoint.timeout
       });
-      return parseOverpassResponse(response.data, lat, lng);
+      const data = response.data;
+
+      // Some Overpass mirrors return an HTML error page with HTTP 200. Treat
+      // anything without an elements array as a failed endpoint so the next
+      // mirror gets a chance instead of returning an empty site list.
+      if (!data || typeof data !== 'object' || !Array.isArray(data.elements)) {
+        throw new Error('invalid response');
+      }
+
+      return parseOverpassResponse(data, lat, lng);
     } catch (error) {
       lastError = error;
     }

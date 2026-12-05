@@ -30,6 +30,7 @@ import SiteModel from '../../models/site';
 import SiteProposalNotice from '../common/notice/site-proposal-notice';
 import TextInput from '../common/inputs/text-input';
 import Util from '../../utils/util';
+import { addProposalAttribution } from '../../utils/site-proposal';
 import Validation from '../../utils/validation';
 import View from '../common/view';
 
@@ -213,15 +214,19 @@ export default class SiteEditView extends React.Component {
   }
 
   handleUseSiteProposal(index) {
-    const name = this.state.proposals[index].properties.name;
-    const lat = this.state.proposals[index].geometry.coordinates[1];
-    const lng = this.state.proposals[index].geometry.coordinates[0];
-    const alt = Altitude.getAltitudeInGivenUnits(this.state.proposals[index].properties.takeoff_altitude, this.state.item.altitudeUnit);
+    const proposal = this.state.proposals[index];
+    const name = proposal.properties.name;
+    const lat = proposal.geometry.coordinates[1];
+    const lng = proposal.geometry.coordinates[0];
+    const alt = Altitude.getAltitudeInGivenUnits(proposal.properties.takeoff_altitude, this.state.item.altitudeUnit);
+    const source = proposal.properties.source || 'ParaglidingEarth';
+    const remarks = addProposalAttribution(this.state.item.remarks, source);
 
     const newItem = Object.assign({}, this.state.item, {
       name: name,
       coordinates: Util.coordinatesToString({ lat: lat, lng: lng }),
-      launchAltitude: alt
+      launchAltitude: alt,
+      remarks: remarks
     });
 
     this.setState({ item: newItem }, () => {
