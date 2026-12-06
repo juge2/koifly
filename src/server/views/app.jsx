@@ -20,6 +20,10 @@ export default class App extends React.Component {
           <script src={getWebpackAssets().vendors.js} />
           <script src={getWebpackAssets().app.js} />
 
+          {/* Third-party CSS (Leaflet map styles) is extracted into the vendors chunk */}
+          {getWebpackAssets().vendors && getWebpackAssets().vendors.css && (
+            <link rel='stylesheet' type='text/css' href={getWebpackAssets().vendors.css}/>
+          )}
           <link rel='stylesheet' type='text/css' href={getWebpackAssets().app.css}/>
 
           <link rel='icon' type='image/png' sizes='32x32' href='/static/icons/koifly-icon-32x32-round.png'/>

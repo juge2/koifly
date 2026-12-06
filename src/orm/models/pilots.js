@@ -101,7 +101,7 @@ const Pilot = db.define(
       type: Sequelize.STRING(50), // eslint-disable-line new-cap
       allowNull: false,
       defaultValue: 'google',
-      validate: { isIn: [ ['google', 'cesium'] ] }
+      validate: { isIn: [ ['google', 'osm', 'cesium'] ] }
     },
 
     tagScope: {

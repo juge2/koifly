@@ -502,7 +502,7 @@ function savePilotInfo(data, pilot) {
     : previousMetricIconStyle;
 
   const previousMapProvider = pilot.mapProvider || 'google';
-  const mapProvider = (data.mapProvider === 'google' || data.mapProvider === 'cesium')
+  const mapProvider = (data.mapProvider === 'google' || data.mapProvider === 'osm' || data.mapProvider === 'cesium')
     ? data.mapProvider
     : previousMapProvider;
 

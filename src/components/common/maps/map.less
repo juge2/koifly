@@ -151,3 +151,39 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+// Leaflet map (OpenStreetMap) styles
+
+.leaflet-container {
+  font-family: inherit;
+}
+
+.search-control.x-leaflet-search {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 1000;
+  margin-top: 0;
+  margin-left: 0;
+  transform: translateX(-50%);
+}
+
+.x-map-marker {
+  .box-shadow();
+
+  border: 2px solid white;
+  border-radius: 50%;
+  background-color: @dark-blue;
+}
+
+.xc-turnpoint-icon {
+  .box-shadow();
+
+  border-radius: 50%;
+  background-color: @dark-blue;
+  color: @light-blue;
+  font-size: 12px;
+  font-weight: bold;
+  line-height: 22px;
+  text-align: center;
+}

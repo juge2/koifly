@@ -1,0 +1,512 @@
+import axios from 'axios';
+import L from 'leaflet';
+import mapConstants from '../constants/map-constants';
+import MapProviderService from '../services/map-provider-service';
+
+import 'leaflet/dist/leaflet.css';
+
+require('../components/common/maps/map.less');
+
+
+const DEFAULT_MARKER_ICON = L.divIcon({
+  className: 'x-map-marker',
+  iconSize: [18, 18],
+  iconAnchor: [9, 9]
+});
+
+const REQUEST_TIMEOUT_MS = 10000;
+
+/**
+ * Converts `{lat, lng}` and Google style LatLng objects into a Leaflet LatLng.
+ * The out-of-map sentinel (lat 90) is replaced with a valid position because
+ * Web Mercator cannot project the poles.
+ * @param {object} position
+ * @returns {object} - Leaflet LatLng
+ */
+function toLatLng(position) {
+  if (!position) {
+    return null;
+  }
+  if (position.lat >= 90 || position.lat <= -90) {
+    return L.latLng(mapConstants.CENTER.world.lat, position.lng || 0);
+  }
+  return L.latLng(position.lat, position.lng);
+}
+
+function toLatLngArray(points) {
+  return (points || []).map(toLatLng);
+}
+
+function toCoordinateValue(value) {
+  return value instanceof Function ? value() : value;
+}
+
+/**
+ * Formats a Nominatim address object similarly to the Google geocoder output:
+ * region (county or city), state and country.
+ * @param {object} address - Nominatim address object
+ * @returns {string}
+ */
+export function formatNominatimAddress(address) {
+  const region = address.county || address.city || address.town ||
+    address.village || address.municipality;
+  // Nominatim sometimes repeats the state in a state district, avoid duplicates
+  const state = address.state || address.state_code;
+  const parts = [];
+
+  [region, state, address.country].forEach(part => {
+    if (part && parts.indexOf(part) === -1) {
+      parts.push(part);
+    }
+  });
+
+  return parts.length ? parts.join(', ') : mapConstants.UNKNOWN_ADDRESS;
+}
+
+
+const LeafletMapFacade = function() {
+  this.map = null;
+  this.flightTrack = null;
+  this.flightOverlays = [];
+  this.xcOverlays = [];
+  this.siteMarkers = {};
+  this.siteInfowindows = {};
+  this.infowindowOnClickFunctions = {};
+};
+
+
+LeafletMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates, zoomLevel) {
+  this.map = L.map(htmlContainer, {
+    zoomControl: true,
+    attributionControl: true,
+    worldCopyJump: true
+  });
+  this.map.setView(
+    toLatLng(centerCoordinates || mapConstants.CENTER.world),
+    zoomLevel || mapConstants.ZOOM_LEVEL.world
+  );
+
+  L.tileLayer(MapProviderService.getOsmTileUrl(), {
+    maxZoom: 19,
+    attribution: MapProviderService.getOsmAttribution()
+  }).addTo(this.map);
+};
+
+
+LeafletMapFacade.prototype.createMarker = function(siteId, position, draggable = false, changeInfowindowContent = undefined) {
+  this.siteMarkers[siteId] = L.marker(toLatLng(position), {
+    draggable: Boolean(draggable),
+    icon: DEFAULT_MARKER_ICON
+  }).addTo(this.map);
+
+  if (draggable) {
+    this.addMarkerMoveEventListener(siteId, changeInfowindowContent);
+  }
+};
+
+LeafletMapFacade.prototype.addMarkerMoveEventListener = function(siteId, changeInfowindowContent) {
+  const marker = this.siteMarkers[siteId];
+
+  marker.on('dragstart', () => {
+    this.closeInfowindow(siteId);
+  });
+  marker.on('dragend', () => {
+    this.moveMarker(marker.getLatLng(), siteId, changeInfowindowContent);
+  });
+  this.map.on('click', event => {
+    this.moveMarker(event.latlng, siteId, changeInfowindowContent);
+  });
+};
+
+LeafletMapFacade.prototype.moveMarker = function(latLng, siteId, changeInfowindowContent) {
+  this.closeInfowindow(siteId);
+  const position = toLatLng(latLng);
+  this.siteMarkers[siteId].setLatLng(position);
+  this.map.panTo(position);
+
+  // Request position data for infowindow content update
+  this
+    .getPositionInfoPromise(position)
+    .then(positionInfo => {
+      changeInfowindowContent(positionInfo, this);
+    });
+};
+
+
+LeafletMapFacade.prototype.createInfowindow = function(siteId, content, onClickFunc) {
+  this.siteInfowindows[siteId] = L.popup({
+    maxWidth: mapConstants.INFOWINDOW_WIDTH,
+    autoPan: true
+  }).setContent(content);
+
+  if (onClickFunc) {
+    this.infowindowOnClickFunctions[siteId] = onClickFunc;
+  }
+};
+
+LeafletMapFacade.prototype.setInfowindowContent = function(siteId, content) {
+  this.siteInfowindows[siteId].setContent(content);
+};
+
+LeafletMapFacade.prototype.openInfowindow = function(siteId) {
+  const marker = this.siteMarkers[siteId];
+  const position = marker ? marker.getLatLng() : this.map.getCenter();
+
+  this.siteInfowindows[siteId].setLatLng(position).openOn(this.map);
+
+  if (this.infowindowOnClickFunctions[siteId]) {
+    // Add event listener to site link when current call stack finishes execution
+    // and infowindow is rendered in the DOM.
+    setTimeout(() => {
+      const siteTitle = document.getElementById(`site-${siteId}`);
+      if (siteTitle) {
+        siteTitle.addEventListener('click', () => {
+          this.infowindowOnClickFunctions[siteId]();
+        });
+      }
+    }, 0);
+  }
+};
+
+LeafletMapFacade.prototype.closeInfowindow = function(siteId) {
+  const infowindow = this.siteInfowindows[siteId];
+  if (infowindow) {
+    infowindow.close();
+  }
+};
+
+LeafletMapFacade.prototype.closeAllInfowindows = function() {
+  Object.keys(this.siteInfowindows).forEach(siteId => {
+    this.closeInfowindow(siteId);
+  });
+};
+
+LeafletMapFacade.prototype.bindMarkerAndInfowindow = function(siteId) {
+  // Add marker onclick event
+  this.siteMarkers[siteId].on('click', () => {
+    this.closeAllInfowindows();
+    this.openInfowindow(siteId);
+  });
+};
+
+
+LeafletMapFacade.prototype.createFlightTrack = function(flightPoints) {
+  this.flightTrack = L.polyline(toLatLngArray(flightPoints), {
+    color: '#FF0000',
+    weight: 2,
+    opacity: 1,
+    interactive: false
+  }).addTo(this.map);
+
+  this.zoomToFlightTrack();
+};
+
+LeafletMapFacade.prototype.updateFlightTrack = function(flightPoints) {
+  if (!this.flightTrack) {
+    this.createFlightTrack(flightPoints);
+    return;
+  }
+
+  this.flightTrack.setLatLngs(toLatLngArray(flightPoints));
+  this.zoomToFlightTrack();
+};
+
+LeafletMapFacade.prototype.zoomToFlightTrack = function() {
+  if (!this.flightTrack) {
+    return;
+  }
+  const bounds = this.flightTrack.getBounds();
+
+  if (bounds.isValid()) {
+    this.map.fitBounds(bounds, { maxZoom: 16 });
+  }
+};
+
+LeafletMapFacade.prototype.zoomToFlightTrackRange = function(startIndex, endIndex) {
+  if (!this.flightTrack) {
+    return;
+  }
+
+  const points = this.flightTrack.getLatLngs();
+  const start = Math.max(0, startIndex);
+  const end = Math.min(points.length - 1, endIndex);
+
+  if (start > end) {
+    return;
+  }
+
+  const bounds = L.latLngBounds(points.slice(start, end + 1));
+  if (bounds.isValid()) {
+    this.map.fitBounds(bounds, { maxZoom: 16 });
+  }
+};
+
+LeafletMapFacade.prototype.clearFlightOverlays = function() {
+  this.flightOverlays.forEach(overlay => overlay.remove());
+  this.flightOverlays = [];
+};
+
+LeafletMapFacade.prototype.clearXcOverlays = function() {
+  this.xcOverlays.forEach(overlay => overlay.remove());
+  this.xcOverlays = [];
+};
+
+/**
+ * Draws the selected XC profile's optimized route on top of the flight track.
+ * @param {object|null} xcProfile - profile with a route array of {lat, lng, role, label}
+ */
+LeafletMapFacade.prototype.updateXcOverlay = function(xcProfile) {
+  this.clearXcOverlays();
+
+  if (!this.map || !xcProfile || !xcProfile.route || xcProfile.route.length < 2) {
+    return;
+  }
+
+  const path = xcProfile.route.map(({ lat, lng }) => L.latLng(lat, lng));
+  const routeOverlay = L.polyline(path, {
+    color: '#1F95C7',
+    weight: 4,
+    opacity: 0.9,
+    interactive: false
+  }).addTo(this.map);
+  this.xcOverlays.push(routeOverlay);
+
+  if (xcProfile.category !== 'od') {
+    const closingOverlay = L.polyline([path[path.length - 1], path[0]], {
+      color: '#1F95C7',
+      weight: 2,
+      opacity: 0.8,
+      dashArray: '8 8',
+      interactive: false
+    }).addTo(this.map);
+    this.xcOverlays.push(closingOverlay);
+  }
+
+  let turnpointNumber = 0;
+  xcProfile.route.forEach(point => {
+    let label;
+
+    if (point.role === 'start') {
+      label = 'S';
+    } else if (point.role === 'finish') {
+      label = 'F';
+    } else {
+      turnpointNumber++;
+      label = String(turnpointNumber);
+    }
+
+    const marker = L.marker(L.latLng(point.lat, point.lng), {
+      icon: L.divIcon({
+        className: 'xc-turnpoint-icon',
+        html: label,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      }),
+      title: point.label,
+      interactive: false
+    }).addTo(this.map);
+    this.xcOverlays.push(marker);
+  });
+};
+
+LeafletMapFacade.prototype.updateFlightOverlays = function(trackCoords, circles, selectedThermal) {
+  this.clearFlightOverlays();
+
+  if (!this.map || !trackCoords || !circles) {
+    return;
+  }
+
+  circles.forEach(circle => {
+    const path = trackCoords.slice(circle.startIndex, circle.endIndex + 1);
+    if (path.length < 2) {
+      return;
+    }
+
+    const isSelected = selectedThermal &&
+      circle.startIndex >= selectedThermal.startIndex &&
+      circle.endIndex <= selectedThermal.endIndex;
+    const overlay = L.polyline(toLatLngArray(path), {
+      color: mapConstants.CIRCLE_COLORS[circle.type] || mapConstants.CIRCLE_COLORS.flat,
+      opacity: isSelected ? 1 : 0.8,
+      weight: isSelected ? 6 : 3,
+      interactive: false
+    }).addTo(this.map);
+
+    this.flightOverlays.push(overlay);
+  });
+};
+
+LeafletMapFacade.prototype.moveTrackMarker = function(coords) {
+  if (!this.trackMarker) {
+    this.trackMarker = L.marker(toLatLng(coords), {
+      icon: DEFAULT_MARKER_ICON,
+      zIndexOffset: 1000
+    }).addTo(this.map);
+  } else {
+    this.trackMarker.setLatLng(toLatLng(coords));
+  }
+};
+
+
+LeafletMapFacade.prototype.hideTrackMarker = function() {
+  if (this.trackMarker) {
+    this.trackMarker.remove();
+    this.trackMarker = null;
+  }
+};
+
+
+LeafletMapFacade.prototype.addSearchBarControl = function(siteId, changeInfowindowContent) {
+  // Create control element
+  const searchControl = document.createElement('div');
+  this.createSearchControl(searchControl, siteId, changeInfowindowContent);
+  searchControl.classList.add('x-leaflet-search');
+
+  // Keep map clicks (marker move) from firing while using the search bar
+  L.DomEvent.disableClickPropagation(searchControl);
+
+  this.map.getContainer().appendChild(searchControl);
+};
+
+LeafletMapFacade.prototype.createSearchControl = function(containerDiv, siteId, changeInfowindowContent) {
+  // Set CSS for the search control container
+  containerDiv.className = 'search-control';
+
+  // Set CSS for the search bar
+  const searchBar = document.createElement('input');
+  searchBar.setAttribute('id', 'search-bar');
+  searchBar.setAttribute('type', 'textbox');
+  searchBar.className = 'search-bar';
+  searchBar.placeholder = 'type or drop a pin';
+  containerDiv.appendChild(searchBar);
+
+  // Set CSS for the search button
+  const searchButton = document.createElement('div');
+  searchButton.setAttribute('id', 'search_button');
+  searchButton.className = 'search-button';
+  searchButton.textContent = 'Search';
+  containerDiv.appendChild(searchButton);
+
+  // Add search event to search button
+  searchButton.addEventListener('click', () => {
+    this.searchAddress(siteId, changeInfowindowContent);
+  });
+  // Trigger search event if Enter key is pressed on search bar
+  searchBar.addEventListener('keypress', event => {
+    // event.keyCode will be deprecated, event.key === 'Enter' still isn't supported by all browsers
+    if (event.keyCode === 13 || event.key === 'Enter') {
+      event.preventDefault();
+      this.searchAddress(siteId, changeInfowindowContent);
+    }
+  });
+};
+
+LeafletMapFacade.prototype.searchAddress = function(siteId, changeInfowindowContent) {
+  const address = document.getElementById('search-bar').value;
+  if (!address || !address.trim()) {
+    return;
+  }
+
+  axios
+    .get(`${MapProviderService.getNominatimUrl()}/search`, {
+      params: {
+        q: address,
+        format: 'json',
+        limit: 1
+      },
+      timeout: REQUEST_TIMEOUT_MS
+    })
+    .then(response => {
+      const results = response.data;
+      if (Array.isArray(results) && results.length) {
+        const position = {
+          lat: parseFloat(results[0].lat),
+          lng: parseFloat(results[0].lon)
+        };
+        this.moveMarker(position, siteId, changeInfowindowContent);
+      }
+    })
+    .catch(error => {
+      if (process.env.NODE_ENV === 'development') {
+        console.log(`Geocode was not successful for the following reason: ${error.message}`); // eslint-disable-line no-console
+      }
+    });
+};
+
+
+LeafletMapFacade.prototype.getPositionInfoPromise = function(latLng) {
+  return Promise
+    .all([
+      this.getAddressPromise(latLng),
+      this.getElevationPromise(latLng)
+    ])
+    .then(positionInfoElements => {
+      return {
+        address: positionInfoElements[0],
+        elevation: positionInfoElements[1],
+        coordinates: this.getCoordinatesString(latLng)
+      };
+    });
+};
+
+
+LeafletMapFacade.prototype.getAddressPromise = function(latLng) {
+  const position = toLatLng(latLng);
+
+  return axios
+    .get(`${MapProviderService.getNominatimUrl()}/reverse`, {
+      params: {
+        lat: position.lat,
+        lon: position.lng,
+        format: 'json',
+        zoom: 10
+      },
+      timeout: REQUEST_TIMEOUT_MS
+    })
+    .then(response => {
+      const address = response.data && response.data.address;
+      return address ? formatNominatimAddress(address) : mapConstants.UNKNOWN_ADDRESS;
+    })
+    .catch(() => mapConstants.UNKNOWN_ADDRESS);
+};
+
+
+LeafletMapFacade.prototype.getElevationPromise = function(latLng) {
+  const position = toLatLng(latLng);
+
+  return axios
+    .get(MapProviderService.getOsmElevationUrl(), {
+      params: {
+        latitude: position.lat,
+        longitude: position.lng
+      },
+      timeout: REQUEST_TIMEOUT_MS
+    })
+    .then(response => {
+      const elevations = response.data && response.data.elevation;
+      const elevation = Array.isArray(elevations) ? elevations[0] : null;
+      return Number.isFinite(elevation) ? elevation : mapConstants.UNKNOWN_ELEVATION;
+    })
+    .catch(() => mapConstants.UNKNOWN_ELEVATION);
+};
+
+
+LeafletMapFacade.prototype.getCoordinatesString = function(latLng) {
+  // Check the position format
+  const latValue = toCoordinateValue(latLng.lat);
+  const lngValue = toCoordinateValue(latLng.lng);
+
+  // round to 6 digits after floating point
+  const lat = Math.round(latValue * 1000000) / 1000000;
+  const lng = Math.round(lngValue * 1000000) / 1000000;
+
+  return `${lat} ${lng}`;
+};
+
+
+LeafletMapFacade.createPromise = function() {
+  return Promise.resolve(new LeafletMapFacade());
+};
+
+
+export default LeafletMapFacade;

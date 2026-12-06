@@ -11,6 +11,16 @@ const frontendAssets = {
   // token-free Terrarium terrain tiles.
   cesiumIonToken: null,
 
+  // OpenStreetMap 2D map. Works without an API key and is always available.
+  // Override the tile server (e.g. a self-hosted or commercial OSM provider):
+  // osmTileUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  // Attribution shown on the map. Update it when using another tile server:
+  // osmAttribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  // Geocoding service used for the OSM map search and address lookup:
+  // nominatimUrl: 'https://nominatim.openstreetmap.org',
+  // Elevation service used by the OSM map (must allow cross-origin requests):
+  // osmElevationUrl: 'https://api.open-meteo.com/v1/elevation',
+
   // Terrain tile template used without an ion token. Supports {z}, {x} and {y}.
   // Set to null to disable 3D terrain and keep a flat globe.
   // Default: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'

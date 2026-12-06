@@ -51,6 +51,26 @@ let webpackConfig = {
         ]
       },
       {
+        // Third-party CSS (Leaflet) that should not be resolved through the
+        // app's less pipeline. URLs are left untouched because the map facade
+        // does not use Leaflet's default marker images.
+        test: /\.css$/,
+        include: /[\\/]node_modules[\\/]leaflet[\\/]/,
+        use: [
+          {
+            loader: MiniCssExtractPlugin.loader,
+            options: {
+              publicPath: config.paths.assets,
+              hmr: process.env.NODE_ENV === 'development'
+            }
+          },
+          {
+            loader: 'css-loader',
+            options: { url: false }
+          }
+        ]
+      },
+      {
         test: /\.(js|jsx)$/,
         loader: 'babel-loader',
         include: config.paths.source

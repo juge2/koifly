@@ -60,15 +60,16 @@ export default class FightMapAndCharts extends React.Component {
 
   handleToggleMapProvider() {
     const mapProvider = this.state.mapProvider === MapProviderService.keys.cesium
-      ? MapProviderService.keys.google
+      ? MapProviderService.get2DProviderKey(dataService.store.pilot)
       : MapProviderService.keys.cesium;
     MapProviderService.setStoredProviderKey(mapProvider);
     this.setState({ mapProvider });
   }
 
   handleCesiumUnavailable() {
-    MapProviderService.setStoredProviderKey(MapProviderService.keys.google);
-    this.setState({ mapProvider: MapProviderService.keys.google });
+    const mapProvider = MapProviderService.get2DProviderKey(dataService.store.pilot);
+    MapProviderService.setStoredProviderKey(mapProvider);
+    this.setState({ mapProvider });
   }
 
   getSelectedThermal() {
