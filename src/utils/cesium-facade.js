@@ -592,6 +592,20 @@ export class CesiumMap {
   }
 
   /**
+   * Replaces the stored profile terrain used to anchor the track and rebuilds
+   * the positions without resetting the replay clock.
+   * @param {Array<number|null>|null} terrainElevations - real terrain height per point, in meters
+   */
+  setTerrainElevations(terrainElevations) {
+    if (!this.trackData || !this.trackData.points.length) {
+      return;
+    }
+
+    this.trackData.profileTerrain = terrainElevations;
+    this.refreshTrackPositions();
+  }
+
+  /**
    * Re-samples the arrow position property after the track positions changed.
    */
   rebuildPositionProperty() {

@@ -26,6 +26,13 @@ const frontendAssets = {
   // Default: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
   // cesiumTerrainUrl: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp',
 
+  // Terrain profile refinement. After the first coarse profile is shown, the
+  // server keeps loading elevation samples in the background up to this ground
+  // distance between samples (smaller = more accurate and more requests).
+  // terrainSampleSpacingMeters: 50,
+  // Safety cap for stored samples per flight (guards against broken tracks).
+  // terrainMaxSamples: 20000,
+
   // Terrain elevation lookup used for above-ground height and terrain profiles.
   // 'opentopodata' works without a key (public API, rate limited).
   // 'google' uses the Elevation API and the googleMapsApiKey above (billed by Google).

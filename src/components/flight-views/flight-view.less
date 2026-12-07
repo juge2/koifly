@@ -19,6 +19,27 @@
     color: @soft-white;
     text-align: center;
   }
+
+  .terrain-refinement-notice {
+    position: absolute;
+    bottom: (@row-height * 0.7);
+    left: 50%;
+    z-index: 2;
+    background-color: fade(@dark-base, 80%);
+    color: @soft-white;
+    transform: translateX(-50%);
+  }
+}
+
+.terrain-refinement-notice {
+  margin: (@row-height * 0.3) 0;
+  padding: 4px 10px;
+  border-radius: 3px;
+  background-color: fade(@light-blue, 35%);
+  color: @dark-blue;
+  font-size: 12px;
+  font-style: italic;
+  text-align: center;
 }
 
 .flight-navigation {

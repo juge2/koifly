@@ -94,6 +94,45 @@ DataService.prototype.fetchFlightDetails = function(flightId) {
 
 
 /**
+ * Fetches the current terrain profile and refinement progress of a flight and
+ * merges them into the store. The server keeps refining the profile in the
+ * background and saves a checkpoint after every batch of samples.
+ * @param {string|number} flightId
+ * @returns {Promise.<object>} - server response with the profile and progress
+ */
+DataService.prototype.fetchFlightTerrain = function(flightId) {
+  return ajaxService
+    .get('/api/flights/' + flightId + '/terrain')
+    .then(serverResponse => {
+      if (!serverResponse || serverResponse.error) {
+        return serverResponse;
+      }
+
+      const flight = this.store.flights && this.store.flights[flightId];
+      if (!flight) {
+        return serverResponse;
+      }
+
+      const updated = Object.assign({}, flight, {
+        terrainRefinementProgress: serverResponse.progress,
+        terrainRefinementComplete: serverResponse.complete
+      });
+
+      if (serverResponse.terrainProfile) {
+        updated.terrainProfile = serverResponse.terrainProfile;
+      }
+      if (serverResponse.altitudeAboveGround !== null && serverResponse.altitudeAboveGround !== undefined) {
+        updated.altitudeAboveGround = serverResponse.altitudeAboveGround;
+      }
+
+      this.store.flights[flightId] = updated;
+      this.emit();
+      return serverResponse;
+    });
+};
+
+
+/**
  * Fetches XC scores and optimized routes for a flight. Results are cached per
  * flight so switching profiles does not trigger another request.
  * @param {string|number} flightId

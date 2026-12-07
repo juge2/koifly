@@ -195,6 +195,9 @@ let FlightModel = {
       igc: flight.igc,
       igcFileName: flight.igcFileName,
       terrainProfile: flight.terrainProfile || null,
+      terrainRefinementProgress: flight.terrainRefinementProgress !== undefined
+        ? flight.terrainRefinementProgress
+        : null,
       pilotName: flight.pilotName,
       pilotId: flight.pilotId
     };

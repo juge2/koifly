@@ -171,6 +171,10 @@ export default class CesiumFlightMap extends React.Component {
       this.seekToHighlightedIndex();
     }
 
+    if (prevProps.terrainProfile !== this.props.terrainProfile) {
+      this.updateTerrainElevations();
+    }
+
     if (prevProps.highlightedIndex !== this.props.highlightedIndex) {
       this.seekToHighlightedIndex();
     }
@@ -421,6 +425,17 @@ export default class CesiumFlightMap extends React.Component {
     if (this.props.onUnavailable) {
       this.props.onUnavailable();
     }
+  }
+
+  /**
+   * Moves the track to the refined terrain heights without restarting replay.
+   */
+  updateTerrainElevations() {
+    if (!this.map || typeof this.map.setTerrainElevations !== 'function') {
+      return;
+    }
+
+    this.map.setTerrainElevations(this.getTerrainElevations());
   }
 
   resizeMapWithRetries() {

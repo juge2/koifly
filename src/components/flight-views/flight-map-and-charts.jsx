@@ -142,6 +142,22 @@ export default class FightMapAndCharts extends React.Component {
     );
   }
 
+  renderTerrainRefinementNotice() {
+    const profile = this.props.terrainProfile;
+    if (profile && profile.complete === true) {
+      return null;
+    }
+
+    const progress = this.props.terrainRefinementProgress;
+    const progressText = Number.isFinite(progress) ? ` ${progress}%` : '';
+
+    return (
+      <div className='terrain-refinement-notice'>
+        Terrain resolution improving…{progressText}
+      </div>
+    );
+  }
+
   render() {
     if (!this.state.trackDetails) {
       return this.renderSiteMap();
@@ -158,6 +174,7 @@ export default class FightMapAndCharts extends React.Component {
       <div>
         {this.renderMapProviderToggle()}
         {this.renderMap(highlightedIndex, highlightedCoords, selectedThermal)}
+        {this.renderTerrainRefinementNotice()}
         <FlightSynchronizedCharts
           key={this.props.chartRevision}
           chartTypes={this.props.chartTypes}
@@ -182,6 +199,7 @@ FightMapAndCharts.defaultProps = {
   flightTime: null,
   selectedThermalIndex: null,
   terrainProfile: null,
+  terrainRefinementProgress: null,
   towTime: null,
   xcProfile: null
 };
@@ -198,6 +216,7 @@ FightMapAndCharts.propTypes = {
   selectedThermalIndex: number,
   siteId: oneOfType([number, string]),
   terrainProfile: object,
+  terrainRefinementProgress: number,
   towTime: number,
   xcProfile: object
 };

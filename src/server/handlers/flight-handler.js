@@ -1,6 +1,7 @@
 import { ensureTerrainProfile } from '../helpers/terrain-profile';
 import getAccessibleFlight from '../helpers/get-accessible-flight';
 import normalizeError from '../../errors/normalize-error';
+import terrainProfileService from '../../services/terrain-profile-service';
 
 
 /**
@@ -20,6 +21,40 @@ function flightHandler(request) {
     .catch(error => {
       return { error: normalizeError(error) };
     });
+}
+
+
+/**
+ * Replies with the cached terrain profile and the progress of the background
+ * refinement. Also resumes the refinement when it isn't running (e.g. after a
+ * server restart), so polling the endpoint drives the process to completion.
+ * @param {Object} request
+ * @returns {Promise.<Object>}
+ */
+export function flightTerrainHandler(request) {
+  const pilotId = request.auth.credentials.userId;
+  const flightId = request.params.flightId;
+
+  return getAccessibleFlight(pilotId, flightId)
+    .then(flight => ensureTerrainProfile(flight))
+    .then(flight => {
+      const profile = flight.terrainProfile || null;
+      let altitudeAboveGround = null;
+
+      if (profile && profile.maxAgl !== null && profile.maxAgl !== undefined) {
+        altitudeAboveGround = profile.maxAgl;
+      } else if (flight.altitudeAboveGround !== undefined) {
+        altitudeAboveGround = flight.altitudeAboveGround;
+      }
+
+      return {
+        terrainProfile: profile,
+        altitudeAboveGround,
+        complete: Boolean(profile && profile.complete === true),
+        progress: terrainProfileService.getRefinementProgress(profile)
+      };
+    })
+    .catch(error => ({ error: normalizeError(error) }));
 }
 
 

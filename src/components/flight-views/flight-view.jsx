@@ -33,6 +33,10 @@ import View from '../common/view';
 require('./flight-view.less');
 
 
+const TERRAIN_POLL_INTERVAL_MS = 5000;
+const TERRAIN_POLL_MAX_DURATION_MS = 5 * 60 * 1000;
+
+
 export default class FlightView extends React.Component {
   constructor() {
     super();
@@ -49,8 +53,11 @@ export default class FlightView extends React.Component {
     this.circleAnalysis = null;
     this.circleAnalysisIgc = null;
     this.xcLoadedFor = null;
+    this.terrainPollTimer = null;
+    this.terrainPollStartedAt = null;
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
+    this.pollTerrainProfile = this.pollTerrainProfile.bind(this);
     this.handleEditItem = this.handleEditItem.bind(this);
     this.handleDownloadIGC = this.handleDownloadIGC.bind(this);
     this.handleGoToPrev = this.handleGoToPrev.bind(this);
@@ -61,8 +68,13 @@ export default class FlightView extends React.Component {
   }
   componentDidUpdate(prevProps) {
     if (prevProps.match.params.id !== this.props.match.params.id) {
+      this.stopTerrainPolling();
       this.handleStoreModified();
     }
+  }
+
+  componentWillUnmount() {
+    this.stopTerrainPolling();
   }
 
   /**
@@ -76,16 +88,22 @@ export default class FlightView extends React.Component {
     if (storeContent && storeContent.error) {
       this.setState({ loadingError: storeContent.error });
     } else {
+      // Keep the selected thermal across terrain refinement updates.
+      const isSameItem = this.state.item && storeContent &&
+        this.state.item.id === storeContent.id;
+
       this.setState({
         item: storeContent,
         loadingError: null,
-        selectedThermalIndex: null
+        selectedThermalIndex: isSameItem ? this.state.selectedThermalIndex : null
       });
 
       if (!this.props.isReplayOnly) {
         this.loadXcScores(this.props.match.params.id);
       }
     }
+
+    this.updateTerrainPolling(storeContent);
   }
 
   handleXcProfileSelect(profileId) {
@@ -135,6 +153,57 @@ export default class FlightView extends React.Component {
     const idx = ids.indexOf(currentId);
     if (idx >= 0 && idx < ids.length - 1) {
       navigationService.goToItemView(FlightModel.keys.single, ids[idx + 1]);
+    }
+  }
+
+  /**
+   * @param {object|null} item
+   * @returns {boolean} - whether the terrain profile is still being refined
+   */
+  isTerrainProfileIncomplete(item) {
+    return Boolean(item && item.igc &&
+      (!item.terrainProfile || item.terrainProfile.complete !== true));
+  }
+
+  /**
+   * Starts polling the terrain profile endpoint while the server refines it in
+   * the background. Every response refreshes the charts and the 3D terrain.
+   * @param {object|null} item
+   */
+  updateTerrainPolling(item) {
+    if (!this.isTerrainProfileIncomplete(item)) {
+      this.stopTerrainPolling();
+      return;
+    }
+
+    if (this.terrainPollTimer) {
+      return;
+    }
+
+    this.terrainPollStartedAt = Date.now();
+    this.terrainPollTimer = setInterval(this.pollTerrainProfile, TERRAIN_POLL_INTERVAL_MS);
+  }
+
+  pollTerrainProfile() {
+    if (Date.now() - this.terrainPollStartedAt > TERRAIN_POLL_MAX_DURATION_MS) {
+      this.stopTerrainPolling();
+      return;
+    }
+
+    dataService
+      .fetchFlightTerrain(this.props.match.params.id)
+      .then(response => {
+        if (!response || !response.terrainProfile || response.complete) {
+          this.stopTerrainPolling();
+        }
+      })
+      .catch(() => this.stopTerrainPolling());
+  }
+
+  stopTerrainPolling() {
+    if (this.terrainPollTimer) {
+      clearInterval(this.terrainPollTimer);
+      this.terrainPollTimer = null;
     }
   }
 
@@ -494,6 +563,21 @@ export default class FlightView extends React.Component {
   }
 
 
+  renderTerrainRefinementNotice() {
+    if (!this.isTerrainProfileIncomplete(this.state.item)) {
+      return null;
+    }
+
+    const progress = this.state.item.terrainRefinementProgress;
+    const progressText = Number.isFinite(progress) ? ` ${progress}%` : '';
+
+    return (
+      <div className='terrain-refinement-notice'>
+        Terrain resolution improving…{progressText}
+      </div>
+    );
+  }
+
   renderReplayOnly() {
     let content;
 
@@ -532,6 +616,7 @@ export default class FlightView extends React.Component {
       <View onStoreModified={this.handleStoreModified} error={this.state.loadingError}>
         <div className='flight-replay-only'>
           {content}
+          {this.renderTerrainRefinementNotice()}
         </div>
       </View>
     );
@@ -623,6 +708,7 @@ export default class FlightView extends React.Component {
             circleAnalysis={circleAnalysis}
             selectedThermalIndex={this.state.selectedThermalIndex}
             terrainProfile={this.state.item.terrainProfile}
+            terrainRefinementProgress={this.state.item.terrainRefinementProgress}
             xcProfile={this.state.isXcVisible ? selectedXcProfile : null}
             towTime={this.state.item.towTime}
           />
