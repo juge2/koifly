@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { arrayOf, bool, func, object, string } from 'prop-types';
 import Distance from '../../utils/distance';
 import MetricIcon from './metric-icon';
+import CollapsibleSection from '../common/section/collapsible-section';
 import Modal from '../common/modal';
-import SectionTitle from '../common/section/section-title';
 
 require('./flight-xc-analysis.less');
 
@@ -247,35 +247,22 @@ export default class FlightXcAnalysis extends React.Component {
     );
   }
 
-  renderSectionHeader() {
-    const { profiles, isXcVisible, onToggleXcVisibility } = this.props;
+  renderSectionActions() {
+    const { profiles } = this.props;
     const hasProfiles = profiles && profiles.length;
 
     return (
-      <div className='flight-xc-header'>
-        <SectionTitle isSubtitle={true}>XC Score</SectionTitle>
-        <div className='flight-xc-header-actions'>
-          {hasProfiles && (
-            <button
-              type='button'
-              className={'flight-xc-toggle' + (isXcVisible ? ' x-active' : '')}
-              aria-pressed={isXcVisible}
-              onClick={onToggleXcVisibility}
-            >
-              {isXcVisible ? 'Hide on map' : 'Show on map'}
-            </button>
-          )}
-          {hasProfiles && (
-            <button
-              type='button'
-              className='flight-xc-toggle'
-              onClick={this.handleExplanationOpen}
-            >
-              Explain
-            </button>
-          )}
-          <Link className='flight-xc-rules-link' to='/xc-rules'>Rules</Link>
-        </div>
+      <div className='flight-xc-header-actions'>
+        {hasProfiles && (
+          <button
+            type='button'
+            className='flight-xc-toggle'
+            onClick={this.handleExplanationOpen}
+          >
+            Explain
+          </button>
+        )}
+        <Link className='flight-xc-rules-link' to='/xc-rules'>Rules</Link>
       </div>
     );
   }
@@ -329,35 +316,38 @@ export default class FlightXcAnalysis extends React.Component {
     );
   }
 
-  render() {
+  renderContent() {
     const { profiles, isLoading, error } = this.props;
 
     if (error) {
-      return (
-        <div className='flight-xc-analysis'>
-          {this.renderSectionHeader()}
-          <div className='flight-xc-message'>XC score is not available for this flight.</div>
-        </div>
-      );
+      return <div className='flight-xc-message'>XC score is not available for this flight.</div>;
     }
 
     if (isLoading || !profiles || !profiles.length) {
-      return (
-        <div className='flight-xc-analysis'>
-          {this.renderSectionHeader()}
-          <div className='flight-xc-message'>Calculating XC scores…</div>
-        </div>
-      );
+      return <div className='flight-xc-message'>Calculating XC scores…</div>;
     }
 
     return (
-      <div className='flight-xc-analysis'>
-        {this.renderSectionHeader()}
+      <div>
         <div className='flight-xc-profiles'>
           {this.renderTableHeader()}
           {this.renderProfiles()}
         </div>
         {this.renderSelectedWarnings()}
+      </div>
+    );
+  }
+
+  render() {
+    return (
+      <div className='flight-xc-analysis'>
+        <CollapsibleSection
+          title='XC Score'
+          sectionKey='xcScore'
+          actions={this.renderSectionActions()}
+        >
+          {this.renderContent()}
+        </CollapsibleSection>
         {this.state.isExplanationOpen && this.renderExplanationModal()}
       </div>
     );
@@ -368,7 +358,6 @@ export default class FlightXcAnalysis extends React.Component {
 FlightXcAnalysis.defaultProps = {
   error: null,
   isLoading: false,
-  isXcVisible: true,
   profiles: null,
   selectedProfileId: null
 };
@@ -376,9 +365,7 @@ FlightXcAnalysis.defaultProps = {
 FlightXcAnalysis.propTypes = {
   error: object,
   isLoading: bool,
-  isXcVisible: bool,
   onSelectProfile: func.isRequired,
-  onToggleXcVisibility: func.isRequired,
   profiles: arrayOf(object),
   selectedProfileId: string
 };

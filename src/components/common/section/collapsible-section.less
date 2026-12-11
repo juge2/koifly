@@ -1,0 +1,49 @@
+@import (reference) '../../constants';
+
+.collapsible-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: (@row-height * 0.15) (@row-height * 0.3);
+}
+
+.collapsible-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: (@row-height * 0.15);
+  padding: (@row-height * 0.3) (@row-height * 0.3) (@row-height * 0.13);
+  border: none;
+  background: transparent;
+  color: @main-blue;
+  cursor: pointer;
+  font-size: 1.1em;
+  text-align: left;
+
+  @media (min-width: @medium-viewport) {
+    padding-top: (@row-height * 0.6);
+    padding-left: (@row-height * 0.6);
+  }
+
+  &:hover .collapsible-section-title {
+    text-decoration: underline;
+  }
+}
+
+.collapsible-section-caret {
+  display: inline-block;
+  width: 1em;
+  font-size: 0.7em;
+}
+
+.collapsible-section-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: (@row-height * 0.15);
+  padding-right: (@row-height * 0.3);
+
+  @media (min-width: @medium-viewport) {
+    padding-right: (@row-height * 0.6);
+  }
+}

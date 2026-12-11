@@ -690,9 +690,7 @@ export default class FlightView extends React.Component {
             isLoading={this.state.xcLoading}
             error={this.state.xcError}
             selectedProfileId={this.state.selectedXcProfileId}
-            isXcVisible={this.state.isXcVisible}
             onSelectProfile={this.handleXcProfileSelect}
-            onToggleXcVisibility={this.handleXcVisibilityToggle}
           />
 
           <FlightCircleAnalysis
@@ -702,6 +700,10 @@ export default class FlightView extends React.Component {
           />
 
           <FightMapAndCharts
+            isSectionCollapsible={true}
+            hasXcProfiles={Boolean(this.state.xcProfiles && this.state.xcProfiles.length)}
+            isXcVisible={this.state.isXcVisible}
+            onToggleXcVisibility={this.handleXcVisibilityToggle}
             igc={this.state.item.igc}
             flightTime={this.state.item.time}
             siteId={this.state.item.siteId}

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import L from 'leaflet';
+import createZoomControl from '../components/common/maps/map-zoom-control';
 import mapConstants from '../constants/map-constants';
 import MapProviderService from '../services/map-provider-service';
 
@@ -77,7 +78,8 @@ const LeafletMapFacade = function() {
 
 LeafletMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates, zoomLevel) {
   this.map = L.map(htmlContainer, {
-    zoomControl: true,
+    // Replaced by the shared zoom widget so both 2D providers look the same.
+    zoomControl: false,
     attributionControl: true,
     worldCopyJump: true
   });
@@ -90,6 +92,17 @@ LeafletMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates
     maxZoom: 19,
     attribution: MapProviderService.getOsmAttribution()
   }).addTo(this.map);
+
+  const zoomControl = L.control({ position: 'bottomleft' });
+  zoomControl.onAdd = () => {
+    const container = createZoomControl({
+      onZoomIn: () => this.map.zoomIn(),
+      onZoomOut: () => this.map.zoomOut()
+    });
+    L.DomEvent.disableClickPropagation(container);
+    return container;
+  };
+  zoomControl.addTo(this.map);
 };
 
 

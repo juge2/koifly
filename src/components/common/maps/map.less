@@ -1,8 +1,89 @@
 @import (reference) '../../constants';
 @import (reference) '../../general';
 
+@import 'map-widgets.less';
+
 .box-shadow() {
   box-shadow: 0 0 3px black;
+}
+
+// Align Google Maps native controls with the shared map widgets. Google sets
+// these positions as inline styles, so !important is required.
+.x-google-map {
+  // Camera controls: bottom left above the Google logo, with the zoom widget
+  // stacked above them.
+  .gm-bundled-control {
+    top: auto !important;
+    right: auto !important;
+    bottom: (@row-height * 2) !important;
+    left: (@row-height * 0.2) !important;
+    margin: 0 !important;
+  }
+
+  // Expand the camera joystick to the right, so it stays inside the map.
+  .gm-bundled-control menu {
+    right: auto !important;
+    left: calc(100% + @row-height) !important;
+  }
+
+  .map-zoom-control {
+    top: auto !important;
+    right: auto !important;
+    bottom: (@row-height * 2.25) !important;
+    left: (@row-height * 0.2) !important;
+    margin: 0 !important;
+  }
+}
+
+// Custom Google Maps bottom-center controls: map type dropdown + fullscreen.
+.x-google-bottom-controls {
+  position: absolute;
+  bottom: (@row-height * 0.25);
+  left: 50%;
+  z-index: 1000;
+
+  display: flex;
+  align-items: center;
+  gap: (@row-height * 0.25);
+
+  transform: translateX(-50%);
+}
+
+.x-google-map-type {
+  width: (@row-height * 3);
+  height: (@row-height * 0.925);
+  padding: 0 (@row-height * 0.2);
+
+  border: none;
+  border-radius: 2px;
+  background-color: fade(@soft-white, 65%);
+  box-shadow: 0 1px 4px fade(#000, 35%);
+  color: @dark-blue;
+  font-size: 14px;
+  cursor: pointer;
+  outline: none;
+}
+
+.x-google-fullscreen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: (@row-height * 0.925);
+  height: (@row-height * 0.925);
+  padding: 0;
+
+  border: none;
+  border-radius: 2px;
+  background-color: fade(@soft-white, 65%);
+  box-shadow: 0 1px 4px fade(#000, 35%);
+  cursor: pointer;
+  outline: none;
+
+  img {
+    width: 18px;
+    height: 18px;
+  }
 }
 
 .map-container {

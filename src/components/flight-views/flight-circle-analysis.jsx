@@ -2,9 +2,9 @@ import React from 'react';
 import { func, number, object } from 'prop-types';
 import Altitude from '../../utils/altitude';
 import MetricIcon from './metric-icon';
+import CollapsibleSection from '../common/section/collapsible-section';
 import RowContent from '../common/section/row-content';
 import SectionRow from '../common/section/section-row';
-import SectionTitle from '../common/section/section-title';
 import Table from '../common/table';
 import Util from '../../utils/util';
 
@@ -341,18 +341,16 @@ export default class FlightCircleAnalysis extends React.Component {
 
     return (
       <div className='flight-circle-analysis'>
-        <div className='flight-circle-analysis-section'>
-          <SectionTitle isSubtitle={true}>Thermals</SectionTitle>
+        <CollapsibleSection title='Thermals' sectionKey='thermals'>
           {this.renderThermalMetrics()}
           <div className='flight-thermal-events'>
             <div className='flight-thermal-events-title'>Thermal events</div>
             {this.renderThermalEvents()}
           </div>
-        </div>
-        <div className='flight-circle-analysis-section'>
-          <SectionTitle isSubtitle={true}>Circles</SectionTitle>
+        </CollapsibleSection>
+        <CollapsibleSection title='Circles' sectionKey='circles'>
           {this.renderCircleMetrics()}
-        </div>
+        </CollapsibleSection>
       </div>
     );
   }

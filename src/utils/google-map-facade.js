@@ -1,3 +1,5 @@
+import createGoogleBottomControls, { updateFullscreenControl } from '../components/common/maps/google-bottom-controls';
+import createZoomControl from '../components/common/maps/map-zoom-control';
 import mapConstants from '../constants/map-constants';
 import Util from './util';
 
@@ -36,16 +38,11 @@ const GoogleMapFacade = function(mapsApi) {
     // map controls setting
     panControl: false,
     streetViewControl: false,
-    zoomControl: true,
-    zoomControlOptions: {
-      style: mapsApi.ZoomControlStyle.SMALL,
-      position: mapsApi.ControlPosition.LEFT_TOP
-    },
-    mapTypeControl: true,
-    mapTypeControlOptions: {
-      style: mapsApi.MapTypeControlStyle.DROPDOWN_MENU,
-      position: mapsApi.ControlPosition.TOP_RIGHT
-    },
+    // Replaced by the shared zoom widget so both 2D providers look the same.
+    zoomControl: false,
+    // Replaced by the custom bottom-center controls below.
+    mapTypeControl: false,
+    fullscreenControl: false,
     scaleControl: true,
     scaleControlOptions: {
       position: mapsApi.ControlPosition.RIGHT_BOTTOM
@@ -56,6 +53,7 @@ const GoogleMapFacade = function(mapsApi) {
 
 
 GoogleMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates, zoomLevel) {
+  htmlContainer.classList.add('x-google-map');
   this.map = new this.mapsApi.Map(htmlContainer, this.mapOptions);
 
   if (centerCoordinates) {
@@ -65,6 +63,51 @@ GoogleMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates,
     this.map.setZoom(zoomLevel);
   }
   this.map.setTilt(0); // Disable 45 degree rotation when fully zoomed in
+
+  const zoomControl = createZoomControl({
+    onZoomIn: () => this.map.setZoom(this.map.getZoom() + 1),
+    onZoomOut: () => this.map.setZoom(this.map.getZoom() - 1)
+  });
+  this.map.controls[this.mapsApi.ControlPosition.BOTTOM_LEFT].push(zoomControl);
+
+  const bottomControls = createGoogleBottomControls({
+    mapType: this.map.getMapTypeId(),
+    onMapTypeChange: mapType => this.map.setMapTypeId(mapType),
+    onToggleFullscreen: () => this.toggleFullscreen()
+  });
+  htmlContainer.appendChild(bottomControls.container);
+  this.bottomControls = bottomControls;
+
+  const updateFullscreen = () => {
+    updateFullscreenControl(
+      bottomControls.fullscreenButton,
+      bottomControls.fullscreenIcon,
+      document.fullscreenElement === htmlContainer
+    );
+    if (this.map) {
+      this.mapsApi.event.trigger(this.map, 'resize');
+    }
+  };
+  this.mapsApi.event.addDomListener(document, 'fullscreenchange', updateFullscreen);
+
+  // Controls are positioned when the map is created; the container may get its
+  // final width only after layout, so make Google re-center its controls.
+  setTimeout(() => {
+    if (this.map) {
+      this.mapsApi.event.trigger(this.map, 'resize');
+    }
+  }, 0);
+};
+
+
+GoogleMapFacade.prototype.toggleFullscreen = function() {
+  const container = this.map.getDiv();
+
+  if (document.fullscreenElement) {
+    document.exitFullscreen();
+  } else if (container.requestFullscreen) {
+    container.requestFullscreen();
+  }
 };
 
 

@@ -1,0 +1,82 @@
+@import (reference) '../../constants';
+
+// Shared map overlay widgets, used by the 2D maps and the 3D replay so the
+// controls keep the same position and look-and-feel.
+
+.map-widget-pill {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 3px;
+  background-color: fade(@soft-white, 65%);
+  box-shadow: 0 1px 4px fade(#000, 35%);
+}
+
+.map-widget-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: (@row-height * 0.8);
+  height: (@row-height * 0.8);
+  padding: 0;
+
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: @dark-blue;
+  cursor: pointer;
+  outline: none;
+
+  &:hover {
+    background-color: lighten(@main-blue, 52%);
+  }
+
+  &:focus-visible {
+    outline: 2px solid @main-blue;
+    outline-offset: -2px;
+  }
+
+  img {
+    width: 60%;
+    height: 60%;
+  }
+}
+
+.map-zoom-control {
+  flex-direction: column;
+
+  .map-widget-button {
+    font-size: 20px;
+    font-weight: bold;
+    line-height: 1;
+  }
+}
+
+.map-stats {
+  box-sizing: border-box;
+  width: (@row-height * 4.5);
+  padding: (@row-height * 0.08) (@row-height * 0.16);
+
+  background-color: fade(@soft-white, 65%);
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.map-stats-row {
+  display: flex;
+  justify-content: space-between;
+}
+
+.map-stats-label {
+  margin-right: (@row-height * 0.15);
+  color: @dark-base;
+}
+
+.map-stats-value {
+  color: @dark-blue;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

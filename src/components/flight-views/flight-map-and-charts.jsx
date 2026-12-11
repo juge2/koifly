@@ -1,14 +1,19 @@
 import React from 'react';
-import { arrayOf, func, number, object, oneOfType, string } from 'prop-types';
+import { arrayOf, bool, func, number, object, oneOfType, string } from 'prop-types';
 import CesiumFlightMap from '../common/maps/cesium-flight-map';
+import CollapsibleSection from '../common/section/collapsible-section';
 import dataService from '../../services/data-service';
 import FlightSynchronizedCharts from './flight-synchronized-charts';
 import igcService from '../../services/igc-service';
 import mapConstants from '../../constants/map-constants';
+import MapIconButton from '../common/maps/map-icon-button';
 import MapProviderService from '../../services/map-provider-service';
+import { createStatsCalculator, getStatsVisibility, setStatsVisibility } from '../../services/map-stats-service';
 import StaticMap from '../common/maps/static-map';
 import SiteModel from '../../models/site';
 import TrackMap from '../common/maps/track-map';
+
+require('./flight-map-and-charts.less');
 
 
 export default class FightMapAndCharts extends React.Component {
@@ -16,13 +21,16 @@ export default class FightMapAndCharts extends React.Component {
     super();
     this.state = {
       highlightedIndex: null,
+      isStatsVisible: getStatsVisibility(),
       trackDetails: null,
       mapProvider: MapProviderService.getProviderKey(dataService.store.pilot)
     };
+    this.statsCalculator = createStatsCalculator();
 
     this.handleChartPointHover = this.handleChartPointHover.bind(this);
     this.handleToggleMapProvider = this.handleToggleMapProvider.bind(this);
-    this.handleCesiumUnavailable = this.handleCesiumUnavailable.bind(this);
+    this.handleShow2dMap = this.handleShow2dMap.bind(this);
+    this.handleToggleStats = this.handleToggleStats.bind(this);
   }
 
   componentDidMount() {
@@ -63,13 +71,21 @@ export default class FightMapAndCharts extends React.Component {
       ? MapProviderService.get2DProviderKey(dataService.store.pilot)
       : MapProviderService.keys.cesium;
     MapProviderService.setStoredProviderKey(mapProvider);
-    this.setState({ mapProvider });
+    this.setState({ mapProvider, isStatsVisible: getStatsVisibility() });
   }
 
-  handleCesiumUnavailable() {
+  handleShow2dMap() {
     const mapProvider = MapProviderService.get2DProviderKey(dataService.store.pilot);
     MapProviderService.setStoredProviderKey(mapProvider);
-    this.setState({ mapProvider });
+    this.setState({ mapProvider, isStatsVisible: getStatsVisibility() });
+  }
+
+  handleToggleStats() {
+    this.setState(previousState => {
+      const isStatsVisible = !previousState.isStatsVisible;
+      setStatsVisibility(isStatsVisible);
+      return { isStatsVisible };
+    });
   }
 
   getSelectedThermal() {
@@ -107,13 +123,70 @@ export default class FightMapAndCharts extends React.Component {
     );
   }
 
-  renderMapProviderToggle() {
-    const isCesium = this.state.mapProvider === MapProviderService.keys.cesium;
+  renderMapOverlayControls() {
+    // The 3D map has its own switch in the top-left corner.
+    if (this.state.mapProvider === MapProviderService.keys.cesium) {
+      return null;
+    }
+
+    const canToggleXc = this.props.hasXcProfiles && this.props.onToggleXcVisibility;
+
     return (
-      <div className='flight-map-provider-toggle'>
-        <button className='flight-map-provider-button' type='button' onClick={this.handleToggleMapProvider}>
-          {isCesium ? 'Show 2D map' : 'Show 3D replay'}
-        </button>
+      <div className='flight-map-overlay-controls map-widget-pill'>
+        <MapIconButton
+          icon='/static/icons/flight-map-3d.svg'
+          title='Show 3D replay'
+          onClick={this.handleToggleMapProvider}
+        />
+        {canToggleXc && (
+          <MapIconButton
+            icon={this.props.isXcVisible
+              ? '/static/icons/flight-xc-visible.svg'
+              : '/static/icons/flight-xc-hidden.svg'}
+            title={this.props.isXcVisible ? 'Hide XC route on map' : 'Show XC route on map'}
+            isPressed={this.props.isXcVisible}
+            onClick={this.props.onToggleXcVisibility}
+          />
+        )}
+        <MapIconButton
+          icon='/static/icons/flight-map-stats.svg'
+          title={this.state.isStatsVisible ? 'Hide point stats' : 'Show point stats'}
+          isPressed={this.state.isStatsVisible}
+          onClick={this.handleToggleStats}
+        />
+      </div>
+    );
+  }
+
+  renderStats(highlightedIndex) {
+    if (this.state.mapProvider === MapProviderService.keys.cesium || !this.state.isStatsVisible) {
+      return null;
+    }
+
+    const index = highlightedIndex === null || highlightedIndex === undefined
+      ? 0
+      : highlightedIndex;
+    const rows = this.statsCalculator.getRows(
+      this.state.trackDetails.flightPoints,
+      index,
+      {
+        flightTime: this.props.flightTime,
+        terrainProfile: this.props.terrainProfile
+      }
+    );
+
+    if (!rows) {
+      return null;
+    }
+
+    return (
+      <div className='flight-map-stats map-stats'>
+        {rows.map(row => (
+          <div className='map-stats-row' key={row.label}>
+            <span className='map-stats-label'>{row.label}</span>
+            <span className='map-stats-value'>{row.value}</span>
+          </div>
+        ))}
       </div>
     );
   }
@@ -125,7 +198,8 @@ export default class FightMapAndCharts extends React.Component {
           flightPoints={this.state.trackDetails.flightPoints}
           flightTime={this.props.flightTime}
           highlightedIndex={highlightedIndex}
-          onUnavailable={this.handleCesiumUnavailable}
+          onUnavailable={this.handleShow2dMap}
+          onShow2dMap={this.handleShow2dMap}
           terrainProfile={this.props.terrainProfile}
         />
       );
@@ -158,6 +232,61 @@ export default class FightMapAndCharts extends React.Component {
     );
   }
 
+  renderCharts(highlightedIndex) {
+    return (
+      <FlightSynchronizedCharts
+        key={this.props.chartRevision}
+        chartTypes={this.props.chartTypes}
+        flightPoints={this.state.trackDetails.flightPoints}
+        highlightedIndex={highlightedIndex}
+        minAltitude={this.state.trackDetails.minAltitude}
+        onPointClick={this.props.onPointClick}
+        onPointHover={this.handleChartPointHover}
+        selectedThermalIndex={this.props.selectedThermalIndex}
+        terrainProfile={this.props.terrainProfile}
+        thermals={this.props.circleAnalysis ? this.props.circleAnalysis.thermals : []}
+        towTime={this.props.towTime}
+        xcRoute={this.props.xcProfile ? this.props.xcProfile.route : null}
+      />
+    );
+  }
+
+  renderMapAndCharts(highlightedIndex, highlightedCoords, selectedThermal) {
+    const hasStatsPanel = this.state.mapProvider !== MapProviderService.keys.cesium &&
+      this.state.isStatsVisible && Boolean(this.state.trackDetails);
+    const map = (
+      <div className={'flight-map-with-controls' + (hasStatsPanel ? ' x-has-stats' : '')}>
+        {this.renderMap(highlightedIndex, highlightedCoords, selectedThermal)}
+        {this.renderMapOverlayControls()}
+        {this.renderStats(highlightedIndex)}
+      </div>
+    );
+    const notice = this.renderTerrainRefinementNotice();
+    const charts = this.renderCharts(highlightedIndex);
+
+    if (!this.props.isSectionCollapsible) {
+      return (
+        <div>
+          {map}
+          {notice}
+          {charts}
+        </div>
+      );
+    }
+
+    return (
+      <div>
+        <CollapsibleSection title='Map' sectionKey='map'>
+          {map}
+        </CollapsibleSection>
+        {notice}
+        <CollapsibleSection title='Charts' sectionKey='charts'>
+          {charts}
+        </CollapsibleSection>
+      </div>
+    );
+  }
+
   render() {
     if (!this.state.trackDetails) {
       return this.renderSiteMap();
@@ -170,33 +299,17 @@ export default class FightMapAndCharts extends React.Component {
       highlightedCoords = this.trackCoords[highlightedIndex];
     }
 
-    return (
-      <div>
-        {this.renderMapProviderToggle()}
-        {this.renderMap(highlightedIndex, highlightedCoords, selectedThermal)}
-        {this.renderTerrainRefinementNotice()}
-        <FlightSynchronizedCharts
-          key={this.props.chartRevision}
-          chartTypes={this.props.chartTypes}
-          flightPoints={this.state.trackDetails.flightPoints}
-          highlightedIndex={highlightedIndex}
-          minAltitude={this.state.trackDetails.minAltitude}
-          onPointClick={this.props.onPointClick}
-          onPointHover={this.handleChartPointHover}
-          selectedThermalIndex={this.props.selectedThermalIndex}
-          terrainProfile={this.props.terrainProfile}
-          thermals={this.props.circleAnalysis ? this.props.circleAnalysis.thermals : []}
-          towTime={this.props.towTime}
-          xcRoute={this.props.xcProfile ? this.props.xcProfile.route : null}
-        />
-      </div>
-    );
+    return this.renderMapAndCharts(highlightedIndex, highlightedCoords, selectedThermal);
   }
 }
 
 
 FightMapAndCharts.defaultProps = {
+  hasXcProfiles: false,
+  isSectionCollapsible: false,
+  isXcVisible: true,
   flightTime: null,
+  onToggleXcVisibility: null,
   selectedThermalIndex: null,
   terrainProfile: null,
   terrainRefinementProgress: null,
@@ -206,6 +319,10 @@ FightMapAndCharts.defaultProps = {
 
 FightMapAndCharts.propTypes = {
   chartRevision: number,
+  hasXcProfiles: bool,
+  isSectionCollapsible: bool,
+  isXcVisible: bool,
+  onToggleXcVisibility: func,
   chartTypes: arrayOf(string),
   circleAnalysis: object,
   flightTime: string,

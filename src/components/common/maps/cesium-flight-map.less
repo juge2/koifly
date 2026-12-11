@@ -74,12 +74,46 @@
     max-width: calc(100% - @row-height * 0.4);
   }
 
+  .cesium-map-bottom {
+    position: absolute;
+    right: (@row-height * 0.2);
+    bottom: (@row-height * 0.7);
+    left: (@row-height * 0.2);
+    z-index: 10;
+
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: (@row-height * 0.2);
+
+    pointer-events: none;
+
+    > * {
+      pointer-events: auto;
+    }
+  }
+
+  .cesium-map-bottom-controls {
+    flex: 1 1 auto;
+    min-width: 0;
+
+    display: flex;
+    justify-content: center;
+
+    pointer-events: none;
+
+    .cesium-map-controls {
+      pointer-events: auto;
+    }
+  }
+
   .cesium-map-controls {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
 
     max-width: 100%;
+    pointer-events: auto;
     padding: (@row-height * 0.1);
     background-color: fade(@soft-white, 65%);
     border-radius: 3px;
@@ -171,15 +205,12 @@
   }
 
   .cesium-map-camera-pad {
-    position: absolute;
-    bottom: (@row-height * 0.55);
-    left: (@row-height * 0.2);
-    z-index: 10;
+    flex: none;
 
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: (@row-height * 0.08);
+    padding: (@row-height * 0.06);
 
     background-color: fade(@soft-white, 65%);
     border-radius: 10px;
@@ -188,8 +219,8 @@
   .cesium-map-camera-orb {
     position: relative;
 
-    width: @row-height * 2.15;
-    height: @row-height * 2.15;
+    width: @row-height * 1.7;
+    height: @row-height * 1.7;
 
     border-radius: 50%;
     background: radial-gradient(
@@ -207,9 +238,9 @@
     align-items: center;
     justify-content: center;
 
-    width: @row-height * 0.62;
-    height: @row-height * 0.62;
-    padding: 3px;
+    width: @row-height * 0.52;
+    height: @row-height * 0.52;
+    padding: 2px;
 
     border: 1px solid fade(@main-blue, 70%);
     border-radius: 50%;
@@ -277,8 +308,8 @@
     left: 50%;
     transform: translate(-50%, -50%);
 
-    width: @row-height * 1.08;
-    height: @row-height * 1.08;
+    width: @row-height * 0.86;
+    height: @row-height * 0.86;
     padding: 0;
 
     border: none;
@@ -570,35 +601,6 @@
   }
 
   .cesium-map-stats {
-    position: absolute;
-    right: (@row-height * 0.2);
-    bottom: (@row-height * 0.2);
-    z-index: 10;
-
-    min-width: 200px;
-    max-width: calc(100% - @row-height * 0.4);
-    padding: (@row-height * 0.12) (@row-height * 0.2);
-
-    background-color: fade(@soft-white, 65%);
-    border-radius: 3px;
-    font-size: 12px;
-  }
-
-  .cesium-map-stats-row {
-    display: flex;
-    justify-content: space-between;
-    padding: 1px 0;
-  }
-
-  .cesium-map-stats-label {
-    margin-right: (@row-height * 0.25);
-    color: @dark-base;
-  }
-
-  .cesium-map-stats-value {
-    color: @dark-blue;
-    font-weight: bold;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    flex: none;
   }
 }

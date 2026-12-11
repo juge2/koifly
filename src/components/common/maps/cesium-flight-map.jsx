@@ -1,9 +1,10 @@
 import React from 'react';
 import { arrayOf, bool, func, number, object, string } from 'prop-types';
-import Altitude from '../../../utils/altitude';
 import Arrow3D from './arrow-3d';
 import CesiumFacade, { CesiumMap } from '../../../utils/cesium-facade';
 import dataService from '../../../services/data-service';
+import MapIconButton from './map-icon-button';
+import { createStatsCalculator, getStatsVisibility, setStatsVisibility } from '../../../services/map-stats-service';
 import MapProviderService from '../../../services/map-provider-service';
 import terrainProfileService from '../../../services/terrain-profile-service';
 import TrackVisualizationService from '../../../services/track-visualization-service';
@@ -11,10 +12,8 @@ import TrackVisualizationService from '../../../services/track-visualization-ser
 require('./cesium-flight-map.less');
 
 
-const STATS_STORAGE_KEY = 'koifly-cesium-stats-visible';
 const MAP_STYLE_STORAGE_KEY = 'koifly-cesium-map-style';
 const FULL_TRACK_STORAGE_KEY = 'koifly-cesium-full-track';
-const GROUND_SPEED_SMOOTHING = 10;
 const SPEED_MULTIPLIERS = [1, 2, 5, 10, 20, 50, 100];
 const COLOR_MODES = [
   { value: 'lift', text: 'Climb / sink' },
@@ -38,24 +37,6 @@ function formatElapsedTime(seconds) {
   const secs = total % 60;
   const pad = value => value.toString().padStart(2, '0');
   return hours ? `${hours}:${pad(minutes)}:${pad(secs)}` : `${pad(minutes)}:${pad(secs)}`;
-}
-
-function formatClockTime(secondsInDay) {
-  const total = ((Math.floor(secondsInDay) % 86400) + 86400) % 86400;
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const secs = total % 60;
-  const pad = value => value.toString().padStart(2, '0');
-  return `${pad(hours)}:${pad(minutes)}:${pad(secs)}`;
-}
-
-function getStoredStatsVisibility() {
-  try {
-    const stored = localStorage.getItem(STATS_STORAGE_KEY);
-    return stored === null ? true : stored === 'true';
-  } catch (e) {
-    return true;
-  }
 }
 
 function getDefaultMapStyle() {
@@ -95,7 +76,7 @@ export default class CesiumFlightMap extends React.Component {
       colorMode: 'lift',
       sceneMode: '3d',
       follow: false,
-      showStats: getStoredStatsVisibility(),
+      showStats: getStatsVisibility(),
       mapStyle: getDefaultMapStyle(),
       showFullTrack: getStoredFullTrack(),
       fpv: false,
@@ -110,7 +91,7 @@ export default class CesiumFlightMap extends React.Component {
     this.statsFlightPoints = null;
     this.statsSpeedValues = [];
     this.statsGroundSpeedValues = [];
-    this.statsLiftValues = [];
+    this.statsCalculator = createStatsCalculator();
     this.setMapRef = this.setMapRef.bind(this);
     this.setMapRootRef = this.setMapRootRef.bind(this);
     this.handleTick = this.handleTick.bind(this);
@@ -120,7 +101,7 @@ export default class CesiumFlightMap extends React.Component {
     this.handleColorModeChange = this.handleColorModeChange.bind(this);
     this.handleSceneModeChange = this.handleSceneModeChange.bind(this);
     this.handleFollowChange = this.handleFollowChange.bind(this);
-    this.handleStatsChange = this.handleStatsChange.bind(this);
+    this.handleToggleStats = this.handleToggleStats.bind(this);
     this.handleFullTrackToggle = this.handleFullTrackToggle.bind(this);
     this.handleFpvToggle = this.handleFpvToggle.bind(this);
     this.handleFpvRecenter = this.handleFpvRecenter.bind(this);
@@ -267,11 +248,9 @@ export default class CesiumFlightMap extends React.Component {
     this.setState({ follow });
   }
 
-  handleStatsChange(event) {
-    const showStats = event.target.checked;
-    try {
-      localStorage.setItem(STATS_STORAGE_KEY, String(showStats));
-    } catch (e) { /* ignore */ }
+  handleToggleStats() {
+    const showStats = !this.state.showStats;
+    setStatsVisibility(showStats);
     this.setState({ showStats });
   }
 
@@ -535,112 +514,6 @@ export default class CesiumFlightMap extends React.Component {
     });
   }
 
-  ensureStatsValues() {
-    const flightPoints = this.props.flightPoints;
-    if (this.statsFlightPoints === flightPoints) {
-      return;
-    }
-    this.statsFlightPoints = flightPoints;
-    this.statsSpeedValues = TrackVisualizationService.getSpeedValues(flightPoints);
-    this.statsGroundSpeedValues = TrackVisualizationService.getSmoothedValues(
-      this.statsSpeedValues,
-      GROUND_SPEED_SMOOTHING
-    );
-    this.statsLiftValues = TrackVisualizationService.getLiftValues(flightPoints);
-  }
-
-  getStatsRows() {
-    const flightPoints = this.props.flightPoints;
-    if (!flightPoints || !flightPoints.length) {
-      return null;
-    }
-
-    this.ensureStatsValues();
-
-    const index = TrackVisualizationService.getPointIndex(flightPoints, this.state.elapsedSeconds);
-    const point = flightPoints[index];
-    const nextPoint = flightPoints[Math.min(index + 5, flightPoints.length - 1)];
-    const pilot = dataService.store.pilot || {};
-    const altitudeUnit = pilot.altitudeUnit || 'meters';
-    const distanceUnit = pilot.distanceUnit || 'kilometers';
-    const speedUnit = TrackVisualizationService.getSpeedUnitLabel(distanceUnit);
-    const liftUnit = TrackVisualizationService.getLiftUnitLabel(altitudeUnit);
-
-    const speed = TrackVisualizationService.getSpeedInPilotUnits(
-      this.statsSpeedValues[index] || 0,
-      distanceUnit
-    );
-    const groundSpeed = TrackVisualizationService.getSpeedInPilotUnits(
-      this.statsGroundSpeedValues[index] || 0,
-      distanceUnit
-    );
-    const lift = TrackVisualizationService.getLiftInPilotUnits(
-      this.statsLiftValues[index] || 0,
-      altitudeUnit
-    );
-    const liftDigits = liftUnit === 'm/s' ? 1 : 0;
-    const liftText = `${lift > 0 ? '+' : ''}${lift.toFixed(liftDigits)} ${liftUnit}`;
-
-    const bearingDegrees = (
-      TrackVisualizationService.getBearingRadians(point, nextPoint) * 180 / Math.PI +
-      360
-    ) % 360;
-
-    const hasGpsAltitude = point.gpsAltitude !== null && point.gpsAltitude !== undefined;
-    const altitudeMeters = hasGpsAltitude ? point.gpsAltitude : point.altitude;
-    const altitude = Math.round(Altitude.getAltitudeInGivenUnits(altitudeMeters, altitudeUnit));
-    const altitudeUnitShort = Altitude.altitudeUnitsShort[altitudeUnit] || 'm';
-    const altitudeLabel = hasGpsAltitude ? 'GPS altitude' : 'Altitude';
-
-    const terrainElevation = terrainProfileService.getElevationAt(
-      this.props.terrainProfile,
-      point.airtimeInSeconds
-    );
-    let agl = null;
-    let terrain = null;
-    if (terrainElevation !== null) {
-      agl = Math.max(0, Math.round(
-        Altitude.getAltitudeInGivenUnits(altitudeMeters - terrainElevation, altitudeUnit)
-      ));
-      terrain = Math.round(Altitude.getAltitudeInGivenUnits(terrainElevation, altitudeUnit));
-    }
-
-    const localTime = this.props.flightTime
-      ? formatClockTime(this.parseFlightTime(this.props.flightTime) + point.airtimeInSeconds)
-      : null;
-
-    const rows = [
-      {
-        label: localTime ? 'Local time' : 'Time (UTC)',
-        value: localTime || formatClockTime(point.timeInSeconds)
-      },
-      { label: 'Speed', value: `${Math.round(speed)} ${speedUnit}` },
-      { label: 'Ground speed', value: `${Math.round(groundSpeed)} ${speedUnit}` },
-      { label: 'Climb / sink', value: liftText },
-      {
-        label: 'Bearing',
-        value: `${Math.round(bearingDegrees)}° (${TrackVisualizationService.getCardinalDirection(bearingDegrees)})`
-      },
-      { label: 'Position', value: `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}` },
-      { label: altitudeLabel, value: `${altitude} ${altitudeUnitShort}` }
-    ];
-
-    if (agl !== null) {
-      rows.push({ label: 'Height AGL', value: `${agl} ${altitudeUnitShort}` });
-      rows.push({ label: 'Terrain', value: `${terrain} ${altitudeUnitShort}` });
-    }
-
-    return rows;
-  }
-
-  parseFlightTime(flightTime) {
-    const parts = String(flightTime).split(':');
-    const hours = parseInt(parts[0], 10) || 0;
-    const minutes = parseInt(parts[1], 10) || 0;
-    const seconds = parseInt(parts[2], 10) || 0;
-    return hours * 3600 + minutes * 60 + seconds;
-  }
-
   renderLegend() {
     const pilot = dataService.store.pilot || {};
     const legend = TrackVisualizationService.getLegend(this.state.colorMode, {
@@ -661,17 +534,26 @@ export default class CesiumFlightMap extends React.Component {
   }
 
   renderStats() {
-    const rows = this.getStatsRows();
+    const flightPoints = this.props.flightPoints;
+    const index = TrackVisualizationService.getPointIndex(
+      flightPoints,
+      this.state.elapsedSeconds
+    );
+    const rows = this.statsCalculator.getRows(flightPoints, index, {
+      flightTime: this.props.flightTime,
+      terrainProfile: this.props.terrainProfile
+    });
+
     if (!rows) {
       return null;
     }
 
     return (
-      <div className='cesium-map-stats'>
+      <div className='cesium-map-stats map-stats'>
         {rows.map(row => (
-          <div className='cesium-map-stats-row' key={row.label}>
-            <span className='cesium-map-stats-label'>{row.label}</span>
-            <span className='cesium-map-stats-value'>{row.value}</span>
+          <div className='map-stats-row' key={row.label}>
+            <span className='map-stats-label'>{row.label}</span>
+            <span className='map-stats-value'>{row.value}</span>
           </div>
         ))}
       </div>
@@ -898,11 +780,6 @@ export default class CesiumFlightMap extends React.Component {
           />
           Follow
         </label>
-        <label className='cesium-map-toggle'>
-          <input type='checkbox' checked={this.state.showStats} onChange={this.handleStatsChange}/>
-          Stats
-        </label>
-
         <button
           className={`cesium-map-icon-button${this.state.showFullTrack ? ' x-active' : ''}`}
           type='button'
@@ -995,6 +872,26 @@ export default class CesiumFlightMap extends React.Component {
     );
   }
 
+  renderTopLeftControls() {
+    return (
+      <div className='map-widget-pill'>
+        {this.props.onShow2dMap && (
+          <MapIconButton
+            icon='/static/icons/flight-map-2d.svg'
+            title='Show 2D map'
+            onClick={this.props.onShow2dMap}
+          />
+        )}
+        <MapIconButton
+          icon='/static/icons/flight-map-stats.svg'
+          title={this.state.showStats ? 'Hide point stats' : 'Show point stats'}
+          isPressed={this.state.showStats}
+          onClick={this.handleToggleStats}
+        />
+      </div>
+    );
+  }
+
   renderStatusOverlay() {
     if (this.state.status === 'ready') {
       return null;
@@ -1030,7 +927,7 @@ export default class CesiumFlightMap extends React.Component {
         {this.renderStatusOverlay()}
         {this.state.status === 'ready' && (
           <div className='cesium-map-top-left'>
-            {this.renderControls()}
+            {this.renderTopLeftControls()}
           </div>
         )}
         {this.state.status === 'ready' && (
@@ -1039,8 +936,15 @@ export default class CesiumFlightMap extends React.Component {
             {this.renderLegend()}
           </div>
         )}
-        {this.state.status === 'ready' && this.state.showStats && this.renderStats()}
-        {this.state.status === 'ready' && this.renderCameraPad()}
+        {this.state.status === 'ready' && (
+          <div className='cesium-map-bottom'>
+            {this.renderCameraPad()}
+            <div className='cesium-map-bottom-controls'>
+              {this.renderControls()}
+            </div>
+            {this.state.showStats && this.renderStats()}
+          </div>
+        )}
       </div>
     );
   }
@@ -1051,6 +955,7 @@ CesiumFlightMap.defaultProps = {
   flightTime: null,
   highlightedIndex: null,
   isPopoutEnabled: true,
+  onShow2dMap: null,
   terrainProfile: null
 };
 
@@ -1058,6 +963,7 @@ CesiumFlightMap.propTypes = {
   flightPoints: arrayOf(object).isRequired,
   flightTime: string,
   highlightedIndex: number,
+  onShow2dMap: func,
   onUnavailable: func,
   isPopoutEnabled: bool,
   terrainProfile: object

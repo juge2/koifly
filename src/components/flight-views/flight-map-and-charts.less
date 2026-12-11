@@ -1,0 +1,44 @@
+@import (reference) '../constants';
+
+.flight-map-with-controls {
+  position: relative;
+}
+
+.flight-map-overlay-controls {
+  position: absolute;
+  top: (@row-height * 0.2);
+  left: (@row-height * 0.2);
+  z-index: 1000;
+}
+
+.flight-map-stats {
+  position: absolute;
+  right: (@row-height * 0.2);
+  bottom: (@row-height * 0.7);
+  z-index: 1000;
+
+  pointer-events: none;
+}
+
+// Google map type + fullscreen controls sit left of the stats panel.
+.flight-map-with-controls .x-google-bottom-controls {
+  right: (@row-height * 0.2);
+  bottom: (@row-height * 0.7);
+  left: auto;
+  transform: none;
+}
+
+.flight-map-with-controls.x-has-stats .x-google-bottom-controls {
+  right: (@row-height * 4.95);
+}
+
+.terrain-refinement-notice {
+  margin: (@row-height * 0.3) 0;
+  padding: 4px 10px;
+  border-radius: 3px;
+  background-color: fade(@light-blue, 35%);
+  color: @dark-blue;
+  font-size: 12px;
+  font-style: italic;
+  text-align: center;
+}
