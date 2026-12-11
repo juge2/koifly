@@ -3,6 +3,7 @@ import L from 'leaflet';
 import createZoomControl from '../components/common/maps/map-zoom-control';
 import mapConstants from '../constants/map-constants';
 import MapProviderService from '../services/map-provider-service';
+import { findNearestTrackIndex } from './track-hover';
 
 import 'leaflet/dist/leaflet.css';
 
@@ -204,6 +205,7 @@ LeafletMapFacade.prototype.bindMarkerAndInfowindow = function(siteId) {
 
 
 LeafletMapFacade.prototype.createFlightTrack = function(flightPoints) {
+  this.trackPoints = (flightPoints || []).map(({ lat, lng }) => ({ lat, lng }));
   this.flightTrack = L.polyline(toLatLngArray(flightPoints), {
     color: '#FF0000',
     weight: 2,
@@ -220,9 +222,80 @@ LeafletMapFacade.prototype.updateFlightTrack = function(flightPoints) {
     return;
   }
 
+  this.trackPoints = (flightPoints || []).map(({ lat, lng }) => ({ lat, lng }));
   this.flightTrack.setLatLngs(toLatLngArray(flightPoints));
   this.zoomToFlightTrack();
 };
+
+/**
+ * Enables "hover the track" support: the callback receives the nearest track
+ * point index while the cursor is within a small pixel margin, or null when it
+ * leaves the track or the map.
+ * @param {function} handler
+ * @param {number} [marginPx]
+ */
+LeafletMapFacade.prototype.setTrackHoverHandler = function(handler, marginPx = 10) {
+  this.trackHoverHandler = handler;
+  this.trackHoverMarginPx = marginPx;
+
+  if (this.isTrackHoverBound) {
+    return;
+  }
+  this.isTrackHoverBound = true;
+
+  this.map.on('mousemove', event => {
+    this.requestTrackHover(event.latlng.lat, event.latlng.lng);
+  });
+};
+
+LeafletMapFacade.prototype.requestTrackHover = function(lat, lng) {
+  this.pendingHoverPosition = { lat, lng };
+
+  if (!window.requestAnimationFrame) {
+    this.handleTrackHover(lat, lng);
+    return;
+  }
+  if (this.hoverFrame) {
+    return;
+  }
+
+  this.hoverFrame = window.requestAnimationFrame(() => {
+    this.hoverFrame = null;
+    const position = this.pendingHoverPosition;
+    if (position) {
+      this.handleTrackHover(position.lat, position.lng);
+    }
+  });
+};
+
+LeafletMapFacade.prototype.handleTrackHover = function(lat, lng) {
+  if (!this.trackPoints || !this.map) {
+    return;
+  }
+  const index = findNearestTrackIndex(
+    this.trackPoints,
+    lat,
+    lng,
+    this.map.getZoom(),
+    this.trackHoverMarginPx
+  );
+
+  // Leaving the margin keeps the last hovered point in place.
+  if (index !== null) {
+    this.emitTrackHover(index);
+  }
+};
+
+LeafletMapFacade.prototype.emitTrackHover = function(index) {
+  if (this.lastTrackHoverIndex === index) {
+    return;
+  }
+  this.lastTrackHoverIndex = index;
+  if (this.trackHoverHandler) {
+    this.trackHoverHandler(index);
+  }
+};
+
 
 LeafletMapFacade.prototype.zoomToFlightTrack = function() {
   if (!this.flightTrack) {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { arrayOf, bool, object } from 'prop-types';
+import { arrayOf, bool, func, object } from 'prop-types';
 import { coordinatesPropType } from '../../../constants/prop-types';
 import mapConstants from '../../../constants/map-constants';
 import MapFacade from '../../../utils/map-facade';
@@ -89,6 +89,10 @@ export default class TrackMap extends React.Component {
       this.mapFacade.moveTrackMarker(this.props.markerCoords);
     }
     this.mapFacade.updateXcOverlay(this.props.xcProfile);
+
+    if (this.props.onTrackHover) {
+      this.mapFacade.setTrackHoverHandler(this.props.onTrackHover);
+    }
   }
 
   render() {
@@ -106,6 +110,7 @@ export default class TrackMap extends React.Component {
 TrackMap.defaultProps = {
   circles: null,
   isFullScreen: false,
+  onTrackHover: null,
   selectedThermal: null,
   xcProfile: null
 };
@@ -114,6 +119,7 @@ TrackMap.propTypes = {
   circles: arrayOf(object),
   isFullScreen: bool,
   markerCoords: coordinatesPropType,
+  onTrackHover: func,
   selectedThermal: object,
   trackCoords: arrayOf(coordinatesPropType).isRequired,
   xcProfile: object

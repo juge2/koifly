@@ -22,12 +22,14 @@ export default class FightMapAndCharts extends React.Component {
     this.state = {
       highlightedIndex: null,
       isStatsVisible: getStatsVisibility(),
+      mapHoveredIndex: null,
       trackDetails: null,
       mapProvider: MapProviderService.getProviderKey(dataService.store.pilot)
     };
     this.statsCalculator = createStatsCalculator();
 
     this.handleChartPointHover = this.handleChartPointHover.bind(this);
+    this.handleMapTrackHover = this.handleMapTrackHover.bind(this);
     this.handleToggleMapProvider = this.handleToggleMapProvider.bind(this);
     this.handleShow2dMap = this.handleShow2dMap.bind(this);
     this.handleToggleStats = this.handleToggleStats.bind(this);
@@ -43,16 +45,26 @@ export default class FightMapAndCharts extends React.Component {
   }
 
   componentDidUpdate(prevProps) {
+    // A chart or thermal selection replaces the point kept from map hovering.
+    if (
+      prevProps.selectedThermalIndex !== this.props.selectedThermalIndex ||
+      prevProps.highlightedIndex !== this.props.highlightedIndex
+    ) {
+      if (this.state.mapHoveredIndex !== null && this.state.mapHoveredIndex !== undefined) {
+        this.setState({ mapHoveredIndex: null });
+      }
+    }
+
     // Igc is loaded lazily and can change when navigating between flights
     if (this.props.igc !== prevProps.igc) {
       if (this.props.igc) {
         const trackDetails = igcService.getIgcTrackDetails(this.props.igc);
 
-        this.setState({ trackDetails, highlightedIndex: null });
+        this.setState({ trackDetails, highlightedIndex: null, mapHoveredIndex: null });
         this.trackCoords = trackDetails.flightPoints.map(({ lat, lng }) => ({ lat, lng }));
       } else {
         this.trackCoords = null;
-        this.setState({ trackDetails: null, highlightedIndex: null });
+        this.setState({ trackDetails: null, highlightedIndex: null, mapHoveredIndex: null });
       }
     }
   }
@@ -61,9 +73,16 @@ export default class FightMapAndCharts extends React.Component {
     if (this.props.onPointHover) {
       this.props.onPointHover(index);
     }
-    if (this.props.highlightedIndex === undefined) {
-      this.setState({ highlightedIndex: index });
+    if (this.props.highlightedIndex !== undefined) {
+      return;
     }
+
+    // Leaving the chart keeps the last hovered point in place. Only a real
+    // point replaces it.
+    if (index === null || index === undefined) {
+      return;
+    }
+    this.setState({ highlightedIndex: index, mapHoveredIndex: null });
   }
 
   handleToggleMapProvider() {
@@ -78,6 +97,13 @@ export default class FightMapAndCharts extends React.Component {
     const mapProvider = MapProviderService.get2DProviderKey(dataService.store.pilot);
     MapProviderService.setStoredProviderKey(mapProvider);
     this.setState({ mapProvider, isStatsVisible: getStatsVisibility() });
+  }
+
+  handleMapTrackHover(index) {
+    if (this.state.mapHoveredIndex === index) {
+      return;
+    }
+    this.setState({ mapHoveredIndex: index });
   }
 
   handleToggleStats() {
@@ -97,6 +123,10 @@ export default class FightMapAndCharts extends React.Component {
   }
 
   getHighlightedIndex() {
+    if (this.state.mapHoveredIndex !== null && this.state.mapHoveredIndex !== undefined) {
+      return this.state.mapHoveredIndex;
+    }
+
     const selectedThermal = this.getSelectedThermal();
     if (selectedThermal) {
       return selectedThermal.startIndex;
@@ -210,6 +240,7 @@ export default class FightMapAndCharts extends React.Component {
         trackCoords={this.trackCoords}
         markerCoords={highlightedCoords}
         circles={this.props.circleAnalysis ? this.props.circleAnalysis.circles : null}
+        onTrackHover={this.handleMapTrackHover}
         selectedThermal={selectedThermal}
         xcProfile={this.props.xcProfile}
       />

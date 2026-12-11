@@ -1,4 +1,5 @@
 import createGoogleBottomControls, { updateFullscreenControl } from '../components/common/maps/google-bottom-controls';
+import { findNearestTrackIndex } from './track-hover';
 import createZoomControl from '../components/common/maps/map-zoom-control';
 import mapConstants from '../constants/map-constants';
 import Util from './util';
@@ -201,6 +202,7 @@ GoogleMapFacade.prototype.bindMarkerAndInfowindow = function(siteId) {
 
 
 GoogleMapFacade.prototype.createFlightTrack = function(flightPoints) {
+  this.trackPoints = (flightPoints || []).map(({ lat, lng }) => ({ lat, lng }));
   this.flightTrack = new this.mapsApi.Polyline({
     path: flightPoints,
     geodesic: true,
@@ -218,9 +220,80 @@ GoogleMapFacade.prototype.updateFlightTrack = function(flightPoints) {
     this.createFlightTrack(flightPoints);
   }
 
+  this.trackPoints = (flightPoints || []).map(({ lat, lng }) => ({ lat, lng }));
   this.flightTrack.setPath(flightPoints);
   this.zoomToFlightTrack();
 };
+
+/**
+ * Enables "hover the track" support: the callback receives the nearest track
+ * point index while the cursor is within a small pixel margin, or null when it
+ * leaves the track or the map.
+ * @param {function} handler
+ * @param {number} [marginPx]
+ */
+GoogleMapFacade.prototype.setTrackHoverHandler = function(handler, marginPx = 10) {
+  this.trackHoverHandler = handler;
+  this.trackHoverMarginPx = marginPx;
+
+  if (this.isTrackHoverBound) {
+    return;
+  }
+  this.isTrackHoverBound = true;
+
+  this.mapsApi.event.addListener(this.map, 'mousemove', event => {
+    this.requestTrackHover(event.latLng.lat(), event.latLng.lng());
+  });
+};
+
+GoogleMapFacade.prototype.requestTrackHover = function(lat, lng) {
+  this.pendingHoverPosition = { lat, lng };
+
+  if (!window.requestAnimationFrame) {
+    this.handleTrackHover(lat, lng);
+    return;
+  }
+  if (this.hoverFrame) {
+    return;
+  }
+
+  this.hoverFrame = window.requestAnimationFrame(() => {
+    this.hoverFrame = null;
+    const position = this.pendingHoverPosition;
+    if (position) {
+      this.handleTrackHover(position.lat, position.lng);
+    }
+  });
+};
+
+GoogleMapFacade.prototype.handleTrackHover = function(lat, lng) {
+  if (!this.trackPoints || !this.map) {
+    return;
+  }
+  const index = findNearestTrackIndex(
+    this.trackPoints,
+    lat,
+    lng,
+    this.map.getZoom(),
+    this.trackHoverMarginPx
+  );
+
+  // Leaving the margin keeps the last hovered point in place.
+  if (index !== null) {
+    this.emitTrackHover(index);
+  }
+};
+
+GoogleMapFacade.prototype.emitTrackHover = function(index) {
+  if (this.lastTrackHoverIndex === index) {
+    return;
+  }
+  this.lastTrackHoverIndex = index;
+  if (this.trackHoverHandler) {
+    this.trackHoverHandler(index);
+  }
+};
+
 
 GoogleMapFacade.prototype.zoomToFlightTrack = function() {
   if (!this.flightTrack || !this.flightTrack.getPath) {
