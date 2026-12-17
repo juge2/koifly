@@ -151,20 +151,6 @@ export default class FlightNoteModal extends React.Component {
     return (
       <Modal title={modalTitle} onClose={this.handleClose}>
         <div className='flight-note-modal'>
-          {rows && (
-            <div className='flight-note-modal-stats'>
-              <div className='flight-note-modal-stats-title'>Point stats</div>
-              <div className='flight-note-modal-stats-grid'>
-                {rows.map(row => (
-                  <div className='flight-note-modal-stat' key={row.label}>
-                    <span className='flight-note-modal-stat-label'>{row.label}</span>
-                    <span className='flight-note-modal-stat-value'>{row.value}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           {isReadOnly ? (
             <React.Fragment>
               {title.trim() && (
@@ -225,7 +211,7 @@ export default class FlightNoteModal extends React.Component {
               <div className='flight-note-modal-actions'>
                 {this.props.isEditing && this.props.onDelete && (
                   <Button
-                    caption='Delete note'
+                    caption='Delete'
                     buttonStyle='warning'
                     isFitContent={true}
                     isAllScreens={true}
@@ -243,7 +229,7 @@ export default class FlightNoteModal extends React.Component {
                     onClick={this.handleClose}
                   />
                   <Button
-                    caption={isSaving ? 'Saving...' : 'Save note'}
+                    caption={isSaving ? 'Saving...' : 'Save'}
                     buttonStyle='primary'
                     isFitContent={true}
                     isAllScreens={true}
@@ -253,6 +239,20 @@ export default class FlightNoteModal extends React.Component {
                 </div>
               </div>
             </React.Fragment>
+          )}
+
+          {rows && (
+            <div className='flight-note-modal-stats'>
+              <div className='flight-note-modal-stats-title'>Point stats</div>
+              <div className='flight-note-modal-stats-grid'>
+                {rows.map(row => (
+                  <div className='flight-note-modal-stat' key={row.label}>
+                    <span className='flight-note-modal-stat-label'>{row.label}</span>
+                    <span className='flight-note-modal-stat-value'>{row.value}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </div>
       </Modal>

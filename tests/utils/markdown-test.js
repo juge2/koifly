@@ -27,6 +27,15 @@ describe('renderMarkdown', () => {
     expect(html).to.not.contain('java' + 'script:');
   });
 
+  it('renders emoji shortcodes and keeps unknown shortcodes as text', () => {
+    const html = renderMarkdown('Nice :smile: :thumbsup: :tada: :unknown_emoji:');
+
+    expect(html).to.contain('😄');
+    expect(html).to.contain('👍');
+    expect(html).to.contain('🎉');
+    expect(html).to.contain(':unknown_emoji:');
+  });
+
   it('hardens links and allows images for future media', () => {
     const html = renderMarkdown('[site](https://example.com)\n\n![Photo](https://example.com/p.jpg)');
 

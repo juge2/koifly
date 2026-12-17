@@ -314,6 +314,7 @@ export default class FightMapAndCharts extends React.Component {
         onTrackHover={this.handleMapTrackHover}
         onTrackClick={this.props.onTrackClick}
         onNoteClick={this.props.onNoteClick}
+        focusPoint={this.props.focusPoint}
         notePoints={this.getNotePoints()}
         areNotePointsVisible={this.props.areNotePointsVisible}
         selectedThermal={selectedThermal}

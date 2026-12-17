@@ -39,6 +39,7 @@
     "core-js": "3.33.0",
     "csvtojson": "1.1.9",
     "dompurify": "3.2.6",
+    "emojilib": "2.4.0",
     "eventemitter3": "4.0.0",
     "file-saver": "^2.0.5",
     "google-maps-api": "2.0.1",

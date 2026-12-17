@@ -43,6 +43,17 @@ export default class TrackMap extends React.Component {
       this.mapFacade.updateNoteMarkers(this.getVisibleNotePoints());
     }
 
+    if (
+      prevProps.focusPoint !== this.props.focusPoint &&
+      this.props.focusPoint &&
+      this.props.focusPoint.pan
+    ) {
+      const coords = this.props.trackCoords && this.props.trackCoords[this.props.focusPoint.index];
+      if (coords && this.mapFacade.panToTrackPoint) {
+        this.mapFacade.panToTrackPoint(coords);
+      }
+    }
+
     const circlesChanged = prevProps.circles !== this.props.circles;
     const selectionChanged = prevProps.selectedThermal !== this.props.selectedThermal;
     if (trackChanged || circlesChanged || selectionChanged) {
@@ -131,6 +142,7 @@ export default class TrackMap extends React.Component {
 TrackMap.defaultProps = {
   areNotePointsVisible: true,
   circles: null,
+  focusPoint: null,
   isFullScreen: false,
   notePoints: null,
   onNoteClick: null,
@@ -143,6 +155,7 @@ TrackMap.defaultProps = {
 TrackMap.propTypes = {
   areNotePointsVisible: bool,
   circles: arrayOf(object),
+  focusPoint: object,
   isFullScreen: bool,
   markerCoords: coordinatesPropType,
   notePoints: arrayOf(object),

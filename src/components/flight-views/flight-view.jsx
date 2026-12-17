@@ -81,6 +81,7 @@ export default class FlightView extends React.Component {
     this.handleXcProfileSelect = this.handleXcProfileSelect.bind(this);
     this.handleXcVisibilityToggle = this.handleXcVisibilityToggle.bind(this);
     this.handleTrackPointClick = this.handleTrackPointClick.bind(this);
+    this.handleChartPointClick = this.handleChartPointClick.bind(this);
     this.handleAddNote = this.handleAddNote.bind(this);
     this.handleEditNote = this.handleEditNote.bind(this);
     this.handleNoteMarkerClick = this.handleNoteMarkerClick.bind(this);
@@ -148,7 +149,7 @@ export default class FlightView extends React.Component {
     }));
   }
 
-  handleTrackPointClick(pointIndex) {
+  handleTrackPointClick(pointIndex, shouldPan = false) {
     if (!this.canEditNotes() || !this.state.item.igc) {
       return;
     }
@@ -156,10 +157,15 @@ export default class FlightView extends React.Component {
       selectedThermalIndex: null,
       focusPoint: {
         index: pointIndex,
+        pan: Boolean(shouldPan),
         revision: prevState.focusPoint ? prevState.focusPoint.revision + 1 : 1
       },
       noteModal: { pointIndex }
     }));
+  }
+
+  handleChartPointClick(pointIndex) {
+    this.handleTrackPointClick(pointIndex, true);
   }
 
   handleAddNote() {
@@ -261,6 +267,7 @@ export default class FlightView extends React.Component {
       selectedThermalIndex: null,
       focusPoint: {
         index,
+        pan: true,
         revision: prevState.focusPoint ? prevState.focusPoint.revision + 1 : 1
       }
     }));
@@ -883,7 +890,7 @@ export default class FlightView extends React.Component {
               isXcVisible={this.state.isXcVisible}
               onToggleXcVisibility={this.handleXcVisibilityToggle}
               onTrackClick={this.handleTrackPointClick}
-              onPointClick={this.handleTrackPointClick}
+              onPointClick={this.handleChartPointClick}
               onNoteClick={this.handleNoteMarkerClick}
               notes={this.state.item.notes}
               areNotePointsVisible={this.state.areNotePointsVisible}

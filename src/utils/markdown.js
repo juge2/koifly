@@ -1,5 +1,6 @@
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import emojiLibrary from 'emojilib/emojis.json';
 
 
 const MARKED_OPTIONS = {
@@ -8,6 +9,70 @@ const MARKED_OPTIONS = {
   headerIds: false,
   mangle: false
 };
+
+const EMOJI_SHORTCODE = /^[-+\w]+$/;
+
+function createEmojiMap() {
+  const emojis = {};
+
+  Object.keys(emojiLibrary).forEach(name => {
+    const entry = emojiLibrary[name];
+    if (!entry || !entry.char) {
+      return;
+    }
+    emojis[name] = entry.char;
+    (entry.keywords || []).forEach(keyword => {
+      if (EMOJI_SHORTCODE.test(keyword) && !emojis[keyword]) {
+        emojis[keyword] = entry.char;
+      }
+    });
+  });
+
+  return emojis;
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function createEmojiExtension() {
+  const emojis = createEmojiMap();
+  const names = Object.keys(emojis).map(escapeRegExp).join('|');
+  const emojiRegex = new RegExp(`:(${names}):`);
+  const tokenizerRule = new RegExp(`^${emojiRegex.source}`);
+
+  return {
+    name: 'emoji',
+    level: 'inline',
+    start(src) {
+      const match = src.match(emojiRegex);
+      return match ? match.index : undefined;
+    },
+    tokenizer(src) {
+      const match = tokenizerRule.exec(src);
+      if (!match) {
+        return undefined;
+      }
+      const emoji = emojis[match[1]];
+      if (!emoji) {
+        return undefined;
+      }
+      return {
+        type: 'emoji',
+        raw: match[0],
+        name: match[1],
+        emoji
+      };
+    },
+    renderer(token) {
+      return token.emoji;
+    }
+  };
+}
+
+marked.use({
+  extensions: [ createEmojiExtension() ]
+});
 
 const SANITIZE_OPTIONS = {
   ADD_ATTR: ['target', 'rel', 'loading', 'referrerpolicy'],

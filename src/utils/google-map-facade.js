@@ -349,6 +349,26 @@ GoogleMapFacade.prototype.zoomToFlightTrack = function() {
   this.map.fitBounds(bounds);
 };
 
+/**
+ * Pans the map to a selected track point when it is outside the current view.
+ * Keeps the current zoom level so a zoomed-in view stays zoomed in.
+ * @param {{lat: number, lng: number}} coords
+ */
+GoogleMapFacade.prototype.panToTrackPoint = function(coords) {
+  if (!this.map || !coords) {
+    return;
+  }
+
+  const position = new this.mapsApi.LatLng(coords.lat, coords.lng);
+  const bounds = this.map.getBounds && this.map.getBounds();
+  if (bounds && bounds.contains(position)) {
+    return;
+  }
+  if (this.map.panTo) {
+    this.map.panTo(position);
+  }
+};
+
 GoogleMapFacade.prototype.zoomToFlightTrackRange = function(startIndex, endIndex) {
   if (!this.flightTrack || !this.flightTrack.getPath) {
     return;
