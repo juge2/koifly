@@ -95,6 +95,13 @@ const Flight = db.define(
       comment: 'Pilot-defined tags (JSON array of strings)'
     },
 
+    notes: {
+      type: Sequelize.JSON,
+      allowNull: true,
+      defaultValue: null,
+      comment: 'In-flight notes anchored to track points (JSON object)'
+    },
+
     igc: {
       type: Sequelize.TEXT('long'),
       allowNull: true,
@@ -293,7 +300,7 @@ const Flight = db.define(
           see: true
         },
         attributes: {
-          exclude: ['igc', 'igcFileName', 'xcResults', 'terrainProfile']
+          exclude: ['igc', 'igcFileName', 'xcResults', 'terrainProfile', 'notes']
         }
       }
     },
@@ -318,6 +325,14 @@ const Flight = db.define(
 
           if (typeof values.tags === 'string') {
             values.tags = normalizeTags(values.tags);
+          }
+
+          if (typeof values.notes === 'string') {
+            try {
+              values.notes = JSON.parse(values.notes);
+            } catch (e) {
+              values.notes = null;
+            }
           }
         });
       },

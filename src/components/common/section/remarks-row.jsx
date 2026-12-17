@@ -1,6 +1,7 @@
 import React from 'react';
-import { string } from 'prop-types';
+import { bool, string } from 'prop-types';
 import Label from './label';
+import MarkdownContent from './markdown-content';
 
 require('./remarks-row.less');
 
@@ -10,6 +11,15 @@ export default class RemarksRow extends React.Component {
   render() {
     if (!this.props.value) {
       return null;
+    }
+
+    if (this.props.isMarkdown) {
+      return (
+        <div className='remarks-row'>
+          <Label>Remarks:</Label>
+          <MarkdownContent text={this.props.value} className='remarks'/>
+        </div>
+      );
     }
 
     const newLines = this.props.value.split('\n');
@@ -26,6 +36,12 @@ export default class RemarksRow extends React.Component {
   }
 }
 
+
+RemarksRow.defaultProps = {
+  isMarkdown: false
+};
+
 RemarksRow.propTypes = {
-  value: string.isRequired // can be an empty string
+  isMarkdown: bool,
+  value: string
 };

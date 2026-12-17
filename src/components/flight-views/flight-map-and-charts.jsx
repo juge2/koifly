@@ -12,6 +12,7 @@ import { createStatsCalculator, getStatsVisibility, setStatsVisibility } from '.
 import StaticMap from '../common/maps/static-map';
 import SiteModel from '../../models/site';
 import TrackMap from '../common/maps/track-map';
+import { parseNotes, sortNotesByTrackTime } from '../../utils/flight-notes';
 
 require('./flight-map-and-charts.less');
 
@@ -53,6 +54,14 @@ export default class FightMapAndCharts extends React.Component {
       if (this.state.mapHoveredIndex !== null && this.state.mapHoveredIndex !== undefined) {
         this.setState({ mapHoveredIndex: null });
       }
+    }
+
+    // A note chip jump selects a track point, replacing hover/thermal state.
+    if (this.props.focusPoint && prevProps.focusPoint !== this.props.focusPoint) {
+      this.setState({
+        highlightedIndex: this.props.focusPoint.index,
+        mapHoveredIndex: null
+      });
     }
 
     // Igc is loaded lazily and can change when navigating between flights
@@ -114,6 +123,50 @@ export default class FightMapAndCharts extends React.Component {
     });
   }
 
+  getNotePoints() {
+    const trackCoords = this.trackCoords;
+    if (!trackCoords) {
+      return this.cachedNotePoints || [];
+    }
+
+    const sections = sortNotesByTrackTime(parseNotes(this.props.notes)).sections;
+    const points = [];
+    sections.forEach((section, index) => {
+      if (section.pointIndex === null || section.pointIndex === undefined) {
+        return;
+      }
+      const coords = trackCoords[section.pointIndex];
+      if (!coords) {
+        return;
+      }
+      points.push({
+        id: section.id,
+        pointIndex: section.pointIndex,
+        lat: coords.lat,
+        lng: coords.lng,
+        label: String(index + 1),
+        title: section.title || `In-flight note ${index + 1}`
+      });
+    });
+
+    const previous = this.cachedNotePoints || [];
+    const isSame = previous.length === points.length && points.every((point, index) => {
+      const oldPoint = previous[index];
+      return oldPoint.id === point.id &&
+        oldPoint.pointIndex === point.pointIndex &&
+        oldPoint.lat === point.lat &&
+        oldPoint.lng === point.lng &&
+        oldPoint.label === point.label &&
+        oldPoint.title === point.title;
+    });
+    if (isSame) {
+      return previous;
+    }
+
+    this.cachedNotePoints = points;
+    return points;
+  }
+
   getSelectedThermal() {
     const { circleAnalysis, selectedThermalIndex } = this.props;
     if (!circleAnalysis || selectedThermalIndex === null || selectedThermalIndex === undefined) {
@@ -160,6 +213,8 @@ export default class FightMapAndCharts extends React.Component {
     }
 
     const canToggleXc = this.props.hasXcProfiles && this.props.onToggleXcVisibility;
+    const canToggleNotePoints = this.props.onToggleNotePointsVisibility &&
+      this.getNotePoints().length > 0;
 
     return (
       <div className='flight-map-overlay-controls map-widget-pill'>
@@ -176,6 +231,18 @@ export default class FightMapAndCharts extends React.Component {
             title={this.props.isXcVisible ? 'Hide XC route on map' : 'Show XC route on map'}
             isPressed={this.props.isXcVisible}
             onClick={this.props.onToggleXcVisibility}
+          />
+        )}
+        {canToggleNotePoints && (
+          <MapIconButton
+            icon={this.props.areNotePointsVisible
+              ? '/static/icons/flight-notes-visible.svg'
+              : '/static/icons/flight-notes-hidden.svg'}
+            title={this.props.areNotePointsVisible
+              ? 'Hide note points on map'
+              : 'Show note points on map'}
+            isPressed={this.props.areNotePointsVisible}
+            onClick={this.props.onToggleNotePointsVisibility}
           />
         )}
         <MapIconButton
@@ -228,6 +295,10 @@ export default class FightMapAndCharts extends React.Component {
           flightPoints={this.state.trackDetails.flightPoints}
           flightTime={this.props.flightTime}
           highlightedIndex={highlightedIndex}
+          notePoints={this.getNotePoints()}
+          areNotePointsVisible={this.props.areNotePointsVisible}
+          onNoteClick={this.props.onNoteClick}
+          onToggleNotePointsVisibility={this.props.onToggleNotePointsVisibility}
           onUnavailable={this.handleShow2dMap}
           onShow2dMap={this.handleShow2dMap}
           terrainProfile={this.props.terrainProfile}
@@ -241,6 +312,10 @@ export default class FightMapAndCharts extends React.Component {
         markerCoords={highlightedCoords}
         circles={this.props.circleAnalysis ? this.props.circleAnalysis.circles : null}
         onTrackHover={this.handleMapTrackHover}
+        onTrackClick={this.props.onTrackClick}
+        onNoteClick={this.props.onNoteClick}
+        notePoints={this.getNotePoints()}
+        areNotePointsVisible={this.props.areNotePointsVisible}
         selectedThermal={selectedThermal}
         xcProfile={this.props.xcProfile}
       />
@@ -336,11 +411,17 @@ export default class FightMapAndCharts extends React.Component {
 
 
 FightMapAndCharts.defaultProps = {
+  areNotePointsVisible: true,
+  focusPoint: null,
   hasXcProfiles: false,
   isSectionCollapsible: false,
   isXcVisible: true,
   flightTime: null,
+  notes: null,
+  onNoteClick: null,
+  onToggleNotePointsVisibility: null,
   onToggleXcVisibility: null,
+  onTrackClick: null,
   selectedThermalIndex: null,
   terrainProfile: null,
   terrainRefinementProgress: null,
@@ -349,11 +430,17 @@ FightMapAndCharts.defaultProps = {
 };
 
 FightMapAndCharts.propTypes = {
+  areNotePointsVisible: bool,
   chartRevision: number,
+  focusPoint: object,
   hasXcProfiles: bool,
   isSectionCollapsible: bool,
   isXcVisible: bool,
+  notes: object,
+  onNoteClick: func,
+  onToggleNotePointsVisibility: func,
   onToggleXcVisibility: func,
+  onTrackClick: func,
   chartTypes: arrayOf(string),
   circleAnalysis: object,
   flightTime: string,

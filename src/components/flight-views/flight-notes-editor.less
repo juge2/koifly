@@ -1,0 +1,146 @@
+@import (reference) '../constants';
+
+.flight-notes-editor {
+  box-sizing: border-box;
+  width: 100%;
+  padding: (@row-height * 0.2) (@row-height * 0.3);
+
+  @media (min-width: @medium-viewport) {
+    padding: (@row-height * 0.2) (@row-height * 0.6);
+  }
+}
+
+.flight-notes-editor-loading {
+  padding: (@row-height * 0.2) (@row-height * 0.6);
+  color: @dark-base;
+  font-style: italic;
+}
+
+.flight-notes-editor-hint,
+.flight-notes-editor-empty {
+  color: @dark-base;
+  font-size: 0.9em;
+  font-style: italic;
+}
+
+.flight-notes-editor-cards {
+  display: flex;
+  flex-direction: column;
+  gap: (@row-height * 0.2);
+  margin: (@row-height * 0.2) 0;
+}
+
+.flight-notes-editor-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: (@row-height * 0.22) (@row-height * 0.3);
+  border: 1px solid @light-base;
+  border-radius: 5px;
+  background-color: lighten(@main-blue, 58%);
+
+  &.x-dragging {
+    opacity: 0.45;
+  }
+
+  &.x-drop-target {
+    box-shadow: inset 0 2px 0 @main-blue;
+  }
+}
+
+.flight-notes-editor-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.flight-notes-editor-card-meta,
+.flight-notes-editor-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.flight-notes-editor-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: #E08A2E;
+  color: @soft-white;
+  font-size: 11px;
+  font-weight: bold;
+  line-height: 1;
+
+  &.x-custom {
+    border: 1px solid #E08A2E;
+    background-color: @soft-white;
+    color: #E08A2E;
+  }
+}
+
+.flight-notes-editor-drag-handle {
+  color: @mild-base;
+  font-size: 1.15em;
+  line-height: 1;
+  cursor: grab;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &:hover {
+    color: @main-blue;
+  }
+}
+
+.flight-notes-editor-remove {
+  padding: 2px 8px;
+  border: 1px solid @brick-color;
+  border-radius: 2px;
+  background: transparent;
+  color: @brick-color;
+  cursor: pointer;
+  font-size: 0.85em;
+
+  &:hover {
+    background-color: lighten(@brick-color, 32%);
+  }
+}
+
+.flight-notes-editor-label {
+  margin-top: 4px;
+  color: @dark-blue;
+  font-size: 0.9em;
+  font-weight: bold;
+}
+
+.flight-notes-editor-title-input,
+.flight-notes-editor-text-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: (@row-height * 0.15);
+  border: 1px solid @mild-base;
+  border-radius: 5px;
+  background-color: @soft-white;
+  color: @dark-blue;
+  font: inherit;
+  font-size: 0.95em;
+}
+
+.flight-notes-editor-text-input {
+  min-height: @row-height * 2.5;
+  resize: vertical;
+}
+
+.flight-notes-editor-add {
+  margin-top: (@row-height * 0.2);
+}

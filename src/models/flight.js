@@ -6,6 +6,7 @@ import GliderModel from './glider';
 import SiteModel from './site';
 import Util from '../utils/util';
 import { normalizeTags } from '../utils/tags';
+import { parseNotes, serializeNotes } from '../utils/flight-notes';
 
 
 let FlightModel = {
@@ -191,6 +192,7 @@ let FlightModel = {
       thermalGainAvg: (flight.thermalGainAvg !== null && flight.thermalGainAvg !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainAvg) : null,
       thermalGainMax: (flight.thermalGainMax !== null && flight.thermalGainMax !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainMax) : null,
       remarks: flight.remarks,
+      notes: flight.notes === undefined ? undefined : parseNotes(flight.notes),
       tags: normalizeTags(flight.tags),
       igc: flight.igc,
       igcFileName: flight.igcFileName,
@@ -243,9 +245,11 @@ let FlightModel = {
       hours: hoursMinutes.hours ? hoursMinutes.hours.toString() : '',
       minutes: hoursMinutes.minutes ? hoursMinutes.minutes.toString() : '',
       remarks: flight.remarks,
+      notes: flight.notes === undefined ? undefined : parseNotes(flight.notes),
       tags: normalizeTags(flight.tags),
       igc: flight.igc,
       igcFileName: flight.igcFileName,
+      terrainProfile: flight.terrainProfile || null,
       maxAltitude: flight.maxAltitude !== null && flight.maxAltitude !== undefined ? Altitude.getAltitudeInPilotUnits(flight.maxAltitude) : null,
       minAltitude: flight.minAltitude !== null && flight.minAltitude !== undefined ? Altitude.getAltitudeInPilotUnits(flight.minAltitude) : null
     };
@@ -285,6 +289,7 @@ let FlightModel = {
       hours: '',
       minutes: '',
       remarks: '',
+      notes: { version: 1, sections: [] },
       tags: [],
       igc: null,
       igcFileName: null
@@ -316,6 +321,11 @@ let FlightModel = {
       igcFileName: newFlight.igcFileName
     };
 
+    // Keep notes untouched when the flight details haven't finished loading.
+    if (newFlight.notes !== undefined) {
+      flight.notes = serializeNotes(newFlight.notes);
+    }
+
     const currentAltitude = (newFlight.id !== undefined) ? this.getStoreContent(newFlight.id).altitude : 0;
     const nextAltitude = parseInt(newFlight.altitude);
     const nextAltitudeUnit = newFlight.altitudeUnit;
@@ -330,6 +340,20 @@ let FlightModel = {
     }
 
     return flight;
+  },
+
+  /**
+   * Saves only the in-flight notes of a flight, leaving all other fields as
+   * they are. Used from the flight view when adding a note from a track point.
+   * @param {string|number} flightId
+   * @param {object} notes
+   * @returns {Promise}
+   */
+  saveNotes(flightId, notes) {
+    return dataService.saveData({
+      id: flightId,
+      notes: serializeNotes(notes)
+    }, this.keys.single);
   },
 
   /**

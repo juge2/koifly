@@ -114,6 +114,7 @@ export default class CesiumFlightMap extends React.Component {
     this.handleFullscreenChange = this.handleFullscreenChange.bind(this);
     this.handleOpenWindow = this.handleOpenWindow.bind(this);
     this.handleUse2dMap = this.handleUse2dMap.bind(this);
+    this.handleNoteClick = this.handleNoteClick.bind(this);
   }
 
   componentDidMount() {
@@ -133,7 +134,9 @@ export default class CesiumFlightMap extends React.Component {
         });
         this.map.setMultiplier(this.state.multiplier);
         this.map.setFullTrack(this.state.showFullTrack);
+        this.map.setNoteClickHandler(this.handleNoteClick);
         this.updateTrack();
+        this.updateNotes();
         this.seekToHighlightedIndex();
         this.setState({ status: 'ready', errorMessage: null });
       })
@@ -149,6 +152,7 @@ export default class CesiumFlightMap extends React.Component {
 
     if (prevProps.flightPoints !== this.props.flightPoints) {
       this.updateTrack();
+      this.updateNotes();
       this.seekToHighlightedIndex();
     }
 
@@ -158,6 +162,12 @@ export default class CesiumFlightMap extends React.Component {
 
     if (prevProps.highlightedIndex !== this.props.highlightedIndex) {
       this.seekToHighlightedIndex();
+    }
+
+    if (prevProps.notePoints !== this.props.notePoints ||
+      prevProps.areNotePointsVisible !== this.props.areNotePointsVisible
+    ) {
+      this.updateNotes();
     }
   }
 
@@ -404,6 +414,22 @@ export default class CesiumFlightMap extends React.Component {
     if (this.props.onUnavailable) {
       this.props.onUnavailable();
     }
+  }
+
+  handleNoteClick(noteId) {
+    if (this.props.onNoteClick) {
+      this.props.onNoteClick(noteId);
+    }
+  }
+
+  updateNotes() {
+    if (!this.map) {
+      return;
+    }
+    this.map.setNotes(
+      this.props.notePoints || [],
+      this.props.areNotePointsVisible !== false
+    );
   }
 
   /**
@@ -882,6 +908,19 @@ export default class CesiumFlightMap extends React.Component {
             onClick={this.props.onShow2dMap}
           />
         )}
+        {this.props.notePoints && this.props.notePoints.length > 0 &&
+          this.props.onToggleNotePointsVisibility && (
+            <MapIconButton
+              icon={this.props.areNotePointsVisible
+                ? '/static/icons/flight-notes-visible.svg'
+                : '/static/icons/flight-notes-hidden.svg'}
+              title={this.props.areNotePointsVisible
+                ? 'Hide note points on map'
+                : 'Show note points on map'}
+              isPressed={this.props.areNotePointsVisible}
+              onClick={this.props.onToggleNotePointsVisibility}
+            />
+        )}
         <MapIconButton
           icon='/static/icons/flight-map-stats.svg'
           title={this.state.showStats ? 'Hide point stats' : 'Show point stats'}
@@ -952,18 +991,26 @@ export default class CesiumFlightMap extends React.Component {
 
 
 CesiumFlightMap.defaultProps = {
+  areNotePointsVisible: true,
   flightTime: null,
   highlightedIndex: null,
   isPopoutEnabled: true,
+  notePoints: [],
+  onNoteClick: null,
   onShow2dMap: null,
+  onToggleNotePointsVisibility: null,
   terrainProfile: null
 };
 
 CesiumFlightMap.propTypes = {
+  areNotePointsVisible: bool,
   flightPoints: arrayOf(object).isRequired,
   flightTime: string,
   highlightedIndex: number,
+  notePoints: arrayOf(object),
+  onNoteClick: func,
   onShow2dMap: func,
+  onToggleNotePointsVisibility: func,
   onUnavailable: func,
   isPopoutEnabled: bool,
   terrainProfile: object

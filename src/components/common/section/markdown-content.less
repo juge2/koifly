@@ -1,0 +1,88 @@
+@import (reference) '../../constants';
+
+.markdown-content {
+  line-height: 1.45;
+  overflow-wrap: break-word;
+
+  & > :first-child {
+    margin-top: 0;
+  }
+
+  & > :last-child {
+    margin-bottom: 0;
+  }
+
+  p {
+    margin: 0 0 0.6em;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin: 0.8em 0 0.3em;
+    line-height: 1.2;
+  }
+
+  ul,
+  ol {
+    margin: 0 0 0.6em;
+    padding-left: 1.4em;
+  }
+
+  code {
+    background-color: fade(@dark-base, 12%);
+    border-radius: 2px;
+    font-size: 0.9em;
+    padding: 0.1em 0.3em;
+  }
+
+  pre {
+    overflow-x: auto;
+    margin: 0.5em 0;
+    padding: 0.5em;
+    background-color: fade(@dark-base, 12%);
+    border-radius: 2px;
+
+    code {
+      background-color: transparent;
+      padding: 0;
+    }
+  }
+
+  blockquote {
+    margin: 0.5em 0;
+    padding-left: 0.8em;
+    border-left: 3px solid @mild-base;
+    color: @dark-base;
+  }
+
+  a {
+    color: @link-color;
+  }
+
+  img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 2px;
+  }
+
+  table {
+    margin: 0.5em 0;
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    padding: 0.2em 0.4em;
+    border: 1px solid @mild-base;
+  }
+
+  hr {
+    margin: 0.8em 0;
+    border: none;
+    border-top: 1px solid @light-base;
+  }
+}

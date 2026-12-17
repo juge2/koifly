@@ -1,0 +1,39 @@
+@import (reference) '../../constants';
+
+.markdown-textarea {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  align-items: flex-start;
+}
+
+.markdown-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.markdown-toolbar-button {
+  min-width: 28px;
+  padding: 3px 7px;
+  border: 1px solid @mild-base;
+  border-radius: 3px;
+  background-color: @soft-white;
+  color: @dark-blue;
+  cursor: pointer;
+  font-size: 0.8em;
+  line-height: 1.3;
+
+  &:hover,
+  &:focus {
+    border-color: @main-blue;
+    background-color: lighten(@main-blue, 55%);
+    outline: none;
+  }
+}
+
+.markdown-textarea textarea {
+  align-self: stretch;
+}

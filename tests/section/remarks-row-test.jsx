@@ -43,4 +43,12 @@ describe('RemarksRow component', () => {
     expect(remarksSpans[1]).to.property('textContent', mocks.secondLine);
     expect(remarksSpans[2]).to.property('textContent', mocks.thirdLine);
   });
+
+  it('renders markdown when enabled', () => {
+    const { container } = render(
+      <RemarksRow value='**Strong** remark' isMarkdown={true}/>
+    );
+
+    expect(container.querySelector('.markdown-content strong').textContent).to.equal('Strong');
+  });
 });

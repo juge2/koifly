@@ -18,6 +18,7 @@ import Pilot from '../../orm/models/pilots';
 import Site from '../../orm/models/sites';
 import xcScoringService from '../../services/xc-scoring-service';
 import { normalizeTags } from '../../utils/tags';
+import { serializeNotes, validateNotes } from '../../utils/flight-notes';
 
 /**
  * Saves data in case of POST request
@@ -113,6 +114,17 @@ function saveFlight(data, pilot) {
     }, pilot.id);
   }
 
+  let notes;
+  if (data.notes !== undefined) {
+    const notesError = validateNotes(data.notes);
+    if (notesError) {
+      throw new KoiflyError(errorTypes.VALIDATION_ERROR, 'In-flight notes are invalid', {
+        notes: notesError
+      });
+    }
+    notes = serializeNotes(data.notes);
+  }
+
   // Make sure that we updating the information that user is allowed to update
   data = {
     id: data.id,
@@ -125,7 +137,9 @@ function saveFlight(data, pilot) {
     airtime: data.airtime,
     gliderId: data.gliderId,
     remarks: data.remarks,
-    tags: normalizeTags(data.tags),
+    notes,
+    // Undefined tags mean a partial save (e.g. notes only); keep existing tags.
+    tags: data.tags === undefined ? undefined : normalizeTags(data.tags),
     igc: data.igc,
     igcFileName: data.igcFileName
   };

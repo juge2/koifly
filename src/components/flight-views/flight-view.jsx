@@ -11,6 +11,8 @@ import Distance from '../../utils/distance';
 import ErrorBox from '../common/notice/error-box';
 import FightMapAndCharts from './flight-map-and-charts';
 import FlightCircleAnalysis from './flight-circle-analysis';
+import FlightNoteModal from './flight-note-modal';
+import FlightNotes from './flight-notes';
 import FlightXcAnalysis from './flight-xc-analysis';
 import FlightModel from '../../models/flight';
 import igcService from '../../services/igc-service';
@@ -29,6 +31,15 @@ import SectionRow from '../common/section/section-row';
 import SectionTitle from '../common/section/section-title';
 import Util from '../../utils/util';
 import View from '../common/view';
+import {
+  addNoteSection,
+  createNoteSection,
+  parseNotes,
+  removeNoteSection,
+  reorderNoteSection,
+  sortNotesByTrackTime,
+  updateNoteSection
+} from '../../utils/flight-notes';
 
 require('./flight-view.less');
 
@@ -48,13 +59,17 @@ export default class FlightView extends React.Component {
       xcLoading: false,
       xcError: null,
       selectedXcProfileId: 'xcontest',
-      isXcVisible: true
+      isXcVisible: true,
+      areNotePointsVisible: true,
+      focusPoint: null,
+      noteModal: null
     };
     this.circleAnalysis = null;
     this.circleAnalysisIgc = null;
     this.xcLoadedFor = null;
     this.terrainPollTimer = null;
     this.terrainPollStartedAt = null;
+    this.mapChartsRef = null;
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.pollTerrainProfile = this.pollTerrainProfile.bind(this);
@@ -65,6 +80,17 @@ export default class FlightView extends React.Component {
     this.handleThermalSelect = this.handleThermalSelect.bind(this);
     this.handleXcProfileSelect = this.handleXcProfileSelect.bind(this);
     this.handleXcVisibilityToggle = this.handleXcVisibilityToggle.bind(this);
+    this.handleTrackPointClick = this.handleTrackPointClick.bind(this);
+    this.handleAddNote = this.handleAddNote.bind(this);
+    this.handleEditNote = this.handleEditNote.bind(this);
+    this.handleNoteMarkerClick = this.handleNoteMarkerClick.bind(this);
+    this.handleReorderNote = this.handleReorderNote.bind(this);
+    this.handleDeleteNote = this.handleDeleteNote.bind(this);
+    this.handleCloseNoteModal = this.handleCloseNoteModal.bind(this);
+    this.handleSaveNote = this.handleSaveNote.bind(this);
+    this.handleJumpToPoint = this.handleJumpToPoint.bind(this);
+    this.handleNotePointsVisibilityToggle = this.handleNotePointsVisibilityToggle.bind(this);
+    this.setMapChartsRef = this.setMapChartsRef.bind(this);
   }
   componentDidUpdate(prevProps) {
     if (prevProps.match.params.id !== this.props.match.params.id) {
@@ -95,7 +121,9 @@ export default class FlightView extends React.Component {
       this.setState({
         item: storeContent,
         loadingError: null,
-        selectedThermalIndex: isSameItem ? this.state.selectedThermalIndex : null
+        selectedThermalIndex: isSameItem ? this.state.selectedThermalIndex : null,
+        focusPoint: isSameItem ? this.state.focusPoint : null,
+        noteModal: isSameItem ? this.state.noteModal : null
       });
 
       if (!this.props.isReplayOnly) {
@@ -118,6 +146,130 @@ export default class FlightView extends React.Component {
     this.setState(prevState => ({
       selectedThermalIndex: prevState.selectedThermalIndex === index ? null : index
     }));
+  }
+
+  handleTrackPointClick(pointIndex) {
+    if (!this.canEditNotes() || !this.state.item.igc) {
+      return;
+    }
+    this.setState(prevState => ({
+      selectedThermalIndex: null,
+      focusPoint: {
+        index: pointIndex,
+        revision: prevState.focusPoint ? prevState.focusPoint.revision + 1 : 1
+      },
+      noteModal: { pointIndex }
+    }));
+  }
+
+  handleAddNote() {
+    if (!this.canEditNotes()) {
+      return;
+    }
+    this.setState({ noteModal: { pointIndex: null } });
+  }
+
+  handleEditNote(note) {
+    if (!this.canEditNotes()) {
+      return;
+    }
+    this.setState({ noteModal: { pointIndex: note.pointIndex, note } });
+  }
+
+  handleNoteMarkerClick(noteId) {
+    const item = this.state.item;
+    if (!item || item.notes === undefined) {
+      return;
+    }
+    const note = parseNotes(item.notes).sections.find(section => section.id === noteId);
+    if (!note) {
+      return;
+    }
+    if (this.canEditNotes()) {
+      this.handleEditNote(note);
+      return;
+    }
+    this.setState({ noteModal: { pointIndex: note.pointIndex, note, isReadOnly: true } });
+  }
+
+  handleReorderNote(noteId, targetIndex) {
+    const item = this.state.item;
+    if (!item || item.notes === undefined || !this.canEditNotes()) {
+      return;
+    }
+    const nextNotes = reorderNoteSection(item.notes, noteId, targetIndex);
+    this.setState({ item: Object.assign({}, item, { notes: nextNotes }) });
+    FlightModel
+      .saveNotes(item.id, nextNotes)
+      .catch(() => this.handleStoreModified());
+  }
+
+  handleDeleteNote() {
+    const item = this.state.item;
+    const note = this.state.noteModal && this.state.noteModal.note;
+    if (!item || item.notes === undefined || !note || !this.canEditNotes()) {
+      return Promise.reject(new Error('Couldn\'t delete the note.'));
+    }
+    const nextNotes = removeNoteSection(item.notes, note.id);
+    this.setState({ item: Object.assign({}, item, { notes: nextNotes }) });
+    return FlightModel
+      .saveNotes(item.id, nextNotes)
+      .catch(error => {
+        this.handleStoreModified();
+        throw error;
+      });
+  }
+
+  handleCloseNoteModal() {
+    this.setState({ noteModal: null });
+  }
+
+  handleSaveNote({ pointIndex, time, title, text }) {
+    const item = this.state.item;
+    if (!item || item.notes === undefined) {
+      return Promise.reject(new Error('Flight notes are still loading.'));
+    }
+
+    const editingNote = this.state.noteModal && this.state.noteModal.note;
+    if (editingNote) {
+      const nextNotes = sortNotesByTrackTime(updateNoteSection(item.notes, editingNote.id, {
+        title,
+        text,
+        time: time || editingNote.time
+      }));
+      return FlightModel.saveNotes(item.id, nextNotes);
+    }
+
+    const section = createNoteSection({
+      pointIndex,
+      time,
+      title,
+      text
+    });
+    const nextNotes = sortNotesByTrackTime(addNoteSection(item.notes, section));
+    return FlightModel.saveNotes(item.id, nextNotes);
+  }
+
+  handleNotePointsVisibilityToggle() {
+    this.setState(prevState => ({
+      areNotePointsVisible: !prevState.areNotePointsVisible
+    }));
+  }
+
+  handleJumpToPoint(index) {
+    this.setState(prevState => ({
+      selectedThermalIndex: null,
+      focusPoint: {
+        index,
+        revision: prevState.focusPoint ? prevState.focusPoint.revision + 1 : 1
+      }
+    }));
+
+    setTimeout(() => {
+      if (this.mapChartsRef && this.mapChartsRef.scrollIntoView) {
+        this.mapChartsRef.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 0);
   }
 
   handleGoToListView() {
@@ -160,6 +312,19 @@ export default class FlightView extends React.Component {
    * @param {object|null} item
    * @returns {boolean} - whether the terrain profile is still being refined
    */
+  setMapChartsRef(element) {
+    this.mapChartsRef = element;
+  }
+
+  canEditNotes() {
+    const item = this.state.item;
+    return Boolean(
+      item &&
+      item.pilotId === dataService.store.pilot.id &&
+      item.notes !== undefined
+    );
+  }
+
   isTerrainProfileIncomplete(item) {
     return Boolean(item && item.igc &&
       (!item.terrainProfile || item.terrainProfile.complete !== true));
@@ -683,7 +848,19 @@ export default class FlightView extends React.Component {
             />
           </SectionRow>
 
-          <RemarksRow value={this.state.item.remarks}/>
+          <RemarksRow value={this.state.item.remarks} isMarkdown={true}/>
+
+          <FlightNotes
+            notes={this.state.item.notes}
+            igc={this.state.item.igc}
+            flightTime={this.state.item.time}
+            terrainProfile={this.state.item.terrainProfile}
+            canEdit={this.canEditNotes()}
+            onAddNote={this.handleAddNote}
+            onEditNote={this.handleEditNote}
+            onJumpToPoint={this.handleJumpToPoint}
+            onReorderNote={this.handleReorderNote}
+          />
 
           <FlightXcAnalysis
             profiles={this.state.xcProfiles}
@@ -699,24 +876,50 @@ export default class FlightView extends React.Component {
             onSelectThermal={this.handleThermalSelect}
           />
 
-          <FightMapAndCharts
-            isSectionCollapsible={true}
-            hasXcProfiles={Boolean(this.state.xcProfiles && this.state.xcProfiles.length)}
-            isXcVisible={this.state.isXcVisible}
-            onToggleXcVisibility={this.handleXcVisibilityToggle}
-            igc={this.state.item.igc}
-            flightTime={this.state.item.time}
-            siteId={this.state.item.siteId}
-            circleAnalysis={circleAnalysis}
-            selectedThermalIndex={this.state.selectedThermalIndex}
-            terrainProfile={this.state.item.terrainProfile}
-            terrainRefinementProgress={this.state.item.terrainRefinementProgress}
-            xcProfile={this.state.isXcVisible ? selectedXcProfile : null}
-            towTime={this.state.item.towTime}
-          />
+          <div ref={this.setMapChartsRef}>
+            <FightMapAndCharts
+              isSectionCollapsible={true}
+              hasXcProfiles={Boolean(this.state.xcProfiles && this.state.xcProfiles.length)}
+              isXcVisible={this.state.isXcVisible}
+              onToggleXcVisibility={this.handleXcVisibilityToggle}
+              onTrackClick={this.handleTrackPointClick}
+              onPointClick={this.handleTrackPointClick}
+              onNoteClick={this.handleNoteMarkerClick}
+              notes={this.state.item.notes}
+              areNotePointsVisible={this.state.areNotePointsVisible}
+              onToggleNotePointsVisibility={this.handleNotePointsVisibilityToggle}
+              focusPoint={this.state.focusPoint}
+              igc={this.state.item.igc}
+              flightTime={this.state.item.time}
+              siteId={this.state.item.siteId}
+              circleAnalysis={circleAnalysis}
+              selectedThermalIndex={this.state.selectedThermalIndex}
+              terrainProfile={this.state.item.terrainProfile}
+              terrainRefinementProgress={this.state.item.terrainRefinementProgress}
+              xcProfile={this.state.isXcVisible ? selectedXcProfile : null}
+              towTime={this.state.item.towTime}
+            />
+          </div>
 
           {this.renderDownloadIGCButton()}
         </Section>
+
+        {this.state.noteModal && (
+          <FlightNoteModal
+            pointIndex={this.state.noteModal.pointIndex}
+            igc={this.state.item.igc}
+            flightTime={this.state.item.time}
+            terrainProfile={this.state.item.terrainProfile}
+            initialTitle={this.state.noteModal.note ? this.state.noteModal.note.title : ''}
+            initialText={this.state.noteModal.note ? this.state.noteModal.note.text : ''}
+            initialTime={this.state.noteModal.note ? this.state.noteModal.note.time : null}
+            isEditing={Boolean(this.state.noteModal.note)}
+            isReadOnly={Boolean(this.state.noteModal.isReadOnly)}
+            onSave={this.handleSaveNote}
+            onDelete={this.handleDeleteNote}
+            onClose={this.handleCloseNoteModal}
+          />
+        )}
 
         {this.renderMobileButtons()}
 

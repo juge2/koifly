@@ -11,6 +11,7 @@ import ErrorBox from '../common/notice/error-box';
 import errorTypes from '../../errors/error-types';
 import FlightDraftService from '../../services/flight-draft-service';
 import FlightModel from '../../models/flight';
+import FlightNotesEditor from './flight-notes-editor';
 import FightTrackUpload from './flight-track-upload';
 import GliderModel from '../../models/glider';
 import isEqual from 'lodash.isequal';
@@ -32,6 +33,7 @@ import AirtimeInput from '../common/inputs/airtime-input';
 import Util from '../../utils/util';
 import Validation from '../../utils/validation';
 import View from '../common/view';
+import { validateNotes } from '../../utils/flight-notes';
 
 
 export default class FlightEditView extends React.Component {
@@ -45,6 +47,7 @@ export default class FlightEditView extends React.Component {
       airtime: null,
       gliderId: null,
       remarks: null,
+      notes: null,
       tags: null,
       hours: null,
       minutes: null
@@ -89,8 +92,26 @@ export default class FlightEditView extends React.Component {
     const isNewFlight = !this.props.match.params.id;
 
     // Keep the current form (including uploaded IGC and unsaved edits) when
-    // unrelated store data changes while the flight is being edited.
+    // unrelated store data changes while the flight is being edited. Only
+    // merge lazily loaded details (IGC and in-flight notes) once they arrive.
     if (this.state.item !== null) {
+      const flightId = this.props.match.params.id;
+      if (flightId && (this.state.item.notes === undefined || this.state.item.igc === undefined)) {
+        const freshItem = FlightModel.getEditOutput(flightId);
+        if (freshItem && !freshItem.error) {
+          const updates = {};
+          if (this.state.item.notes === undefined && freshItem.notes !== undefined) {
+            updates.notes = freshItem.notes;
+          }
+          if (this.state.item.igc === undefined && freshItem.igc !== undefined) {
+            updates.igc = freshItem.igc;
+            updates.igcFileName = freshItem.igcFileName;
+          }
+          if (Object.keys(updates).length) {
+            this.setState({ item: Object.assign({}, this.state.item, updates) });
+          }
+        }
+      }
       return;
     }
 
@@ -257,11 +278,20 @@ export default class FlightEditView extends React.Component {
   }
 
   getValidationErrors(isSoft) {
-    return Validation.getValidationErrors(
+    const validationErrors = Validation.getValidationErrors(
       FlightModel.getValidationConfig(),
       this.state.item,
       isSoft
-    );
+    ) || {};
+
+    if (this.state.item && this.state.item.notes !== undefined) {
+      const notesError = validateNotes(this.state.item.notes);
+      if (notesError) {
+        validationErrors.notes = notesError;
+      }
+    }
+
+    return Object.keys(validationErrors).length ? validationErrors : null;
   }
 
   /**
@@ -580,15 +610,33 @@ export default class FlightEditView extends React.Component {
               />
             </SectionRow>
 
-            <SectionRow isMobileLast={true}>
+            <SectionRow>
               <RemarksInput
                 inputValue={this.state.item.remarks}
                 labelText='Remarks:'
+                isMarkdown={true}
                 errorMessage={this.state.validationErrors.remarks}
                 onChange={this.handleInputChange}
                 onFocus={this.handleInputFocus}
                 onBlur={this.handleInputBlur}
               />
+            </SectionRow>
+
+            <SectionRow isMobileLast={true}>
+              {this.state.item.notes === undefined ? (
+                <div className='flight-notes-editor-loading'>Loading in-flight notes...</div>
+              ) : (
+                <FlightNotesEditor
+                  notes={this.state.item.notes}
+                  igc={this.state.item.igc}
+                  flightTime={this.state.item.time}
+                  terrainProfile={this.state.item.terrainProfile}
+                  errorMessage={this.state.validationErrors.notes}
+                  onChange={this.handleInputChange}
+                  onFocus={this.handleInputFocus}
+                  onBlur={this.handleInputBlur}
+                />
+              )}
             </SectionRow>
 
             {this.renderDesktopButtons()}

@@ -36,6 +36,13 @@ export default class TrackMap extends React.Component {
       this.mapFacade.updateXcOverlay(this.props.xcProfile);
     }
 
+    if (
+      prevProps.notePoints !== this.props.notePoints ||
+      prevProps.areNotePointsVisible !== this.props.areNotePointsVisible
+    ) {
+      this.mapFacade.updateNoteMarkers(this.getVisibleNotePoints());
+    }
+
     const circlesChanged = prevProps.circles !== this.props.circles;
     const selectionChanged = prevProps.selectedThermal !== this.props.selectedThermal;
     if (trackChanged || circlesChanged || selectionChanged) {
@@ -73,6 +80,13 @@ export default class TrackMap extends React.Component {
     this.mapEl = el;
   }
 
+  getVisibleNotePoints() {
+    if (this.props.areNotePointsVisible === false) {
+      return [];
+    }
+    return this.props.notePoints || [];
+  }
+
   createMap() {
     const center = this.props.trackCoords[0] || mapConstants.CENTER.region;
     this.mapFacade.createMap(this.mapEl, center, mapConstants.ZOOM_LEVEL.track);
@@ -89,9 +103,16 @@ export default class TrackMap extends React.Component {
       this.mapFacade.moveTrackMarker(this.props.markerCoords);
     }
     this.mapFacade.updateXcOverlay(this.props.xcProfile);
+    this.mapFacade.updateNoteMarkers(this.getVisibleNotePoints());
 
     if (this.props.onTrackHover) {
       this.mapFacade.setTrackHoverHandler(this.props.onTrackHover);
+    }
+    if (this.props.onTrackClick) {
+      this.mapFacade.setTrackClickHandler(this.props.onTrackClick);
+    }
+    if (this.props.onNoteClick) {
+      this.mapFacade.setNoteClickHandler(this.props.onNoteClick);
     }
   }
 
@@ -108,17 +129,25 @@ export default class TrackMap extends React.Component {
 
 
 TrackMap.defaultProps = {
+  areNotePointsVisible: true,
   circles: null,
   isFullScreen: false,
+  notePoints: null,
+  onNoteClick: null,
+  onTrackClick: null,
   onTrackHover: null,
   selectedThermal: null,
   xcProfile: null
 };
 
 TrackMap.propTypes = {
+  areNotePointsVisible: bool,
   circles: arrayOf(object),
   isFullScreen: bool,
   markerCoords: coordinatesPropType,
+  notePoints: arrayOf(object),
+  onNoteClick: func,
+  onTrackClick: func,
   onTrackHover: func,
   selectedThermal: object,
   trackCoords: arrayOf(coordinatesPropType).isRequired,

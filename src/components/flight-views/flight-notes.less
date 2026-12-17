@@ -1,0 +1,160 @@
+@import (reference) '../constants';
+
+.flight-notes {
+  padding: (@row-height * 0.1) (@row-height * 0.3) (@row-height * 0.4);
+
+  @media (min-width: @medium-viewport) {
+    padding: (@row-height * 0.1) (@row-height * 0.6) (@row-height * 0.45);
+  }
+}
+
+.flight-notes-add-button {
+  padding: 0.2em 0.6em;
+  border: 1px solid @main-blue;
+  border-radius: 2px;
+  background: transparent;
+  color: @main-blue;
+  cursor: pointer;
+  font-size: @row-height * 0.35;
+  white-space: nowrap;
+
+  &:hover {
+    background-color: lighten(@main-blue, 55%);
+  }
+}
+
+.flight-notes-empty {
+  color: @dark-base;
+  font-style: italic;
+}
+
+.flight-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 0;
+  border-top: 1px solid @light-base;
+
+  &:first-child {
+    padding-top: 0;
+    border-top: none;
+  }
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+
+  &.x-dragging {
+    opacity: 0.45;
+  }
+
+  &.x-drop-target {
+    box-shadow: inset 0 2px 0 @main-blue;
+  }
+}
+
+.flight-note-edit-button {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+
+  img {
+    width: 15px;
+    height: 15px;
+  }
+
+  &:hover,
+  &:focus {
+    border-color: @main-blue;
+    background-color: lighten(@main-blue, 55%);
+    outline: none;
+  }
+}
+
+.flight-note-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.flight-note-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 22px;
+}
+
+.flight-note-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: #E08A2E;
+  color: @soft-white;
+  font-size: 11px;
+  font-weight: bold;
+  line-height: 1;
+
+  &.x-custom {
+    border: 1px solid #E08A2E;
+    background-color: @soft-white;
+    color: #E08A2E;
+  }
+
+  &.x-clickable {
+    padding: 0;
+    cursor: pointer;
+    font-family: inherit;
+
+    &:hover,
+    &:focus {
+      box-shadow: 0 0 0 2px fade(@main-blue, 55%);
+      outline: none;
+    }
+  }
+}
+
+.flight-note-drag-handle {
+  margin-left: auto;
+  color: @mild-base;
+  font-size: 1.15em;
+  line-height: 1;
+  cursor: grab;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &:hover {
+    color: @main-blue;
+  }
+}
+
+.flight-note-title {
+  color: @dark-blue;
+  font-size: 0.98em;
+  font-weight: bold;
+  line-height: 1.3;
+}
+
+.flight-note-text {
+  align-self: stretch;
+  font-size: 0.95em;
+  line-height: 1.4;
+}

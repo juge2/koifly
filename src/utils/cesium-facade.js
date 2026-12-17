@@ -170,8 +170,15 @@ export class CesiumMap {
     this.positionProperty = null;
     this.trackData = null;
     this.meshRefreshTimer = null;
+    this.notePoints = [];
+    this.areNotePointsVisible = true;
+    this.noteEntities = [];
+    this.noteEntityIds = {};
+    this.noteClickHandler = null;
+    this.noteClickHandlerObject = null;
 
     this.handleFpvPointerDown = this.handleFpvPointerDown.bind(this);
+    this.handleNotePick = this.handleNotePick.bind(this);
     this.handleFpvPointerMove = this.handleFpvPointerMove.bind(this);
     this.handleFpvPointerUp = this.handleFpvPointerUp.bind(this);
     this.handleKeyDown = this.handleKeyDown.bind(this);
@@ -271,6 +278,109 @@ export class CesiumMap {
       this.fpvCanvas.addEventListener('pointerup', this.handleFpvPointerUp);
       this.fpvCanvas.addEventListener('pointercancel', this.handleFpvPointerUp);
     }
+
+    if (Cesium.ScreenSpaceEventHandler && Cesium.ScreenSpaceEventType) {
+      this.noteClickHandlerObject = new Cesium.ScreenSpaceEventHandler(this.viewer.scene.canvas);
+      this.noteClickHandlerObject.setInputAction(movement => {
+        this.handleNotePick(movement.position);
+      }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+    }
+  }
+
+  /**
+   * Registers the callback for clicking a 3D note marker.
+   * @param {function} handler
+   */
+  setNoteClickHandler(handler) {
+    this.noteClickHandler = handler;
+  }
+
+  handleNotePick(windowPosition) {
+    if (!this.viewer || this.viewer.isDestroyed() || !this.noteClickHandler) {
+      return;
+    }
+    const picked = this.viewer.scene.pick(windowPosition);
+    if (!picked || !picked.id) {
+      return;
+    }
+    const entityId = typeof picked.id === 'string' ? picked.id : picked.id.id;
+    const noteId = this.noteEntityIds[entityId];
+    if (noteId) {
+      this.noteClickHandler(noteId);
+    }
+  }
+
+  /**
+   * Shows or hides numbered note markers at their track points.
+   * @param {Array<{id: string, pointIndex: number, lat: number, lng: number, label: string, title: string}>} notePoints
+   * @param {boolean} areVisible
+   */
+  setNotes(notePoints, areVisible) {
+    this.notePoints = Array.isArray(notePoints) ? notePoints : [];
+    this.areNotePointsVisible = areVisible !== false;
+    this.renderNoteEntities();
+  }
+
+  clearNoteEntities() {
+    if (this.viewer && !this.viewer.isDestroyed()) {
+      this.noteEntities.forEach(entity => this.viewer.entities.remove(entity));
+    }
+    this.noteEntities = [];
+    this.noteEntityIds = {};
+  }
+
+  renderNoteEntities() {
+    if (!this.viewer || this.viewer.isDestroyed()) {
+      return;
+    }
+    this.clearNoteEntities();
+    if (!this.areNotePointsVisible || !this.notePoints.length) {
+      return;
+    }
+
+    const Cesium = this.Cesium;
+    this.notePoints.forEach(point => {
+      let position = null;
+      if (point.pointIndex !== null && point.pointIndex !== undefined &&
+        this.positions[point.pointIndex]
+      ) {
+        const cartographic = Cesium.Cartographic.fromCartesian(this.positions[point.pointIndex]);
+        position = Cesium.Cartesian3.fromRadians(
+          cartographic.longitude,
+          cartographic.latitude,
+          cartographic.height + 25
+        );
+      } else if (typeof point.lat === 'number' && typeof point.lng === 'number') {
+        position = Cesium.Cartesian3.fromDegrees(point.lng, point.lat, 50);
+      }
+      if (!position) {
+        return;
+      }
+
+      const entityId = `flight-note-${point.id}`;
+      const entity = this.viewer.entities.add({
+        id: entityId,
+        position,
+        point: {
+          pixelSize: 20,
+          color: Cesium.Color.fromCssColorString('#E08A2E'),
+          outlineColor: Cesium.Color.WHITE,
+          outlineWidth: 2,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        },
+        label: {
+          text: String(point.label || ''),
+          font: 'bold 11px sans-serif',
+          fillColor: Cesium.Color.WHITE,
+          style: Cesium.LabelStyle.FILL,
+          verticalOrigin: Cesium.VerticalOrigin.CENTER,
+          horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        }
+      });
+      this.noteEntities.push(entity);
+      this.noteEntityIds[entityId] = point.id;
+    });
   }
 
   setUpImagery(ionToken) {
@@ -589,6 +699,7 @@ export class CesiumMap {
     this.rebuildPositionProperty();
     this.computeCourse();
     this.updateArrow(index);
+    this.renderNoteEntities();
   }
 
   /**
@@ -2127,6 +2238,15 @@ export class CesiumMap {
     this.pendingFpvEnable = false;
     this.fpvForwardOffset = 0;
     this.stopMeshRefresh();
+
+    if (this.noteClickHandlerObject) {
+      this.noteClickHandlerObject.destroy();
+      this.noteClickHandlerObject = null;
+    }
+    this.noteEntities = [];
+    this.noteEntityIds = {};
+    this.notePoints = [];
+    this.noteClickHandler = null;
 
     if (this.mapContainer) {
       this.mapContainer.removeEventListener('pointerdown', this.handleMapPointerDown);

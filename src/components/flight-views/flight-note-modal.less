@@ -1,0 +1,125 @@
+@import (reference) '../constants';
+
+.flight-note-modal {
+  display: flex;
+  flex-direction: column;
+  gap: (@row-height * 0.3);
+}
+
+.flight-note-modal-stats {
+  padding: (@row-height * 0.25) (@row-height * 0.35);
+  border: 1px solid @light-base;
+  border-radius: 4px;
+  background-color: lighten(@main-blue, 58%);
+}
+
+.flight-note-modal-stats-title {
+  margin-bottom: (@row-height * 0.15);
+  color: @link-color;
+  font-weight: bold;
+}
+
+.flight-note-modal-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 4px (@row-height * 0.4);
+}
+
+.flight-note-modal-stat {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85em;
+}
+
+.flight-note-modal-stat-label {
+  color: @dark-base;
+}
+
+.flight-note-modal-stat-value {
+  color: @dark-blue;
+  font-weight: bold;
+  text-align: right;
+}
+
+.flight-note-modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  label {
+    color: @dark-blue;
+    font-weight: bold;
+  }
+
+  input,
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: (@row-height * 0.2);
+    border: 1px solid @mild-base;
+    border-radius: 5px;
+    color: @dark-blue;
+    font: inherit;
+    font-size: 0.95em;
+  }
+
+  textarea {
+    min-height: @row-height * 3;
+    resize: vertical;
+  }
+}
+
+.flight-note-modal-preview {
+  padding: (@row-height * 0.25) (@row-height * 0.35);
+  border: 1px dashed @mild-base;
+  border-radius: 4px;
+  background-color: @soft-white;
+}
+
+.flight-note-modal-preview-label {
+  margin-bottom: (@row-height * 0.15);
+  color: @dark-base;
+  font-size: 0.85em;
+  font-weight: bold;
+}
+
+.flight-note-modal-error {
+  padding: (@row-height * 0.2) (@row-height * 0.35);
+  border-radius: 4px;
+  background-color: @light-brick;
+  color: @brick-color;
+}
+
+.flight-note-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: (@row-height * 0.2);
+}
+
+.flight-note-modal-actions-right {
+  display: flex;
+  align-items: center;
+  gap: (@row-height * 0.2);
+  margin-left: auto;
+}
+
+.flight-note-modal-readonly-title {
+  color: @dark-blue;
+  font-size: 1.05em;
+  font-weight: bold;
+}
+
+.flight-note-modal-readonly-text {
+  padding: (@row-height * 0.25) (@row-height * 0.35);
+  border: 1px solid @light-base;
+  border-radius: 4px;
+  background-color: @soft-white;
+}
+
+.flight-note-modal-readonly-empty {
+  color: @dark-base;
+  font-style: italic;
+}

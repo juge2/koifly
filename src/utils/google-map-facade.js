@@ -28,6 +28,7 @@ const GoogleMapFacade = function(mapsApi) {
   this.flightTrack = null;
   this.flightOverlays = [];
   this.xcOverlays = [];
+  this.noteMarkers = [];
   this.siteMarkers = {};
   this.siteInfowindows = {};
   this.infowindowOnClickFunctions = {};
@@ -208,7 +209,9 @@ GoogleMapFacade.prototype.createFlightTrack = function(flightPoints) {
     geodesic: true,
     strokeColor: '#FF0000',
     strokeOpacity: 1.0,
-    strokeWeight: 2
+    strokeWeight: 2,
+    // Let clicks reach the map so notes can be added anywhere on the track.
+    clickable: false
   });
 
   this.flightTrack.setMap(this.map);
@@ -295,6 +298,46 @@ GoogleMapFacade.prototype.emitTrackHover = function(index) {
 };
 
 
+/**
+ * Enables "click the track" support: the callback receives the nearest track
+ * point index when the click is within a small pixel margin.
+ * @param {function} handler
+ * @param {number} [marginPx]
+ */
+GoogleMapFacade.prototype.setTrackClickHandler = function(handler, marginPx = 10) {
+  this.trackClickHandler = handler;
+  this.trackClickMarginPx = marginPx;
+
+  if (this.isTrackClickBound) {
+    return;
+  }
+  this.isTrackClickBound = true;
+
+  this.mapsApi.event.addListener(this.map, 'click', event => {
+    this.handleTrackClick(event.latLng.lat(), event.latLng.lng());
+  });
+};
+
+GoogleMapFacade.prototype.handleTrackClick = function(lat, lng) {
+  if (!this.trackClickHandler || !this.trackPoints || !this.map) {
+    return;
+  }
+  if (Date.now() < (this.suppressTrackClickUntil || 0)) {
+    return;
+  }
+  const index = findNearestTrackIndex(
+    this.trackPoints,
+    lat,
+    lng,
+    this.map.getZoom(),
+    this.trackClickMarginPx
+  );
+  if (index !== null) {
+    this.trackClickHandler(index);
+  }
+};
+
+
 GoogleMapFacade.prototype.zoomToFlightTrack = function() {
   if (!this.flightTrack || !this.flightTrack.getPath) {
     return;
@@ -355,7 +398,8 @@ GoogleMapFacade.prototype.updateXcOverlay = function(xcProfile) {
     strokeColor: '#1F95C7',
     strokeOpacity: 0.9,
     strokeWeight: 4,
-    zIndex: 3
+    zIndex: 3,
+    clickable: false
   });
   routeOverlay.setMap(this.map);
   this.xcOverlays.push(routeOverlay);
@@ -368,6 +412,7 @@ GoogleMapFacade.prototype.updateXcOverlay = function(xcProfile) {
       strokeOpacity: 0.8,
       strokeWeight: 2,
       zIndex: 2,
+      clickable: false,
       icons: [ {
         icon: {
           path: 'M 0,-1 0,1',
@@ -400,7 +445,8 @@ GoogleMapFacade.prototype.updateXcOverlay = function(xcProfile) {
       map: this.map,
       label,
       title: point.label,
-      zIndex: 4
+      zIndex: 4,
+      clickable: false
     });
     this.xcOverlays.push(marker);
   });
@@ -428,7 +474,8 @@ GoogleMapFacade.prototype.updateFlightOverlays = function(trackCoords, circles, 
       strokeColor: mapConstants.CIRCLE_COLORS[circle.type] || mapConstants.CIRCLE_COLORS.flat,
       strokeOpacity: isSelected ? 1 : 0.8,
       strokeWeight: isSelected ? 6 : 3,
-      zIndex: isSelected ? 2 : 1
+      zIndex: isSelected ? 2 : 1,
+      clickable: false
     });
 
     overlay.setMap(this.map);
@@ -440,7 +487,8 @@ GoogleMapFacade.prototype.moveTrackMarker = function(coords) {
   if (!this.trackMarker) {
     this.trackMarker = new this.mapsApi.Marker({
       position: coords,
-      map: this.map
+      map: this.map,
+      clickable: false
     });
   } else {
     this.trackMarker.setPosition(coords);
@@ -453,6 +501,74 @@ GoogleMapFacade.prototype.hideTrackMarker = function() {
     this.trackMarker.setMap(null);
     this.trackMarker = null;
   }
+};
+
+
+GoogleMapFacade.prototype.setNoteClickHandler = function(handler) {
+  this.noteClickHandler = handler;
+};
+
+GoogleMapFacade.prototype.handleNoteMarkerClick = function(noteId) {
+  this.suppressTrackClickUntil = Date.now() + 400;
+  if (this.noteClickHandler) {
+    this.noteClickHandler(noteId);
+  }
+};
+
+/**
+ * Shows small markers for anchored in-flight notes.
+ * @param {Array<{id: string, lat: number, lng: number, label: string, title: string}>} notePoints
+ */
+GoogleMapFacade.prototype.updateNoteMarkers = function(notePoints) {
+  this.clearNoteMarkers();
+
+  if (!this.map || !notePoints || !notePoints.length) {
+    return;
+  }
+
+  notePoints.forEach(point => {
+    const marker = new this.mapsApi.Marker({
+      position: { lat: point.lat, lng: point.lng },
+      map: this.map,
+      title: point.title,
+      label: {
+        text: String(point.label || ''),
+        color: '#ffffff',
+        fontSize: '11px',
+        fontWeight: 'bold'
+      },
+      icon: {
+        path: this.mapsApi.SymbolPath.CIRCLE,
+        scale: 10,
+        fillColor: '#E08A2E',
+        fillOpacity: 1,
+        strokeColor: '#ffffff',
+        strokeWeight: 2
+      },
+      zIndex: 5,
+      clickable: true
+    });
+    this.mapsApi.event.addListener(marker, 'click', event => {
+      if (event && typeof event.stop === 'function') {
+        event.stop();
+      }
+      if (event && event.domEvent && typeof event.domEvent.stopPropagation === 'function') {
+        event.domEvent.stopPropagation();
+      }
+      this.handleNoteMarkerClick(point.id);
+    });
+    this.noteMarkers.push(marker);
+  });
+};
+
+GoogleMapFacade.prototype.clearNoteMarkers = function() {
+  this.noteMarkers.forEach(marker => {
+    if (this.mapsApi.event && this.mapsApi.event.clearInstanceListeners) {
+      this.mapsApi.event.clearInstanceListeners(marker);
+    }
+    marker.setMap(null);
+  });
+  this.noteMarkers = [];
 };
 
 

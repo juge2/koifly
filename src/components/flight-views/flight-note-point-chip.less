@@ -1,0 +1,44 @@
+@import (reference) '../constants';
+
+.flight-note-point-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 1px solid fade(@main-blue, 45%);
+  border-radius: 999px;
+  background-color: lighten(@main-blue, 55%);
+  color: @dark-blue;
+  font-size: 0.85em;
+  line-height: 1.35;
+  text-align: left;
+
+  &.x-interactive {
+    cursor: pointer;
+
+    &:hover,
+    &:focus {
+      border-color: @main-blue;
+      background-color: lighten(@main-blue, 47%);
+      outline: none;
+    }
+  }
+}
+
+.flight-note-point-chip-time {
+  font-weight: bold;
+  color: @link-color;
+  white-space: nowrap;
+}
+
+.flight-note-point-chip-stat {
+  white-space: nowrap;
+
+  &::before {
+    content: '·';
+    margin-right: 4px;
+    color: @dark-base;
+  }
+}

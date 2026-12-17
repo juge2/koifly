@@ -71,6 +71,7 @@ const LeafletMapFacade = function() {
   this.flightTrack = null;
   this.flightOverlays = [];
   this.xcOverlays = [];
+  this.noteMarkers = [];
   this.siteMarkers = {};
   this.siteInfowindows = {};
   this.infowindowOnClickFunctions = {};
@@ -297,6 +298,46 @@ LeafletMapFacade.prototype.emitTrackHover = function(index) {
 };
 
 
+/**
+ * Enables "click the track" support: the callback receives the nearest track
+ * point index when the click is within a small pixel margin.
+ * @param {function} handler
+ * @param {number} [marginPx]
+ */
+LeafletMapFacade.prototype.setTrackClickHandler = function(handler, marginPx = 10) {
+  this.trackClickHandler = handler;
+  this.trackClickMarginPx = marginPx;
+
+  if (this.isTrackClickBound) {
+    return;
+  }
+  this.isTrackClickBound = true;
+
+  this.map.on('click', event => {
+    this.handleTrackClick(event.latlng.lat, event.latlng.lng);
+  });
+};
+
+LeafletMapFacade.prototype.handleTrackClick = function(lat, lng) {
+  if (!this.trackClickHandler || !this.trackPoints || !this.map) {
+    return;
+  }
+  if (Date.now() < (this.suppressTrackClickUntil || 0)) {
+    return;
+  }
+  const index = findNearestTrackIndex(
+    this.trackPoints,
+    lat,
+    lng,
+    this.map.getZoom(),
+    this.trackClickMarginPx
+  );
+  if (index !== null) {
+    this.trackClickHandler(index);
+  }
+};
+
+
 LeafletMapFacade.prototype.zoomToFlightTrack = function() {
   if (!this.flightTrack) {
     return;
@@ -426,6 +467,7 @@ LeafletMapFacade.prototype.moveTrackMarker = function(coords) {
   if (!this.trackMarker) {
     this.trackMarker = L.marker(toLatLng(coords), {
       icon: DEFAULT_MARKER_ICON,
+      interactive: false,
       zIndexOffset: 1000
     }).addTo(this.map);
   } else {
@@ -439,6 +481,55 @@ LeafletMapFacade.prototype.hideTrackMarker = function() {
     this.trackMarker.remove();
     this.trackMarker = null;
   }
+};
+
+
+LeafletMapFacade.prototype.setNoteClickHandler = function(handler) {
+  this.noteClickHandler = handler;
+};
+
+LeafletMapFacade.prototype.handleNoteMarkerClick = function(noteId) {
+  this.suppressTrackClickUntil = Date.now() + 400;
+  if (this.noteClickHandler) {
+    this.noteClickHandler(noteId);
+  }
+};
+
+/**
+ * Shows small markers for anchored in-flight notes.
+ * @param {Array<{id: string, lat: number, lng: number, label: string, title: string}>} notePoints
+ */
+LeafletMapFacade.prototype.updateNoteMarkers = function(notePoints) {
+  this.clearNoteMarkers();
+
+  if (!this.map || !notePoints || !notePoints.length) {
+    return;
+  }
+
+  notePoints.forEach(point => {
+    const marker = L.marker(toLatLng(point), {
+      icon: L.divIcon({
+        className: 'flight-note-map-marker',
+        html: `<span>${String(point.label || '')}</span>`,
+        iconSize: [20, 20],
+        iconAnchor: [10, 10]
+      }),
+      title: point.title,
+      zIndexOffset: 500
+    }).addTo(this.map);
+    marker.on('click', event => {
+      if (event) {
+        L.DomEvent.stopPropagation(event.originalEvent || event);
+      }
+      this.handleNoteMarkerClick(point.id);
+    });
+    this.noteMarkers.push(marker);
+  });
+};
+
+LeafletMapFacade.prototype.clearNoteMarkers = function() {
+  this.noteMarkers.forEach(marker => marker.remove());
+  this.noteMarkers = [];
 };
 
 
