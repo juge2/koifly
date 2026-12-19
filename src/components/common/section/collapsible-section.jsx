@@ -1,34 +1,27 @@
 import React from 'react';
-import { node, string } from 'prop-types';
+import { bool, func, node, string } from 'prop-types';
+import uiStateService from '../../../services/ui-state-service';
 
 require('./collapsible-section.less');
 
 
-const STORAGE_KEY = 'koifly-flight-sections-collapsed';
-
-
 function readCollapsedSections() {
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    return stored ? (JSON.parse(stored) || {}) : {};
-  } catch (e) {
-    return {};
-  }
+  const sections = uiStateService.getSetting('flightSectionsCollapsed', {});
+  return sections && typeof sections === 'object' ? sections : {};
 }
 
 
 function writeCollapsedSection(sectionKey, isCollapsed) {
-  try {
-    const sections = readCollapsedSections();
-    sections[sectionKey] = isCollapsed;
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(sections));
-  } catch (e) { /* ignore */ }
+  const sections = Object.assign({}, readCollapsedSections(), {
+    [sectionKey]: isCollapsed
+  });
+  uiStateService.setSetting('flightSectionsCollapsed', sections);
 }
 
 
 /**
- * Section with a title toggle. The open/collapsed state is remembered in the
- * browser, so it is kept for the next visit to any flight.
+ * Section with a title toggle. The open/collapsed state is persisted with the
+ * pilot's UI state. Sorting/drag props are optional and managed by the parent.
  */
 export default class CollapsibleSection extends React.Component {
   constructor(props) {
@@ -46,11 +39,37 @@ export default class CollapsibleSection extends React.Component {
   }
 
   render() {
-    const { title, actions, children } = this.props;
+    const {
+      title,
+      actions,
+      children,
+      sectionKey,
+      isDraggable,
+      isDragging,
+      isDropTarget,
+      onDragStart,
+      onDragEnd,
+      onDragOver,
+      onDragLeave,
+      onDrop
+    } = this.props;
     const { isCollapsed } = this.state;
 
+    const className = [
+      'collapsible-section',
+      isCollapsed ? 'x-collapsed' : '',
+      isDragging ? 'x-dragging' : '',
+      isDropTarget ? 'x-drop-target' : ''
+    ].filter(Boolean).join(' ');
+
     return (
-      <div className={'collapsible-section' + (isCollapsed ? ' x-collapsed' : '')}>
+      <div
+        className={className}
+        data-section-key={sectionKey}
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
+      >
         <div className='collapsible-section-header'>
           <button
             type='button'
@@ -64,7 +83,21 @@ export default class CollapsibleSection extends React.Component {
             </span>
             <span className='collapsible-section-title'>{title}</span>
           </button>
-          {actions && <div className='collapsible-section-actions'>{actions}</div>}
+          <div className='collapsible-section-header-right'>
+            {actions && <div className='collapsible-section-actions'>{actions}</div>}
+            {isDraggable && (
+              <span
+                className='collapsible-section-drag-handle'
+                draggable='true'
+                title='Drag to reorder section'
+                aria-label={`Drag to reorder ${title}`}
+                onDragStart={onDragStart}
+                onDragEnd={onDragEnd}
+              >
+                &#8801;
+              </span>
+            )}
+          </div>
         </div>
         {!isCollapsed && <div className='collapsible-section-content'>{children}</div>}
       </div>
@@ -75,12 +108,28 @@ export default class CollapsibleSection extends React.Component {
 
 CollapsibleSection.defaultProps = {
   actions: null,
-  children: null
+  children: null,
+  isDraggable: false,
+  isDragging: false,
+  isDropTarget: false,
+  onDragStart: null,
+  onDragEnd: null,
+  onDragOver: null,
+  onDragLeave: null,
+  onDrop: null
 };
 
 CollapsibleSection.propTypes = {
   actions: node,
   children: node,
+  isDraggable: bool,
+  isDragging: bool,
+  isDropTarget: bool,
+  onDragStart: func,
+  onDragEnd: func,
+  onDragOver: func,
+  onDragLeave: func,
+  onDrop: func,
   sectionKey: string.isRequired,
   title: string.isRequired
 };

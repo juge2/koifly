@@ -342,6 +342,7 @@ export default class FlightXcAnalysis extends React.Component {
     return (
       <div className='flight-xc-analysis'>
         <CollapsibleSection
+          {...this.props.sectionProps}
           title='XC Score'
           sectionKey='xcScore'
           actions={this.renderSectionActions()}
@@ -359,6 +360,7 @@ FlightXcAnalysis.defaultProps = {
   error: null,
   isLoading: false,
   profiles: null,
+  sectionProps: null,
   selectedProfileId: null
 };
 
@@ -367,5 +369,6 @@ FlightXcAnalysis.propTypes = {
   isLoading: bool,
   onSelectProfile: func.isRequired,
   profiles: arrayOf(object),
+  sectionProps: object,
   selectedProfileId: string
 };

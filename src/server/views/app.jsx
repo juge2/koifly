@@ -1,10 +1,14 @@
 import React from 'react';
+import { object } from 'prop-types';
 import config from '../../config/variables';
 import getWebpackAssets from '../../tools/get-webpack-assets';
 
 
 export default class App extends React.Component {
   render() {
+    const initialUiState = JSON.stringify(this.props.initialUiState || null)
+      .replace(/</g, '\\u003c');
+
     return (
       <html>
         <head>
@@ -16,6 +20,11 @@ export default class App extends React.Component {
 
           <title>Koifly — Flight logging app for freeflight pilots</title>
 
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `window.__KOIFLY_INITIAL_UI_STATE__ = ${initialUiState};`
+            }}
+          />
           <script src={getWebpackAssets().runtime.js} />
           <script src={getWebpackAssets().vendors.js} />
           <script src={getWebpackAssets().app.js} />
@@ -63,3 +72,12 @@ export default class App extends React.Component {
     );
   }
 }
+
+
+App.defaultProps = {
+  initialUiState: null
+};
+
+App.propTypes = {
+  initialUiState: object
+};

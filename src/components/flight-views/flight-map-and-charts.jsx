@@ -1,7 +1,6 @@
 import React from 'react';
 import { arrayOf, bool, func, number, object, oneOfType, string } from 'prop-types';
 import CesiumFlightMap from '../common/maps/cesium-flight-map';
-import CollapsibleSection from '../common/section/collapsible-section';
 import dataService from '../../services/data-service';
 import FlightSynchronizedCharts from './flight-synchronized-charts';
 import igcService from '../../services/igc-service';
@@ -371,31 +370,32 @@ export default class FightMapAndCharts extends React.Component {
     const notice = this.renderTerrainRefinementNotice();
     const charts = this.renderCharts(highlightedIndex);
 
-    if (!this.props.isSectionCollapsible) {
-      return (
-        <div>
-          {map}
-          {notice}
-          {charts}
-        </div>
-      );
+    if (this.props.renderSections) {
+      return this.props.renderSections({
+        mapContent: (
+          <React.Fragment>
+            {map}
+            {notice}
+          </React.Fragment>
+        ),
+        chartsContent: charts
+      });
     }
 
     return (
-      <div>
-        <CollapsibleSection title='Map' sectionKey='map'>
-          {map}
-        </CollapsibleSection>
+      <div className='flight-map-and-charts'>
+        {map}
         {notice}
-        <CollapsibleSection title='Charts' sectionKey='charts'>
-          {charts}
-        </CollapsibleSection>
+        {charts}
       </div>
     );
   }
 
   render() {
     if (!this.state.trackDetails) {
+      if (this.props.renderSections) {
+        return this.props.renderSections({ siteMap: this.renderSiteMap() });
+      }
       return this.renderSiteMap();
     }
 
@@ -415,7 +415,6 @@ FightMapAndCharts.defaultProps = {
   areNotePointsVisible: true,
   focusPoint: null,
   hasXcProfiles: false,
-  isSectionCollapsible: false,
   isXcVisible: true,
   flightTime: null,
   notes: null,
@@ -423,6 +422,7 @@ FightMapAndCharts.defaultProps = {
   onToggleNotePointsVisibility: null,
   onToggleXcVisibility: null,
   onTrackClick: null,
+  renderSections: null,
   selectedThermalIndex: null,
   terrainProfile: null,
   terrainRefinementProgress: null,
@@ -435,13 +435,13 @@ FightMapAndCharts.propTypes = {
   chartRevision: number,
   focusPoint: object,
   hasXcProfiles: bool,
-  isSectionCollapsible: bool,
   isXcVisible: bool,
   notes: object,
   onNoteClick: func,
   onToggleNotePointsVisibility: func,
   onToggleXcVisibility: func,
   onTrackClick: func,
+  renderSections: func,
   chartTypes: arrayOf(string),
   circleAnalysis: object,
   flightTime: string,

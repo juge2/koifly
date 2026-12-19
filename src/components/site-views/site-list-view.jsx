@@ -14,6 +14,7 @@ import SiteModel from '../../models/site';
 import Table from '../common/table';
 import TagsValue from '../common/section/tags-value';
 import View from '../common/view';
+import uiStateService from '../../services/ui-state-service';
 
 require('./site-list-view.less');
 
@@ -21,10 +22,7 @@ require('./site-list-view.less');
 export default class SiteListView extends React.Component {
   constructor() {
     super();
-    let saved;
-    try {
-      saved = JSON.parse(localStorage.getItem('koifly-site-column-filters'));
-    } catch (e) { /* ignore */ }
+    const saved = uiStateService.getSetting('siteListFilters', {});
     this.state = {
       items: null,
       loadingError: null,
@@ -38,7 +36,7 @@ export default class SiteListView extends React.Component {
   handleColumnFilterChange(columnKey, filterValue) {
     this.setState(prev => {
       const columnFilters = Object.assign({}, prev.columnFilters, { [columnKey]: filterValue });
-      localStorage.setItem('koifly-site-column-filters', JSON.stringify(columnFilters));
+      uiStateService.setSetting('siteListFilters', columnFilters);
       return { columnFilters };
     });
   }
@@ -174,7 +172,7 @@ export default class SiteListView extends React.Component {
         onColumnFilterChange={this.handleColumnFilterChange}
         currentPilotName={currentPilotName}
         initialSortingField='name'
-        storageKey='koifly-site-sorting'
+        uiStateKey='siteListSorting'
         onRowClick={this.handleRowClick}
       />
     );

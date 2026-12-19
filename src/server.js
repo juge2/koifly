@@ -36,6 +36,7 @@ const resetPasswordHandler = require('./server/handlers/reset-password-handler')
 const sendAuthTokenHandler = require('./server/handlers/send-auth-token-handler').default;
 const signupHandler = require('./server/handlers/signup-handler').default;
 const siteProposalHandler = require('./server/handlers/site-proposal-handler').default;
+const uiStateHandler = require('./server/handlers/ui-state-handler').default;
 
 const verifyAuthToken = require('./server/helpers/verify-auth-token').default;
 
@@ -223,8 +224,20 @@ async function start() {
   server.route({
     method: 'GET',
     path: '/{path*}',
-    handler: {
-      view: 'app' // app.jsx in ./views
+    options: {
+      auth: {
+        strategy: 'session',
+        mode: 'try'
+      }
+    },
+    handler: (request, h) => {
+      const initialUiState = request.auth.isAuthenticated
+        ? {
+          pilotId: request.auth.credentials.userId,
+          uiState: request.auth.credentials.uiState || null
+        }
+        : null;
+      return h.view('app', { initialUiState });
     }
   });
 
@@ -236,6 +249,19 @@ async function start() {
       pre: [ checkCsrfToken ]
     },
     handler: queryHandler
+  });
+
+  server.route({
+    method: 'POST',
+    path: '/api/ui-state',
+    options: {
+      auth: 'session',
+      pre: [ checkCsrfToken ],
+      payload: {
+        maxBytes: 262144
+      }
+    },
+    handler: uiStateHandler
   });
 
   server.route({

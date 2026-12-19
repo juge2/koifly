@@ -8,12 +8,11 @@ import { createStatsCalculator, getStatsVisibility, setStatsVisibility } from '.
 import MapProviderService from '../../../services/map-provider-service';
 import terrainProfileService from '../../../services/terrain-profile-service';
 import TrackVisualizationService from '../../../services/track-visualization-service';
+import uiStateService from '../../../services/ui-state-service';
 
 require('./cesium-flight-map.less');
 
 
-const MAP_STYLE_STORAGE_KEY = 'koifly-cesium-map-style';
-const FULL_TRACK_STORAGE_KEY = 'koifly-cesium-full-track';
 const SPEED_MULTIPLIERS = [1, 2, 5, 10, 20, 50, 100];
 const COLOR_MODES = [
   { value: 'lift', text: 'Climb / sink' },
@@ -40,22 +39,16 @@ function formatElapsedTime(seconds) {
 }
 
 function getDefaultMapStyle() {
-  try {
-    const stored = localStorage.getItem(MAP_STYLE_STORAGE_KEY);
-    if (MAP_STYLES.some(style => style.value === stored)) {
-      return stored;
-    }
-  } catch (e) { /* ignore */ }
+  const stored = uiStateService.getSetting('cesiumMapStyle', null);
+  if (MAP_STYLES.some(style => style.value === stored)) {
+    return stored;
+  }
 
   return MapProviderService.getCesiumIonToken() ? 'satellite' : 'topo';
 }
 
 function getStoredFullTrack() {
-  try {
-    return localStorage.getItem(FULL_TRACK_STORAGE_KEY) === 'true';
-  } catch (e) {
-    return false;
-  }
+  return Boolean(uiStateService.getSetting('cesiumFullTrack', false));
 }
 
 function isFullscreenSupported() {
@@ -266,9 +259,7 @@ export default class CesiumFlightMap extends React.Component {
 
   handleFullTrackToggle() {
     const showFullTrack = !this.state.showFullTrack;
-    try {
-      localStorage.setItem(FULL_TRACK_STORAGE_KEY, String(showFullTrack));
-    } catch (e) { /* ignore */ }
+    uiStateService.setSetting('cesiumFullTrack', showFullTrack);
 
     if (this.map) {
       this.map.setFullTrack(showFullTrack);
@@ -343,9 +334,7 @@ export default class CesiumFlightMap extends React.Component {
 
   handleMapStyleChange(event) {
     const mapStyle = event.target.value;
-    try {
-      localStorage.setItem(MAP_STYLE_STORAGE_KEY, mapStyle);
-    } catch (e) { /* ignore */ }
+    uiStateService.setSetting('cesiumMapStyle', mapStyle);
 
     if (this.map) {
       this.map.setMapStyle(mapStyle);

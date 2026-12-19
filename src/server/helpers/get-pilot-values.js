@@ -1,3 +1,6 @@
+import { parseUiState } from '../../utils/ui-state';
+
+
 /**
  * @param {object} pilot - sequelize pilot record instance
  * @returns {object} - pilot information for frontend
@@ -15,6 +18,7 @@ export default function getPilotValuesForFrontend(pilot) {
     metricIconStyle: pilot.get('metricIconStyle'),
     mapProvider: pilot.get('mapProvider'),
     tagScope: pilot.get('tagScope') || 'global',
+    uiState: parseUiState(pilot.get('uiState')),
     updatedAt: pilot.get('updatedAt'),
     isActivated: pilot.get('isActivated') // true / false
   };

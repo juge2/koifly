@@ -4,10 +4,9 @@ import Altitude from '../../utils/altitude';
 import ColumnFilter from '../common/column-filter';
 import Distance from '../../utils/distance';
 import Util from '../../utils/util';
+import uiStateService from '../../services/ui-state-service';
 
 require('./flight-list-filter-summary.less');
-
-const COLLAPSED_STORAGE_KEY = 'koifly-flight-filter-collapsed';
 
 
 const formatAltitude = value => {
@@ -126,12 +125,9 @@ export default class FlightListFilterSummary extends React.Component {
   constructor(props) {
     super(props);
 
-    // Remember the collapsed state for the rest of the browser session, so a
-    // reload doesn't reopen a box the pilot deliberately closed.
-    let collapsed = false;
-    try {
-      collapsed = window.sessionStorage.getItem(COLLAPSED_STORAGE_KEY) === 'true';
-    } catch (e) { /* ignore */ }
+    const collapsed = Boolean(
+      uiStateService.getSetting('flightListFilterCollapsed', false)
+    );
 
     this.state = { editingKey: null, collapsed };
     this.handleChipClick = this.handleChipClick.bind(this);
@@ -151,9 +147,7 @@ export default class FlightListFilterSummary extends React.Component {
   handleToggleCollapsed() {
     this.setState(prev => {
       const collapsed = !prev.collapsed;
-      try {
-        window.sessionStorage.setItem(COLLAPSED_STORAGE_KEY, String(collapsed));
-      } catch (e) { /* ignore */ }
+      uiStateService.setSetting('flightListFilterCollapsed', collapsed);
       return { collapsed, editingKey: null };
     });
   }

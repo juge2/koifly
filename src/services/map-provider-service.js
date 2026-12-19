@@ -1,8 +1,7 @@
 import { DEFAULT_TERRARIUM_URL } from '../utils/terrarium-terrain-provider';
 import frontendAssets from '../frontend-assets';
+import uiStateService from './ui-state-service';
 
-
-const STORAGE_KEY = 'koifly-flight-map-provider';
 
 const DEFAULT_OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const DEFAULT_OSM_ATTRIBUTION =
@@ -140,26 +139,19 @@ const MapProviderService = {
    * @returns {string|null} - per-browser flight view override
    */
   getStoredProviderKey() {
-    try {
-      return localStorage.getItem(STORAGE_KEY);
-    } catch (e) {
-      return null;
-    }
+    const stored = uiStateService.getSetting('mapProvider', null);
+    return typeof stored === 'string' ? stored : null;
   },
 
   /**
    * @param {string} providerKey
    */
   setStoredProviderKey(providerKey) {
-    try {
-      localStorage.setItem(STORAGE_KEY, providerKey);
-    } catch (e) { /* ignore */ }
+    uiStateService.setSetting('mapProvider', providerKey);
   },
 
   clearStoredProviderKey() {
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch (e) { /* ignore */ }
+    uiStateService.setSetting('mapProvider', null);
   },
 
   /**

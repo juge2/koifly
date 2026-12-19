@@ -25,6 +25,7 @@ import RemarksRow from '../common/section/remarks-row';
 import RowContent from '../common/section/row-content';
 import TagsValue from '../common/section/tags-value';
 import { saveAs } from 'file-saver';
+import CollapsibleSection from '../common/section/collapsible-section';
 import Section from '../common/section/section';
 import SectionLoader from '../common/section/section-loader';
 import SectionRow from '../common/section/section-row';
@@ -40,6 +41,11 @@ import {
   sortNotesByTrackTime,
   updateNoteSection
 } from '../../utils/flight-notes';
+import {
+  readFlightSectionOrder,
+  reorderFlightSectionOrder,
+  writeFlightSectionOrder
+} from '../../utils/flight-sections';
 
 require('./flight-view.less');
 
@@ -62,14 +68,16 @@ export default class FlightView extends React.Component {
       isXcVisible: true,
       areNotePointsVisible: true,
       focusPoint: null,
-      noteModal: null
+      noteModal: null,
+      sectionOrder: readFlightSectionOrder(),
+      dragSectionKey: null,
+      dragOverSectionKey: null
     };
     this.circleAnalysis = null;
     this.circleAnalysisIgc = null;
     this.xcLoadedFor = null;
     this.terrainPollTimer = null;
     this.terrainPollStartedAt = null;
-    this.mapChartsRef = null;
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.pollTerrainProfile = this.pollTerrainProfile.bind(this);
@@ -91,7 +99,12 @@ export default class FlightView extends React.Component {
     this.handleSaveNote = this.handleSaveNote.bind(this);
     this.handleJumpToPoint = this.handleJumpToPoint.bind(this);
     this.handleNotePointsVisibilityToggle = this.handleNotePointsVisibilityToggle.bind(this);
-    this.setMapChartsRef = this.setMapChartsRef.bind(this);
+    this.handleSectionDragStart = this.handleSectionDragStart.bind(this);
+    this.handleSectionDragOver = this.handleSectionDragOver.bind(this);
+    this.handleSectionDragLeave = this.handleSectionDragLeave.bind(this);
+    this.handleSectionDragDrop = this.handleSectionDragDrop.bind(this);
+    this.handleSectionDragEnd = this.handleSectionDragEnd.bind(this);
+    this.renderFlightSections = this.renderFlightSections.bind(this);
   }
   componentDidUpdate(prevProps) {
     if (prevProps.match.params.id !== this.props.match.params.id) {
@@ -273,8 +286,11 @@ export default class FlightView extends React.Component {
     }));
 
     setTimeout(() => {
-      if (this.mapChartsRef && this.mapChartsRef.scrollIntoView) {
-        this.mapChartsRef.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const target = document.querySelector(
+        '.flight-sections .collapsible-section[data-section-key="map"]'
+      ) || document.querySelector('.flight-sections');
+      if (target && target.scrollIntoView) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }, 0);
   }
@@ -319,8 +335,48 @@ export default class FlightView extends React.Component {
    * @param {object|null} item
    * @returns {boolean} - whether the terrain profile is still being refined
    */
-  setMapChartsRef(element) {
-    this.mapChartsRef = element;
+  handleSectionDragStart(event, sectionKey) {
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      // Firefox needs data to be set for dragging to start.
+      event.dataTransfer.setData('text/plain', sectionKey);
+    }
+    this.setState({ dragSectionKey: sectionKey, dragOverSectionKey: null });
+  }
+
+  handleSectionDragOver(event, sectionKey) {
+    if (!this.state.dragSectionKey) {
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+    if (this.state.dragOverSectionKey !== sectionKey) {
+      this.setState({ dragOverSectionKey: sectionKey });
+    }
+  }
+
+  handleSectionDragLeave(event) {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      this.setState({ dragOverSectionKey: null });
+    }
+  }
+
+  handleSectionDragDrop(event, targetKey) {
+    event.preventDefault();
+    const fromKey = this.state.dragSectionKey;
+    this.setState({ dragSectionKey: null, dragOverSectionKey: null });
+    if (!fromKey || fromKey === targetKey) {
+      return;
+    }
+    const nextOrder = reorderFlightSectionOrder(this.state.sectionOrder, fromKey, targetKey);
+    writeFlightSectionOrder(nextOrder);
+    this.setState({ sectionOrder: nextOrder });
+  }
+
+  handleSectionDragEnd() {
+    this.setState({ dragSectionKey: null, dragOverSectionKey: null });
   }
 
   canEditNotes() {
@@ -474,6 +530,20 @@ export default class FlightView extends React.Component {
     const profiles = this.state.xcProfiles || [];
     const selected = profiles.find(({ id }) => id === this.state.selectedXcProfileId);
     return selected || profiles[0] || null;
+  }
+
+  getSectionDragProps(sectionKey) {
+    return {
+      isDraggable: true,
+      isDragging: this.state.dragSectionKey === sectionKey,
+      isDropTarget: this.state.dragOverSectionKey === sectionKey &&
+        this.state.dragSectionKey !== sectionKey,
+      onDragStart: event => this.handleSectionDragStart(event, sectionKey),
+      onDragEnd: this.handleSectionDragEnd,
+      onDragOver: event => this.handleSectionDragOver(event, sectionKey),
+      onDragLeave: this.handleSectionDragLeave,
+      onDrop: event => this.handleSectionDragDrop(event, sectionKey)
+    };
   }
 
   renderNavigationMenu() {
@@ -794,6 +864,111 @@ export default class FlightView extends React.Component {
     );
   }
 
+  renderFlightSections({ mapContent, chartsContent, siteMap }) {
+    const item = this.state.item;
+    if (!item) {
+      return null;
+    }
+    const circleAnalysis = this.getCircleAnalysis();
+
+    const sections = {
+      baseStats: (
+        <CollapsibleSection
+          key='baseStats'
+          title='Base stats'
+          sectionKey='baseStats'
+          {...this.getSectionDragProps('baseStats')}
+        >
+          {this.renderFlightMetrics()}
+
+          <SectionRow>
+            <RowContent
+              label='Tags:'
+              value={<TagsValue tags={item.tags}/>}
+            />
+          </SectionRow>
+
+          <RemarksRow value={item.remarks} isMarkdown={true}/>
+        </CollapsibleSection>
+      ),
+      inflightNotes: (
+        <FlightNotes
+          key='inflightNotes'
+          notes={item.notes}
+          igc={item.igc}
+          flightTime={item.time}
+          terrainProfile={item.terrainProfile}
+          canEdit={this.canEditNotes()}
+          onAddNote={this.handleAddNote}
+          onEditNote={this.handleEditNote}
+          onJumpToPoint={this.handleJumpToPoint}
+          onReorderNote={this.handleReorderNote}
+          sectionProps={this.getSectionDragProps('inflightNotes')}
+        />
+      ),
+      xcScore: (
+        <FlightXcAnalysis
+          key='xcScore'
+          profiles={this.state.xcProfiles}
+          isLoading={this.state.xcLoading}
+          error={this.state.xcError}
+          selectedProfileId={this.state.selectedXcProfileId}
+          onSelectProfile={this.handleXcProfileSelect}
+          sectionProps={this.getSectionDragProps('xcScore')}
+        />
+      ),
+      thermals: circleAnalysis ? (
+        <FlightCircleAnalysis
+          key='thermals'
+          sectionKey='thermals'
+          analysis={circleAnalysis}
+          selectedThermalIndex={this.state.selectedThermalIndex}
+          onSelectThermal={this.handleThermalSelect}
+          sectionProps={this.getSectionDragProps('thermals')}
+        />
+      ) : null,
+      circles: circleAnalysis ? (
+        <FlightCircleAnalysis
+          key='circles'
+          sectionKey='circles'
+          analysis={circleAnalysis}
+          selectedThermalIndex={this.state.selectedThermalIndex}
+          onSelectThermal={this.handleThermalSelect}
+          sectionProps={this.getSectionDragProps('circles')}
+        />
+      ) : null,
+      map: mapContent ? (
+        <CollapsibleSection
+          key='map'
+          title='Map'
+          sectionKey='map'
+          {...this.getSectionDragProps('map')}
+        >
+          {mapContent}
+        </CollapsibleSection>
+      ) : null,
+      charts: chartsContent ? (
+        <CollapsibleSection
+          key='charts'
+          title='Charts'
+          sectionKey='charts'
+          {...this.getSectionDragProps('charts')}
+        >
+          {chartsContent}
+        </CollapsibleSection>
+      ) : null
+    };
+
+    return (
+      <React.Fragment>
+        <div className='flight-sections'>
+          {this.state.sectionOrder.map(key => sections[key] || null)}
+        </div>
+        {siteMap}
+      </React.Fragment>
+    );
+  }
+
   render() {
     if (this.props.isReplayOnly) {
       return this.renderReplayOnly();
@@ -846,67 +1021,28 @@ export default class FlightView extends React.Component {
             </div>
           </SectionTitle>
 
-          {this.renderFlightMetrics()}
-
-          <SectionRow>
-            <RowContent
-              label='Tags:'
-              value={<TagsValue tags={this.state.item.tags}/>}
-            />
-          </SectionRow>
-
-          <RemarksRow value={this.state.item.remarks} isMarkdown={true}/>
-
-          <FlightNotes
+          <FightMapAndCharts
+            hasXcProfiles={Boolean(this.state.xcProfiles && this.state.xcProfiles.length)}
+            isXcVisible={this.state.isXcVisible}
+            onToggleXcVisibility={this.handleXcVisibilityToggle}
+            onTrackClick={this.handleTrackPointClick}
+            onPointClick={this.handleChartPointClick}
+            onNoteClick={this.handleNoteMarkerClick}
             notes={this.state.item.notes}
+            areNotePointsVisible={this.state.areNotePointsVisible}
+            onToggleNotePointsVisibility={this.handleNotePointsVisibilityToggle}
+            focusPoint={this.state.focusPoint}
             igc={this.state.item.igc}
             flightTime={this.state.item.time}
-            terrainProfile={this.state.item.terrainProfile}
-            canEdit={this.canEditNotes()}
-            onAddNote={this.handleAddNote}
-            onEditNote={this.handleEditNote}
-            onJumpToPoint={this.handleJumpToPoint}
-            onReorderNote={this.handleReorderNote}
-          />
-
-          <FlightXcAnalysis
-            profiles={this.state.xcProfiles}
-            isLoading={this.state.xcLoading}
-            error={this.state.xcError}
-            selectedProfileId={this.state.selectedXcProfileId}
-            onSelectProfile={this.handleXcProfileSelect}
-          />
-
-          <FlightCircleAnalysis
-            analysis={circleAnalysis}
+            siteId={this.state.item.siteId}
+            circleAnalysis={circleAnalysis}
             selectedThermalIndex={this.state.selectedThermalIndex}
-            onSelectThermal={this.handleThermalSelect}
+            terrainProfile={this.state.item.terrainProfile}
+            terrainRefinementProgress={this.state.item.terrainRefinementProgress}
+            xcProfile={this.state.isXcVisible ? selectedXcProfile : null}
+            towTime={this.state.item.towTime}
+            renderSections={this.renderFlightSections}
           />
-
-          <div ref={this.setMapChartsRef}>
-            <FightMapAndCharts
-              isSectionCollapsible={true}
-              hasXcProfiles={Boolean(this.state.xcProfiles && this.state.xcProfiles.length)}
-              isXcVisible={this.state.isXcVisible}
-              onToggleXcVisibility={this.handleXcVisibilityToggle}
-              onTrackClick={this.handleTrackPointClick}
-              onPointClick={this.handleChartPointClick}
-              onNoteClick={this.handleNoteMarkerClick}
-              notes={this.state.item.notes}
-              areNotePointsVisible={this.state.areNotePointsVisible}
-              onToggleNotePointsVisibility={this.handleNotePointsVisibilityToggle}
-              focusPoint={this.state.focusPoint}
-              igc={this.state.item.igc}
-              flightTime={this.state.item.time}
-              siteId={this.state.item.siteId}
-              circleAnalysis={circleAnalysis}
-              selectedThermalIndex={this.state.selectedThermalIndex}
-              terrainProfile={this.state.item.terrainProfile}
-              terrainRefinementProgress={this.state.item.terrainRefinementProgress}
-              xcProfile={this.state.isXcVisible ? selectedXcProfile : null}
-              towTime={this.state.item.towTime}
-            />
-          </div>
 
           {this.renderDownloadIGCButton()}
         </Section>

@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import dataService from '../../src/services/data-service';
 import { createStatsCalculator, getStatsVisibility, setStatsVisibility } from '../../src/services/map-stats-service';
+import uiStateService from '../../src/services/ui-state-service';
 
 
 const STATS_STORAGE_KEY = 'koifly-map-stats-visible';
@@ -31,6 +32,7 @@ describe('map-stats-service', () => {
   const originalPilot = dataService.store.pilot;
 
   beforeEach(() => {
+    uiStateService.reset();
     Object.defineProperty(window, 'localStorage', {
       value: createStorageMock(),
       configurable: true,
@@ -41,6 +43,7 @@ describe('map-stats-service', () => {
 
   afterEach(() => {
     dataService.store.pilot = originalPilot;
+    uiStateService.reset();
   });
 
   describe('createStatsCalculator', () => {
@@ -115,7 +118,8 @@ describe('map-stats-service', () => {
     it('remembers the shared preference', () => {
       setStatsVisibility(false);
 
-      expect(window.localStorage.getItem(STATS_STORAGE_KEY)).to.equal('false');
+      expect(uiStateService.getSetting('mapStatsVisible')).to.equal(false);
+      expect(window.localStorage.getItem(STATS_STORAGE_KEY)).to.equal(null);
       expect(getStatsVisibility()).to.equal(false);
     });
 

@@ -4,9 +4,8 @@ import React from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { expect } from 'chai';
 import CollapsibleSection from '../../src/components/common/section/collapsible-section';
-
-
-const STORAGE_KEY = 'koifly-flight-sections-collapsed';
+import Sinon from 'sinon';
+import uiStateService from '../../src/services/ui-state-service';
 
 
 const createStorageMock = () => {
@@ -25,6 +24,7 @@ const createStorageMock = () => {
 
 describe('CollapsibleSection component', () => {
   beforeEach(() => {
+    uiStateService.reset();
     Object.defineProperty(window, 'localStorage', {
       value: createStorageMock(),
       configurable: true,
@@ -32,7 +32,11 @@ describe('CollapsibleSection component', () => {
     });
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    uiStateService.reset();
+    Sinon.restore();
+  });
 
   it('is expanded by default', () => {
     const { getByText } = render(
@@ -56,7 +60,7 @@ describe('CollapsibleSection component', () => {
     fireEvent.click(getByText('Thermals'));
 
     expect(queryByText('Section content')).to.equal(null);
-    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY))).to.deep.equal({ thermals: true });
+    expect(uiStateService.getSetting('flightSectionsCollapsed')).to.deep.equal({ thermals: true });
 
     cleanup();
 
@@ -89,7 +93,7 @@ describe('CollapsibleSection component', () => {
   });
 
   it('expands a previously collapsed section', () => {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ circles: true }));
+    window.localStorage.setItem('koifly-flight-sections-collapsed', JSON.stringify({ circles: true }));
 
     const { getByText, queryByText } = render(
       <CollapsibleSection title='Circles' sectionKey='circles'>
@@ -102,6 +106,43 @@ describe('CollapsibleSection component', () => {
     fireEvent.click(getByText('Circles'));
 
     expect(getByText('Section content')).to.be.ok;
-    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)).circles).to.equal(false);
+    expect(uiStateService.getSetting('flightSectionsCollapsed').circles).to.equal(false);
+  });
+
+  it('supports optional drag-and-drop sorting props', () => {
+    const calls = [];
+    const { container, getByLabelText } = render(
+      <CollapsibleSection
+        title='Thermals'
+        sectionKey='thermals'
+        isDraggable={true}
+        isDragging={false}
+        isDropTarget={false}
+        onDragStart={event => calls.push(['start', Boolean(event)])}
+        onDragOver={event => calls.push(['over', Boolean(event)])}
+        onDragLeave={event => calls.push(['leave', Boolean(event)])}
+        onDrop={event => calls.push(['drop', Boolean(event)])}
+        onDragEnd={event => calls.push(['end', Boolean(event)])}
+      >
+        <div>Section content</div>
+      </CollapsibleSection>
+    );
+
+    const section = container.querySelector('.collapsible-section');
+    const handle = getByLabelText('Drag to reorder Thermals');
+    expect(handle).to.be.ok;
+    const dataTransfer = { effectAllowed: '', dropEffect: '', setData: () => {} };
+    fireEvent.dragStart(handle, { dataTransfer });
+    fireEvent.dragOver(section, { dataTransfer });
+    fireEvent.dragLeave(section);
+    fireEvent.drop(section, { dataTransfer });
+    fireEvent.dragEnd(handle, { dataTransfer });
+    expect(calls).to.deep.equal([
+      ['start', true],
+      ['over', true],
+      ['leave', true],
+      ['drop', true],
+      ['end', true]
+    ]);
   });
 });

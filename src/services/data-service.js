@@ -2,6 +2,7 @@ import ajaxService from './ajax-service';
 import dataServiceConstants from '../constants/data-service-constants';
 import errorTypes from '../errors/error-types';
 import PubSub from '../utils/pubsub';
+import uiStateService from './ui-state-service';
 
 
 const DataService = function() {
@@ -174,10 +175,13 @@ DataService.prototype.fetchFlightXcScores = function(flightId) {
  * @returns {Promise} - whether logout was successful
  */
 DataService.prototype.logout = function() {
-  return ajaxService
-    .post('/api/logout')
+  return uiStateService
+    .flush()
+    .catch(() => {})
+    .then(() => ajaxService.post('/api/logout'))
     .then(() => {
       this.clearStore();
+      uiStateService.reset({ clearLocal: true });
       this.emit();
     });
 };
@@ -440,6 +444,7 @@ DataService.prototype.clearStore = function() {
   this.pendingFlightDetailFetches = new Set();
   this.xcScoreCache = {};
   this.pendingXcFetches = {};
+  uiStateService.reset();
 };
 
 
@@ -531,6 +536,7 @@ DataService.prototype.addPilotInfo = function(pilotInfo) {
     this.store.pilot = {};
   }
   this.store.pilot = Object.assign(this.store.pilot, pilotInfo);
+  uiStateService.setPilot(this.store.pilot);
 };
 
 

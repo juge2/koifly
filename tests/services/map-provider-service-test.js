@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import frontendAssets from '../../src/frontend-assets';
 import MapProviderService from '../../src/services/map-provider-service';
+import uiStateService from '../../src/services/ui-state-service';
 
 
 const createStorageMock = () => {
@@ -19,6 +20,7 @@ const createStorageMock = () => {
 
 describe('MapProviderService', () => {
   beforeEach(() => {
+    uiStateService.reset();
     // jsdom does not provide localStorage for the default opaque origin
     Object.defineProperty(global, 'localStorage', {
       value: createStorageMock(),
@@ -29,6 +31,7 @@ describe('MapProviderService', () => {
 
   afterEach(() => {
     MapProviderService.clearStoredProviderKey();
+    uiStateService.reset();
   });
 
   describe('getAvailableProviders', () => {

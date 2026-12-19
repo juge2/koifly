@@ -2,12 +2,10 @@ import Altitude from '../utils/altitude';
 import dataService from './data-service';
 import terrainProfileService from './terrain-profile-service';
 import TrackVisualizationService from './track-visualization-service';
+import uiStateService from './ui-state-service';
 
 
 const GROUND_SPEED_SMOOTHING = 10;
-const STATS_STORAGE_KEY = 'koifly-map-stats-visible';
-// Older releases stored the 3D stats visibility under this key.
-const LEGACY_STATS_STORAGE_KEY = 'koifly-cesium-stats-visible';
 
 
 function formatClockTime(secondsInDay) {
@@ -35,16 +33,10 @@ function parseFlightTime(flightTime) {
  * @returns {boolean}
  */
 export function getStatsVisibility() {
-  try {
-    const stored = window.localStorage.getItem(STATS_STORAGE_KEY);
-    if (stored !== null) {
-      return stored === 'true';
-    }
-    const legacy = window.localStorage.getItem(LEGACY_STATS_STORAGE_KEY);
-    if (legacy !== null) {
-      return legacy === 'true';
-    }
-  } catch (e) { /* ignore */ }
+  const stored = uiStateService.getSetting('mapStatsVisible', null);
+  if (stored !== null && stored !== undefined) {
+    return Boolean(stored);
+  }
   return true;
 }
 
@@ -53,9 +45,7 @@ export function getStatsVisibility() {
  * @param {boolean} isVisible
  */
 export function setStatsVisibility(isVisible) {
-  try {
-    window.localStorage.setItem(STATS_STORAGE_KEY, String(isVisible));
-  } catch (e) { /* ignore */ }
+  uiStateService.setSetting('mapStatsVisible', Boolean(isVisible));
 }
 
 

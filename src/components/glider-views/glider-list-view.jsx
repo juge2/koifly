@@ -16,11 +16,9 @@ import Table from '../common/table';
 import Util from '../../utils/util';
 import TagsValue from '../common/section/tags-value';
 import View from '../common/view';
+import uiStateService from '../../services/ui-state-service';
 
 require('./glider-list-view.less');
-
-const HIDDEN_COLUMNS_STORAGE_KEY = 'koifly-glider-hidden-columns';
-const COLUMN_ORDER_STORAGE_KEY = 'koifly-glider-column-order';
 
 const DEFAULT_VISIBLE_COLUMN_KEYS = [
   'name',
@@ -35,21 +33,15 @@ const dateToNumber = date => date ? Number(date.replace(/-/g, '')) : null;
 export default class GliderListView extends React.Component {
   constructor() {
     super();
-    let saved;
-    let hiddenColumns;
-    let columnOrder;
-    try {
-      saved = JSON.parse(localStorage.getItem('koifly-glider-column-filters'));
-      const storedHiddenColumns = localStorage.getItem(HIDDEN_COLUMNS_STORAGE_KEY);
-      hiddenColumns = storedHiddenColumns === null ? null : JSON.parse(storedHiddenColumns);
-      columnOrder = JSON.parse(localStorage.getItem(COLUMN_ORDER_STORAGE_KEY));
-    } catch (e) { /* ignore */ }
+    const saved = uiStateService.getSetting('gliderListFilters', {});
+    const storedHiddenColumns = uiStateService.getSetting('gliderListHiddenColumns', null);
+    const storedColumnOrder = uiStateService.getSetting('gliderListColumnOrder', []);
     this.state = {
       items: null,
       loadingError: null,
       columnFilters: saved || {},
-      hiddenColumns: Array.isArray(hiddenColumns) ? hiddenColumns : null,
-      columnOrder: Array.isArray(columnOrder) ? columnOrder : []
+      hiddenColumns: Array.isArray(storedHiddenColumns) ? storedHiddenColumns : null,
+      columnOrder: Array.isArray(storedColumnOrder) ? storedColumnOrder : []
     };
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
@@ -61,22 +53,18 @@ export default class GliderListView extends React.Component {
   handleColumnFilterChange(columnKey, filterValue) {
     this.setState(prev => {
       const columnFilters = Object.assign({}, prev.columnFilters, { [columnKey]: filterValue });
-      localStorage.setItem('koifly-glider-column-filters', JSON.stringify(columnFilters));
+      uiStateService.setSetting('gliderListFilters', columnFilters);
       return { columnFilters };
     });
   }
 
   handleHiddenColumnsChange(hiddenColumns) {
-    try {
-      localStorage.setItem(HIDDEN_COLUMNS_STORAGE_KEY, JSON.stringify(hiddenColumns));
-    } catch (e) { /* ignore */ }
+    uiStateService.setSetting('gliderListHiddenColumns', hiddenColumns);
     this.setState({ hiddenColumns });
   }
 
   handleColumnOrderChange(columnOrder) {
-    try {
-      localStorage.setItem(COLUMN_ORDER_STORAGE_KEY, JSON.stringify(columnOrder));
-    } catch (e) { /* ignore */ }
+    uiStateService.setSetting('gliderListColumnOrder', columnOrder);
     this.setState({ columnOrder });
   }
 
@@ -342,7 +330,7 @@ export default class GliderListView extends React.Component {
           onColumnFilterChange={this.handleColumnFilterChange}
           currentPilotName={currentPilotName}
           initialSortingField='name'
-          storageKey='koifly-glider-sorting'
+          uiStateKey='gliderListSorting'
           onRowClick={this.handleRowClick}
         />
       </div>

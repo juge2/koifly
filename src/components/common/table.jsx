@@ -3,6 +3,7 @@ import { arrayOf, bool, element, func, number, object, oneOfType, shape, string 
 import orderBy from 'lodash.orderby';
 import ColumnFilter from './column-filter';
 import Util from '../../utils/util';
+import uiStateService from '../../services/ui-state-service';
 import { normalizeTags } from '../../utils/tags';
 
 require('./table.less');
@@ -58,7 +59,13 @@ export default class Table extends React.Component {
     let sortingField = this.props.initialSortingField;
     let sortingDirection = this.getDefaultSortingDirection(this.props.initialSortingField);
 
-    if (this.props.storageKey) {
+    if (this.props.uiStateKey) {
+      const saved = uiStateService.getSetting(this.props.uiStateKey, null);
+      if (saved && saved.field) {
+        sortingField = saved.field;
+        sortingDirection = saved.direction !== undefined ? saved.direction : sortingDirection;
+      }
+    } else if (this.props.storageKey) {
       try {
         const saved = JSON.parse(localStorage.getItem(this.props.storageKey));
         if (saved && saved.field) {
@@ -90,12 +97,7 @@ export default class Table extends React.Component {
       const sortingDirection = this.getDefaultSortingDirection(sortingField);
 
       this.setState({ sortingField, sortingDirection });
-      if (this.props.storageKey) {
-        localStorage.setItem(this.props.storageKey, JSON.stringify({
-          field: sortingField,
-          direction: sortingDirection
-        }));
-      }
+      this.saveSorting(sortingField, sortingDirection);
     }
   }
 
@@ -111,10 +113,7 @@ export default class Table extends React.Component {
         direction = this.getDefaultSortingDirection(newSortingField);
       }
 
-      if (this.props.storageKey) {
-        localStorage.setItem(this.props.storageKey, JSON.stringify({ field, direction }));
-      }
-
+      this.saveSorting(field, direction);
       return { sortingField: field, sortingDirection: direction };
     });
   }
@@ -128,6 +127,16 @@ export default class Table extends React.Component {
   handleColumnFilterChange(columnKey, filterValue) {
     if (this.props.onColumnFilterChange) {
       this.props.onColumnFilterChange(columnKey, filterValue);
+    }
+  }
+
+  saveSorting(field, direction) {
+    if (this.props.uiStateKey) {
+      uiStateService.setSetting(this.props.uiStateKey, { field, direction });
+      return;
+    }
+    if (this.props.storageKey) {
+      localStorage.setItem(this.props.storageKey, JSON.stringify({ field, direction }));
     }
   }
 
@@ -267,6 +276,7 @@ Table.propTypes = {
   currentPilotName: string,
   hiddenColumns: arrayOf(string),
   initialSortingField: string.isRequired,
+  uiStateKey: string,
   storageKey: string,
   selectedRowId: oneOfType([number, string]),
   onRowClick: func

@@ -226,7 +226,12 @@ export default class FlightNotes extends React.Component {
     }
 
     return (
-      <CollapsibleSection title='In-flight notes' sectionKey='inflightNotes' actions={actions}>
+      <CollapsibleSection
+        {...this.props.sectionProps}
+        title='In-flight notes'
+        sectionKey='inflightNotes'
+        actions={actions}
+      >
         <div className='flight-notes'>
           {notes.sections.length
             ? notes.sections.map((section, index) => this.renderNote(section, index, notes.sections.length))
@@ -247,6 +252,7 @@ FlightNotes.defaultProps = {
   onEditNote: null,
   onJumpToPoint: null,
   onReorderNote: null,
+  sectionProps: null,
   terrainProfile: null
 };
 
@@ -259,5 +265,6 @@ FlightNotes.propTypes = {
   onEditNote: func,
   onJumpToPoint: func,
   onReorderNote: func,
+  sectionProps: object,
   terrainProfile: object
 };

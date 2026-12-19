@@ -20,11 +20,9 @@ import Table, { getFilteredRows } from '../common/table';
 import Util from '../../utils/util';
 import TagsValue from '../common/section/tags-value';
 import View from '../common/view';
+import uiStateService from '../../services/ui-state-service';
 
 require('./flight-list-view.less');
-
-const HIDDEN_COLUMNS_STORAGE_KEY = 'koifly-flight-hidden-columns';
-const COLUMN_ORDER_STORAGE_KEY = 'koifly-flight-column-order';
 
 // Keep the default overview to the basic logbook columns. Additional
 // statistics must stay opt-in through the "Columns" menu; do not add new
@@ -43,18 +41,14 @@ const formatCount = value => (value !== null && value !== undefined) ? String(va
 export default class FlightListView extends React.Component {
   constructor(props) {
     super(props);
-    let saved;
-    let hiddenColumns;
-    let columnOrder;
-    try {
-      saved = JSON.parse(localStorage.getItem('koifly-flight-column-filters'));
+    const saved = uiStateService.getSetting('flightListFilters', {});
 
-      // `null` means the user never changed the columns, so use the default
-      // visible set. An empty array means the user chose to show everything.
-      const storedHiddenColumns = localStorage.getItem(HIDDEN_COLUMNS_STORAGE_KEY);
-      hiddenColumns = storedHiddenColumns === null ? null : JSON.parse(storedHiddenColumns);
-      columnOrder = JSON.parse(localStorage.getItem(COLUMN_ORDER_STORAGE_KEY));
-    } catch (e) { /* ignore */ }
+    // `null` means the user never changed the columns, so use the default
+    // visible set. An empty array means the user chose to show everything.
+    const storedHiddenColumns = uiStateService.getSetting('flightListHiddenColumns', null);
+    const hiddenColumns = Array.isArray(storedHiddenColumns) ? storedHiddenColumns : null;
+    const storedColumnOrder = uiStateService.getSetting('flightListColumnOrder', []);
+    const columnOrder = Array.isArray(storedColumnOrder) ? storedColumnOrder : [];
 
     // Links from site/glider detail pages pre-filter the list.
     const search = props.location ? props.location.search : '';
@@ -80,8 +74,8 @@ export default class FlightListView extends React.Component {
       items: null,
       loadingError: null,
       columnFilters,
-      hiddenColumns: Array.isArray(hiddenColumns) ? hiddenColumns : null,
-      columnOrder: Array.isArray(columnOrder) ? columnOrder : []
+      hiddenColumns,
+      columnOrder
     };
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
@@ -104,22 +98,18 @@ export default class FlightListView extends React.Component {
 
     this.setState(prev => {
       const columnFilters = Object.assign({}, prev.columnFilters, { [columnKey]: filterValue });
-      localStorage.setItem('koifly-flight-column-filters', JSON.stringify(columnFilters));
+      uiStateService.setSetting('flightListFilters', columnFilters);
       return { columnFilters };
     });
   }
 
   handleHiddenColumnsChange(hiddenColumns) {
-    try {
-      localStorage.setItem(HIDDEN_COLUMNS_STORAGE_KEY, JSON.stringify(hiddenColumns));
-    } catch (e) { /* ignore */ }
+    uiStateService.setSetting('flightListHiddenColumns', hiddenColumns);
     this.setState({ hiddenColumns });
   }
 
   handleColumnOrderChange(columnOrder) {
-    try {
-      localStorage.setItem(COLUMN_ORDER_STORAGE_KEY, JSON.stringify(columnOrder));
-    } catch (e) { /* ignore */ }
+    uiStateService.setSetting('flightListColumnOrder', columnOrder);
     this.setState({ columnOrder });
   }
 
@@ -622,7 +612,7 @@ export default class FlightListView extends React.Component {
           onColumnFilterChange={this.handleColumnFilterChange}
           currentPilotName={currentPilotName}
           initialSortingField='date'
-          storageKey='koifly-flight-sorting'
+          uiStateKey='flightListSorting'
           onRowClick={this.handleRowClick}
         />
       </div>

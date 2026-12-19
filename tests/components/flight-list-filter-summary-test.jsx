@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 import Chai from 'chai';
 import Sinon from 'sinon';
 import sinonChai from 'sinon-chai';
+import uiStateService from '../../src/services/ui-state-service';
 import FlightListFilterSummary, {
   formatFilterValue,
   isFilterActive
@@ -77,6 +78,7 @@ describe('FlightListFilterSummary component', () => {
   );
 
   beforeEach(() => {
+    uiStateService.reset();
     onChange = Sinon.spy();
     originalSessionStorage = Object.getOwnPropertyDescriptor(window, 'sessionStorage');
     Object.defineProperty(window, 'sessionStorage', {
@@ -87,6 +89,7 @@ describe('FlightListFilterSummary component', () => {
 
   afterEach(() => {
     cleanup();
+    uiStateService.reset();
     Sinon.restore();
     if (originalSessionStorage) {
       Object.defineProperty(window, 'sessionStorage', originalSessionStorage);
@@ -135,7 +138,8 @@ describe('FlightListFilterSummary component', () => {
   it('remembers the collapsed state for the browser session', () => {
     const first = renderSummary();
     fireEvent.click(first.container.querySelector('.flight-filter-summary-toggle'));
-    expect(window.sessionStorage.getItem('koifly-flight-filter-collapsed')).to.equal('true');
+    expect(uiStateService.getSetting('flightListFilterCollapsed')).to.equal(true);
+    expect(window.sessionStorage.getItem('koifly-flight-filter-collapsed')).to.equal(null);
     first.unmount();
 
     const second = renderSummary();

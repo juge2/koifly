@@ -3,6 +3,7 @@ import Sequelize from 'sequelize';
 import db from '../sequelize-db';
 import errorMessages from '../../errors/error-messages';
 import isUnique from '../validation-helpers/is-unique';
+import { parseUiState } from '../../utils/ui-state';
 
 
 const Pilot = db.define(
@@ -111,6 +112,13 @@ const Pilot = db.define(
       validate: { isIn: [ ['global', 'personal'] ] }
     },
 
+    uiState: {
+      type: Sequelize.JSON,
+      allowNull: true,
+      defaultValue: null,
+      comment: 'Persisted desktop and mobile UI customizations'
+    },
+
     token: {
       type: Sequelize.STRING(64), // eslint-disable-line new-cap
       allowNull: true,
@@ -147,6 +155,20 @@ const Pilot = db.define(
     timestamps: true, // automatically adds fields updatedAt and createdAt
 
     hooks: {
+      // MariaDB hands JSON columns back as strings; keep uiState an object.
+      afterFind: function(result) {
+        const records = Array.isArray(result) ? result : [ result ];
+        records.forEach(record => {
+          const values = record && (record.dataValues || record);
+          if (!values) {
+            return;
+          }
+          if (typeof values.uiState === 'string') {
+            values.uiState = parseUiState(values.uiState);
+          }
+        });
+      },
+
       beforeValidate: function(instance, options) {
         const errorMsg = errorMessages.EXISTENT_EMAIL;
         return isUnique(Pilot, instance, 'email', errorMsg, options.transaction, true);

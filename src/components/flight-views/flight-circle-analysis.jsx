@@ -1,5 +1,5 @@
 import React from 'react';
-import { func, number, object } from 'prop-types';
+import { func, number, object, string } from 'prop-types';
 import Altitude from '../../utils/altitude';
 import MetricIcon from './metric-icon';
 import CollapsibleSection from '../common/section/collapsible-section';
@@ -332,33 +332,68 @@ export default class FlightCircleAnalysis extends React.Component {
     );
   }
 
+  renderThermalsSection(sectionProps) {
+    return (
+      <CollapsibleSection
+        {...sectionProps}
+        title='Thermals'
+        sectionKey='thermals'
+      >
+        {this.renderThermalMetrics()}
+        <div className='flight-thermal-events'>
+          <div className='flight-thermal-events-title'>Thermal events</div>
+          {this.renderThermalEvents()}
+        </div>
+      </CollapsibleSection>
+    );
+  }
+
+  renderCirclesSection(sectionProps) {
+    return (
+      <CollapsibleSection
+        {...sectionProps}
+        title='Circles'
+        sectionKey='circles'
+      >
+        {this.renderCircleMetrics()}
+      </CollapsibleSection>
+    );
+  }
+
   render() {
-    const { analysis } = this.props;
+    const { analysis, sectionKey, sectionProps } = this.props;
 
     if (!analysis || !analysis.summary.circleCount) {
       return null;
     }
 
+    if (sectionKey === 'thermals') {
+      return this.renderThermalsSection(sectionProps);
+    }
+    if (sectionKey === 'circles') {
+      return this.renderCirclesSection(sectionProps);
+    }
+
     return (
       <div className='flight-circle-analysis'>
-        <CollapsibleSection title='Thermals' sectionKey='thermals'>
-          {this.renderThermalMetrics()}
-          <div className='flight-thermal-events'>
-            <div className='flight-thermal-events-title'>Thermal events</div>
-            {this.renderThermalEvents()}
-          </div>
-        </CollapsibleSection>
-        <CollapsibleSection title='Circles' sectionKey='circles'>
-          {this.renderCircleMetrics()}
-        </CollapsibleSection>
+        {this.renderThermalsSection(null)}
+        {this.renderCirclesSection(null)}
       </div>
     );
   }
 }
 
 
+FlightCircleAnalysis.defaultProps = {
+  sectionKey: null,
+  sectionProps: null,
+  selectedThermalIndex: null
+};
+
 FlightCircleAnalysis.propTypes = {
   analysis: object,
   onSelectThermal: func.isRequired,
+  sectionKey: string,
+  sectionProps: object,
   selectedThermalIndex: number
 };

@@ -3,6 +3,7 @@ import errorTypes from '../../errors/error-types';
 import KoiflyError from '../../errors/error';
 import Pilot from '../../orm/models/pilots';
 import setAuthCookie from '../helpers/set-auth-cookie';
+import { parseUiState } from '../../utils/ui-state';
 
 /**
  * @param {object} request
@@ -32,7 +33,13 @@ export default function checkAuthCookie(request, session) {
       return setAuthCookie(request, pilot.id, pilot.password);
     })
     .then(() => {
-      return { isValid: true }; // All OK!
+      return {
+        isValid: true,
+        credentials: {
+          userId: pilot.id,
+          uiState: parseUiState(pilot.get('uiState'))
+        }
+      };
     })
     .catch(() => {
       return { isValid: false };
