@@ -6,6 +6,7 @@ export const FLIGHT_SECTION_ORDER_STORAGE_KEY = 'koifly-flight-sections-order';
 export const DEFAULT_FLIGHT_SECTION_ORDER = [
   'baseStats',
   'inflightNotes',
+  'media',
   'xcScore',
   'thermals',
   'circles',
@@ -34,6 +35,13 @@ export function normalizeFlightSectionOrder(order) {
 
   DEFAULT_FLIGHT_SECTION_ORDER.forEach(key => {
     if (result.indexOf(key) === -1) {
+      if (key === 'media') {
+        const notesIndex = result.indexOf('inflightNotes');
+        if (notesIndex !== -1) {
+          result.splice(notesIndex + 1, 0, key);
+          return;
+        }
+      }
       result.push(key);
     }
   });

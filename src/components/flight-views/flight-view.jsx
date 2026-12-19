@@ -13,6 +13,8 @@ import FightMapAndCharts from './flight-map-and-charts';
 import FlightCircleAnalysis from './flight-circle-analysis';
 import FlightNoteModal from './flight-note-modal';
 import FlightNotes from './flight-notes';
+import FlightMedia from './flight-media';
+import FlightMediaViewer from './flight-media-viewer';
 import FlightXcAnalysis from './flight-xc-analysis';
 import FlightModel from '../../models/flight';
 import igcService from '../../services/igc-service';
@@ -24,19 +26,24 @@ import navigationService from '../../services/navigation-service';
 import RemarksRow from '../common/section/remarks-row';
 import RowContent from '../common/section/row-content';
 import TagsValue from '../common/section/tags-value';
+import mediaService from '../../services/media-service';
+import { getMediaMarkerPoints } from '../../utils/media';
 import { saveAs } from 'file-saver';
 import CollapsibleSection from '../common/section/collapsible-section';
 import Section from '../common/section/section';
 import SectionLoader from '../common/section/section-loader';
 import SectionRow from '../common/section/section-row';
 import SectionTitle from '../common/section/section-title';
+import SiteModel from '../../models/site';
 import Util from '../../utils/util';
 import View from '../common/view';
 import {
   addNoteSection,
   createNoteSection,
+  getNotesForMedia,
   parseNotes,
   removeNoteSection,
+  removeMediaFromNoteAttachments,
   reorderNoteSection,
   sortNotesByTrackTime,
   updateNoteSection
@@ -67,17 +74,24 @@ export default class FlightView extends React.Component {
       selectedXcProfileId: 'xcontest',
       isXcVisible: true,
       areNotePointsVisible: true,
+      areMediaPointsVisible: true,
       focusPoint: null,
       noteModal: null,
       sectionOrder: readFlightSectionOrder(),
       dragSectionKey: null,
-      dragOverSectionKey: null
+      dragOverSectionKey: null,
+      media: null,
+      mediaQuota: null,
+      mediaLoading: false,
+      mediaError: null,
+      mediaViewerId: null
     };
     this.circleAnalysis = null;
     this.circleAnalysisIgc = null;
     this.xcLoadedFor = null;
     this.terrainPollTimer = null;
     this.terrainPollStartedAt = null;
+    this.mediaLoadedFor = null;
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.pollTerrainProfile = this.pollTerrainProfile.bind(this);
@@ -105,6 +119,15 @@ export default class FlightView extends React.Component {
     this.handleSectionDragDrop = this.handleSectionDragDrop.bind(this);
     this.handleSectionDragEnd = this.handleSectionDragEnd.bind(this);
     this.renderFlightSections = this.renderFlightSections.bind(this);
+    this.handleMediaAdded = this.handleMediaAdded.bind(this);
+    this.handleMediaUpdated = this.handleMediaUpdated.bind(this);
+    this.handleMediaDeleted = this.handleMediaDeleted.bind(this);
+    this.handleOpenMedia = this.handleOpenMedia.bind(this);
+    this.handleCloseMediaViewer = this.handleCloseMediaViewer.bind(this);
+    this.handleOpenMediaNote = this.handleOpenMediaNote.bind(this);
+    this.handleMediaMarkerClick = this.handleMediaMarkerClick.bind(this);
+    this.handleMediaPointsVisibilityToggle = this.handleMediaPointsVisibilityToggle.bind(this);
+    this.handleRetryMedia = this.handleRetryMedia.bind(this);
   }
   componentDidUpdate(prevProps) {
     if (prevProps.match.params.id !== this.props.match.params.id) {
@@ -131,13 +154,25 @@ export default class FlightView extends React.Component {
       // Keep the selected thermal across terrain refinement updates.
       const isSameItem = this.state.item && storeContent &&
         this.state.item.id === storeContent.id;
+      const flightId = storeContent ? storeContent.id : null;
+      const mediaFlightChanged = Boolean(
+        flightId && String(this.mediaLoadedFor) !== String(flightId)
+      );
 
       this.setState({
         item: storeContent,
         loadingError: null,
         selectedThermalIndex: isSameItem ? this.state.selectedThermalIndex : null,
         focusPoint: isSameItem ? this.state.focusPoint : null,
-        noteModal: isSameItem ? this.state.noteModal : null
+        noteModal: isSameItem ? this.state.noteModal : null,
+        media: mediaFlightChanged ? null : this.state.media,
+        mediaQuota: mediaFlightChanged ? null : this.state.mediaQuota,
+        mediaError: mediaFlightChanged ? null : this.state.mediaError,
+        mediaViewerId: mediaFlightChanged ? null : this.state.mediaViewerId
+      }, () => {
+        if (flightId && !this.props.isReplayOnly) {
+          this.loadMedia(flightId);
+        }
       });
 
       if (!this.props.isReplayOnly) {
@@ -243,7 +278,7 @@ export default class FlightView extends React.Component {
     this.setState({ noteModal: null });
   }
 
-  handleSaveNote({ pointIndex, time, title, text }) {
+  handleSaveNote({ pointIndex, time, title, text, attachments }) {
     const item = this.state.item;
     if (!item || item.notes === undefined) {
       return Promise.reject(new Error('Flight notes are still loading.'));
@@ -251,11 +286,15 @@ export default class FlightView extends React.Component {
 
     const editingNote = this.state.noteModal && this.state.noteModal.note;
     if (editingNote) {
-      const nextNotes = sortNotesByTrackTime(updateNoteSection(item.notes, editingNote.id, {
+      const changes = {
         title,
         text,
         time: time || editingNote.time
-      }));
+      };
+      if (attachments !== undefined) {
+        changes.attachments = attachments;
+      }
+      const nextNotes = sortNotesByTrackTime(updateNoteSection(item.notes, editingNote.id, changes));
       return FlightModel.saveNotes(item.id, nextNotes);
     }
 
@@ -263,7 +302,8 @@ export default class FlightView extends React.Component {
       pointIndex,
       time,
       title,
-      text
+      text,
+      attachments
     });
     const nextNotes = sortNotesByTrackTime(addNoteSection(item.notes, section));
     return FlightModel.saveNotes(item.id, nextNotes);
@@ -272,6 +312,93 @@ export default class FlightView extends React.Component {
   handleNotePointsVisibilityToggle() {
     this.setState(prevState => ({
       areNotePointsVisible: !prevState.areNotePointsVisible
+    }));
+  }
+
+  handleRetryMedia() {
+    const item = this.state.item;
+    if (!item) {
+      return;
+    }
+    this.mediaLoadedFor = null;
+    this.loadMedia(item.id);
+  }
+
+  handleMediaAdded(media, quota) {
+    if (!media) {
+      return;
+    }
+    this.setState(prevState => ({
+      media: (prevState.media || []).concat(media),
+      mediaQuota: quota || prevState.mediaQuota,
+      mediaError: null
+    }));
+  }
+
+  handleMediaUpdated(media, quota) {
+    if (!media) {
+      return;
+    }
+    this.setState(prevState => ({
+      media: (prevState.media || []).map(item => (
+        String(item.id) === String(media.id) ? media : item
+      )),
+      mediaQuota: quota || prevState.mediaQuota
+    }));
+  }
+
+  handleMediaDeleted(response) {
+    const media = response && response.media;
+    if (!media) {
+      return;
+    }
+    const mediaId = media.id;
+    const item = this.state.item;
+    const nextNotes = response.flightNotes || (item
+      ? removeMediaFromNoteAttachments(item.notes, mediaId)
+      : null);
+
+    this.setState(prevState => ({
+      media: (prevState.media || []).filter(entry => String(entry.id) !== String(mediaId)),
+      mediaQuota: response.quota || prevState.mediaQuota,
+      mediaViewerId: String(prevState.mediaViewerId) === String(mediaId)
+        ? null
+        : prevState.mediaViewerId,
+      item: prevState.item && response.flightNotes
+        ? Object.assign({}, prevState.item, { notes: response.flightNotes })
+        : prevState.item
+    }));
+
+    if (item && response.flightNotes) {
+      dataService.updateFlightNotes(item.id, nextNotes);
+    }
+  }
+
+  handleOpenMedia(mediaId) {
+    const mediaList = this.state.media || [];
+    const media = mediaList.find(entry => String(entry.id) === String(mediaId));
+    if (media) {
+      this.setState({ mediaViewerId: media.id });
+    }
+  }
+
+  handleCloseMediaViewer() {
+    this.setState({ mediaViewerId: null });
+  }
+
+  handleOpenMediaNote(noteId) {
+    this.setState({ mediaViewerId: null }, () => {
+      this.handleNoteMarkerClick(noteId);
+    });
+  }
+
+  handleMediaMarkerClick(mediaId) {
+    this.handleOpenMedia(mediaId);
+  }
+
+  handleMediaPointsVisibilityToggle() {
+    this.setState(prevState => ({
+      areMediaPointsVisible: !prevState.areMediaPointsVisible
     }));
   }
 
@@ -377,6 +504,52 @@ export default class FlightView extends React.Component {
 
   handleSectionDragEnd() {
     this.setState({ dragSectionKey: null, dragOverSectionKey: null });
+  }
+
+  loadMedia(flightId) {
+    if (!flightId || this.props.isReplayOnly) {
+      return;
+    }
+    const key = String(flightId);
+    if (String(this.mediaLoadedFor) === key && !this.state.mediaError) {
+      return;
+    }
+    this.mediaLoadedFor = key;
+    this.setState({ mediaLoading: true, mediaError: null });
+    mediaService
+      .fetchFlightMedia(flightId)
+      .then(response => {
+        if (String(this.mediaLoadedFor) !== key) {
+          return;
+        }
+        if (response && response.error) {
+          throw response.error;
+        }
+        this.setState({
+          media: response.media || [],
+          mediaQuota: response.quota || null,
+          mediaLoading: false,
+          mediaError: null
+        });
+      })
+      .catch(error => {
+        if (String(this.mediaLoadedFor) !== key) {
+          return;
+        }
+        this.setState({
+          mediaLoading: false,
+          mediaError: error || new Error('Couldn\'t load media.')
+        });
+      });
+  }
+
+  canEditMedia() {
+    const item = this.state.item;
+    return Boolean(
+      item &&
+      dataService.store.pilot &&
+      item.pilotId === dataService.store.pilot.id
+    );
   }
 
   canEditNotes() {
@@ -499,6 +672,37 @@ export default class FlightView extends React.Component {
       this.circleAnalysisIgc = null;
       return null;
     }
+  }
+
+  getFlightStartCoords() {
+    const item = this.state.item;
+    if (!item) {
+      return null;
+    }
+
+    if (item.igc) {
+      if (this.startCoordsIgc !== item.igc) {
+        this.startCoordsIgc = item.igc;
+        this.startCoordsFromIgc = null;
+        try {
+          const trackDetails = igcService.getIgcTrackDetails(item.igc);
+          const firstPoint = trackDetails.flightPoints && trackDetails.flightPoints[0];
+          if (firstPoint && Number.isFinite(firstPoint.lat) && Number.isFinite(firstPoint.lng)) {
+            this.startCoordsFromIgc = { lat: firstPoint.lat, lng: firstPoint.lng };
+          }
+        } catch (error) {
+          this.startCoordsFromIgc = null;
+        }
+      }
+      if (this.startCoordsFromIgc) {
+        return this.startCoordsFromIgc;
+      }
+    }
+
+    if (item.siteId) {
+      return SiteModel.getLatLng(item.siteId);
+    }
+    return null;
   }
 
   getNeighborFlightIds() {
@@ -898,12 +1102,36 @@ export default class FlightView extends React.Component {
           igc={item.igc}
           flightTime={item.time}
           terrainProfile={item.terrainProfile}
+          media={this.state.media}
           canEdit={this.canEditNotes()}
           onAddNote={this.handleAddNote}
           onEditNote={this.handleEditNote}
           onJumpToPoint={this.handleJumpToPoint}
+          onOpenMedia={this.handleOpenMedia}
           onReorderNote={this.handleReorderNote}
           sectionProps={this.getSectionDragProps('inflightNotes')}
+        />
+      ),
+      media: (
+        <FlightMedia
+          key='media'
+          flightId={item.id}
+          canEdit={this.canEditMedia()}
+          media={this.state.media}
+          quota={this.state.mediaQuota}
+          isLoading={this.state.mediaLoading}
+          error={this.state.mediaError}
+          notes={item.notes}
+          onMediaAdded={this.handleMediaAdded}
+          onMediaUpdated={this.handleMediaUpdated}
+          onMediaDeleted={this.handleMediaDeleted}
+          onOpenMedia={this.handleOpenMedia}
+          onOpenNote={this.handleOpenMediaNote}
+          onRetryLoad={this.handleRetryMedia}
+          flightDate={item.date}
+          flightTime={item.time}
+          startCoords={this.getFlightStartCoords()}
+          sectionProps={this.getSectionDragProps('media')}
         />
       ),
       xcScore: (
@@ -1031,6 +1259,10 @@ export default class FlightView extends React.Component {
             notes={this.state.item.notes}
             areNotePointsVisible={this.state.areNotePointsVisible}
             onToggleNotePointsVisibility={this.handleNotePointsVisibilityToggle}
+            mediaPoints={getMediaMarkerPoints(this.state.media)}
+            areMediaPointsVisible={this.state.areMediaPointsVisible}
+            onMediaClick={this.handleMediaMarkerClick}
+            onToggleMediaPointsVisibility={this.handleMediaPointsVisibilityToggle}
             focusPoint={this.state.focusPoint}
             igc={this.state.item.igc}
             flightTime={this.state.item.time}
@@ -1049,20 +1281,43 @@ export default class FlightView extends React.Component {
 
         {this.state.noteModal && (
           <FlightNoteModal
+            flightId={this.state.item.id}
             pointIndex={this.state.noteModal.pointIndex}
             igc={this.state.item.igc}
             flightTime={this.state.item.time}
             terrainProfile={this.state.item.terrainProfile}
+            media={this.state.media}
             initialTitle={this.state.noteModal.note ? this.state.noteModal.note.title : ''}
             initialText={this.state.noteModal.note ? this.state.noteModal.note.text : ''}
             initialTime={this.state.noteModal.note ? this.state.noteModal.note.time : null}
+            initialAttachments={this.state.noteModal.note ? this.state.noteModal.note.attachments : []}
             isEditing={Boolean(this.state.noteModal.note)}
             isReadOnly={Boolean(this.state.noteModal.isReadOnly)}
             onSave={this.handleSaveNote}
             onDelete={this.handleDeleteNote}
+            onMediaAdded={this.handleMediaAdded}
+            onOpenMedia={this.handleOpenMedia}
             onClose={this.handleCloseNoteModal}
           />
         )}
+
+        {(() => {
+          const viewerMedia = this.state.mediaViewerId !== null &&
+            (this.state.media || []).find(media => String(media.id) === String(this.state.mediaViewerId));
+          if (!viewerMedia) {
+            return null;
+          }
+          return (
+            <FlightMediaViewer
+              media={viewerMedia}
+              mediaList={this.state.media || []}
+              linkedNotes={getNotesForMedia(this.state.item.notes, viewerMedia.id)}
+              onSelectMedia={this.handleOpenMedia}
+              onOpenNote={this.handleOpenMediaNote}
+              onClose={this.handleCloseMediaViewer}
+            />
+          );
+        })()}
 
         {this.renderMobileButtons()}
 

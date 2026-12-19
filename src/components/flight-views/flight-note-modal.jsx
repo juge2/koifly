@@ -1,10 +1,13 @@
 import React from 'react';
-import { bool, func, number, object, string } from 'prop-types';
+import { arrayOf, bool, func, number, object, oneOfType, string } from 'prop-types';
 import Button from '../common/buttons/button';
 import igcService from '../../services/igc-service';
 import MarkdownContent from '../common/section/markdown-content';
 import MarkdownTextarea from '../common/inputs/markdown-textarea';
+import MediaAttachments from './media-attachments';
+import MediaUploader from './media-uploader';
 import Modal from '../common/modal';
+import mediaService from '../../services/media-service';
 import { createStatsCalculator } from '../../services/map-stats-service';
 import { MAX_NOTE_TEXT_LENGTH, MAX_NOTE_TITLE_LENGTH } from '../../utils/flight-notes';
 
@@ -17,8 +20,17 @@ export default class FlightNoteModal extends React.Component {
     this.state = {
       title: props.initialTitle || '',
       text: props.initialText || '',
+      attachments: Array.isArray(props.initialAttachments)
+        ? props.initialAttachments.slice()
+        : [],
       isSaving: false,
-      saveError: null
+      saveError: null,
+      showLinkForm: false,
+      linkUrl: '',
+      linkTitle: '',
+      linkType: 'photo',
+      isAddingLink: false,
+      linkError: null
     };
     this.statsCalculator = createStatsCalculator();
     this.cachedIgc = null;
@@ -28,6 +40,12 @@ export default class FlightNoteModal extends React.Component {
     this.handleSave = this.handleSave.bind(this);
     this.handleDelete = this.handleDelete.bind(this);
     this.handleClose = this.handleClose.bind(this);
+    this.handleUploaded = this.handleUploaded.bind(this);
+    this.handleRemoveAttachment = this.handleRemoveAttachment.bind(this);
+    this.handleToggleLinkForm = this.handleToggleLinkForm.bind(this);
+    this.handleLinkFieldChange = this.handleLinkFieldChange.bind(this);
+    this.handleAddLink = this.handleAddLink.bind(this);
+    this.handleAttachExisting = this.handleAttachExisting.bind(this);
   }
 
   handleTitleChange(event) {
@@ -35,15 +53,15 @@ export default class FlightNoteModal extends React.Component {
   }
 
   handleClose() {
-    if (this.state.isSaving) {
+    if (this.state.isSaving || this.state.isAddingLink) {
       return;
     }
     this.props.onClose();
   }
 
   handleSave() {
-    const { title, text, isSaving } = this.state;
-    if (isSaving || (!title.trim() && !text.trim())) {
+    const { title, text, attachments, isSaving } = this.state;
+    if (isSaving || (!title.trim() && !text.trim() && !attachments.length)) {
       return;
     }
 
@@ -56,7 +74,8 @@ export default class FlightNoteModal extends React.Component {
         pointIndex: this.props.pointIndex === undefined ? null : this.props.pointIndex,
         time,
         title: title.trim(),
-        text
+        text,
+        attachments
       }))
       .then(() => {
         this.setState({ isSaving: false });
@@ -86,6 +105,100 @@ export default class FlightNoteModal extends React.Component {
         this.setState({
           isSaving: false,
           saveError: error && error.message ? error.message : 'Couldn\'t delete the note.'
+        });
+      });
+  }
+
+  handleUploaded(media, quota) {
+    if (this.props.onMediaAdded) {
+      this.props.onMediaAdded(media, quota);
+    }
+    if (!media) {
+      return;
+    }
+    const id = String(media.id);
+    this.setState(prevState => {
+      if (prevState.attachments.indexOf(id) !== -1) {
+        return null;
+      }
+      return { attachments: prevState.attachments.concat(id) };
+    });
+  }
+
+  handleRemoveAttachment(index) {
+    this.setState(prevState => ({
+      attachments: prevState.attachments.filter((unused, itemIndex) => itemIndex !== index)
+    }));
+  }
+
+  handleAttachExisting(mediaId) {
+    const id = String(mediaId);
+    this.setState(prevState => {
+      if (prevState.attachments.some(attachment => (
+        typeof attachment === 'string' && attachment === id
+      ))) {
+        return null;
+      }
+      return { attachments: prevState.attachments.concat(id) };
+    });
+  }
+
+  handleToggleLinkForm() {
+    this.setState(prevState => ({
+      showLinkForm: !prevState.showLinkForm,
+      linkError: null
+    }));
+  }
+
+  handleLinkFieldChange(event) {
+    this.setState({ [event.target.name]: event.target.value });
+  }
+
+  handleAddLink(event) {
+    if (event) {
+      event.preventDefault();
+    }
+    const { linkUrl, linkTitle, linkType, isAddingLink } = this.state;
+    if (isAddingLink) {
+      return;
+    }
+    if (!linkUrl.trim()) {
+      this.setState({ linkError: 'External link is required.' });
+      return;
+    }
+    if (!this.props.flightId) {
+      this.setState({ linkError: 'Flight is not saved yet.' });
+      return;
+    }
+
+    this.setState({ isAddingLink: true, linkError: null });
+    mediaService
+      .addExternalMedia(this.props.flightId, {
+        externalUrl: linkUrl.trim(),
+        title: linkTitle.trim(),
+        type: linkType
+      })
+      .then(response => {
+        if (this.props.onMediaAdded) {
+          this.props.onMediaAdded(response.media, response.quota);
+        }
+        const id = String(response.media.id);
+        this.setState(prevState => ({
+          attachments: prevState.attachments.indexOf(id) === -1
+            ? prevState.attachments.concat(id)
+            : prevState.attachments,
+          isAddingLink: false,
+          showLinkForm: false,
+          linkUrl: '',
+          linkTitle: '',
+          linkType: 'photo',
+          linkError: null
+        }));
+      })
+      .catch(error => {
+        this.setState({
+          isAddingLink: false,
+          linkError: error && error.message ? error.message : 'Couldn\'t add the link.'
         });
       });
   }
@@ -131,6 +244,133 @@ export default class FlightNoteModal extends React.Component {
     return timeRow ? timeRow.value : null;
   }
 
+  renderAttachmentsEditor() {
+    const { attachments, showLinkForm, linkUrl, linkTitle, linkType, isAddingLink, linkError } =
+      this.state;
+    const { flightId } = this.props;
+    const disabled = this.state.isSaving;
+
+    return (
+      <div className='flight-note-modal-field'>
+        <label>Attachments</label>
+        {attachments.length > 0 ? (
+          <MediaAttachments
+            attachments={attachments}
+            media={this.props.media}
+            onOpenMedia={this.props.onOpenMedia}
+            onRemove={this.handleRemoveAttachment}
+            canRemove={true}
+          />
+        ) : (
+          <div className='flight-note-modal-attachments-empty'>No attachments yet.</div>
+        )}
+
+        {this.props.media && this.props.media.length > 0 && (
+          <div className='flight-note-modal-existing'>
+            <div className='flight-note-modal-existing-label'>Link existing media</div>
+            <div className='flight-note-modal-existing-list'>
+              {this.props.media.map(item => {
+                const id = String(item.id);
+                const isAttached = attachments.some(attachment => (
+                  typeof attachment === 'string' && attachment === id
+                ));
+                return (
+                  <button
+                    type='button'
+                    className={'flight-note-modal-existing-item' + (isAttached ? ' x-attached' : '')}
+                    key={item.id}
+                    disabled={isAttached || disabled}
+                    onClick={() => this.handleAttachExisting(item.id)}
+                  >
+                    {isAttached ? 'Attached: ' : '+ '}
+                    {item.title || item.fileName || 'Media'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className='flight-note-modal-attachments-controls'>
+          {flightId ? (
+            <MediaUploader
+              flightId={flightId}
+              isCompact={true}
+              isDisabled={disabled}
+              label='Upload media'
+              onUploaded={this.handleUploaded}
+            />
+          ) : null}
+          {flightId && (
+            <button
+              type='button'
+              className='flight-note-modal-link-toggle'
+              disabled={disabled}
+              onClick={this.handleToggleLinkForm}
+            >
+              {showLinkForm ? 'Cancel link' : 'Add external link'}
+            </button>
+          )}
+        </div>
+
+        {showLinkForm && (
+          <div className='flight-note-modal-link-form'>
+            {linkError && (
+              <div className='flight-note-modal-error' role='alert'>{linkError}</div>
+            )}
+            <div className='flight-note-modal-link-row'>
+              <div className='flight-note-modal-link-field x-url'>
+                <label htmlFor='flight-note-link-url'>Link URL</label>
+                <input
+                  id='flight-note-link-url'
+                  name='linkUrl'
+                  type='url'
+                  value={linkUrl}
+                  placeholder='https://...'
+                  onChange={this.handleLinkFieldChange}
+                />
+              </div>
+              <div className='flight-note-modal-link-field x-type'>
+                <label htmlFor='flight-note-link-type'>Type</label>
+                <select
+                  id='flight-note-link-type'
+                  name='linkType'
+                  value={linkType}
+                  onChange={this.handleLinkFieldChange}
+                >
+                  <option value='photo'>Photo</option>
+                  <option value='video'>Video</option>
+                  <option value='file'>File</option>
+                </select>
+              </div>
+            </div>
+            <div className='flight-note-modal-link-field'>
+              <label htmlFor='flight-note-link-title'>Title (optional)</label>
+              <input
+                id='flight-note-link-title'
+                name='linkTitle'
+                type='text'
+                maxLength={200}
+                value={linkTitle}
+                placeholder='e.g. Landing video'
+                onChange={this.handleLinkFieldChange}
+              />
+            </div>
+            <div className='flight-note-modal-link-actions'>
+              <button
+                type='button'
+                className='flight-note-modal-link-add'
+                disabled={isAddingLink}
+                onClick={this.handleAddLink}
+              >
+                {isAddingLink ? 'Adding...' : 'Add link'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   render() {
     const rows = this.getPointRows();
@@ -145,8 +385,21 @@ export default class FlightNoteModal extends React.Component {
         ? `${modalTitle} at ${pointTime}`
         : `${modalTitle} at track point`;
     }
-    const { title, text, isSaving, saveError } = this.state;
-    const canSave = !isSaving && Boolean(title.trim() || text.trim());
+    const { title, text, attachments, isSaving, saveError } = this.state;
+    const canSave = !isSaving &&
+      Boolean(title.trim() || text.trim() || attachments.length);
+    let readOnlyText = null;
+    if (text.trim()) {
+      readOnlyText = (
+        <div className='flight-note-modal-readonly-text'>
+          <MarkdownContent text={text}/>
+        </div>
+      );
+    } else if (!attachments.length) {
+      readOnlyText = (
+        <div className='flight-note-modal-readonly-empty'>No note text.</div>
+      );
+    }
 
     return (
       <Modal title={modalTitle} onClose={this.handleClose}>
@@ -156,13 +409,12 @@ export default class FlightNoteModal extends React.Component {
               {title.trim() && (
                 <div className='flight-note-modal-readonly-title'>{title}</div>
               )}
-              {text.trim() ? (
-                <div className='flight-note-modal-readonly-text'>
-                  <MarkdownContent text={text}/>
-                </div>
-              ) : (
-                <div className='flight-note-modal-readonly-empty'>No note text.</div>
-              )}
+              {readOnlyText}
+              <MediaAttachments
+                attachments={attachments}
+                media={this.props.media}
+                onOpenMedia={this.props.onOpenMedia}
+              />
               <div className='flight-note-modal-actions'>
                 <Button
                   caption='Close'
@@ -207,6 +459,8 @@ export default class FlightNoteModal extends React.Component {
                   <MarkdownContent text={text}/>
                 </div>
               )}
+
+              {this.renderAttachmentsEditor()}
 
               <div className='flight-note-modal-actions'>
                 {this.props.isEditing && this.props.onDelete && (
@@ -262,28 +516,38 @@ export default class FlightNoteModal extends React.Component {
 
 
 FlightNoteModal.defaultProps = {
+  flightId: null,
   flightTime: null,
   igc: null,
+  initialAttachments: [],
   initialText: '',
   initialTime: null,
   initialTitle: '',
   isEditing: false,
   isReadOnly: false,
+  media: null,
   onDelete: null,
+  onMediaAdded: null,
+  onOpenMedia: null,
   pointIndex: null,
   terrainProfile: null
 };
 
 FlightNoteModal.propTypes = {
+  flightId: number,
   flightTime: string,
   igc: string,
+  initialAttachments: arrayOf(oneOfType([string, object])),
   initialText: string,
   initialTime: string,
   initialTitle: string,
   isEditing: bool,
   isReadOnly: bool,
+  media: arrayOf(object),
   onClose: func.isRequired,
   onDelete: func,
+  onMediaAdded: func,
+  onOpenMedia: func,
   onSave: func.isRequired,
   pointIndex: number,
   terrainProfile: object

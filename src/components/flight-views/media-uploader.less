@@ -1,0 +1,141 @@
+@import (reference) '../constants';
+
+.media-upload-area {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border: 1px dashed @mild-base;
+  border-radius: 4px;
+  background-color: @soft-white;
+
+  &.x-compact {
+    padding: 0;
+    border: none;
+    background-color: transparent;
+  }
+
+  &.x-dragging {
+    border-color: @main-blue;
+    background-color: lighten(@main-blue, 55%);
+  }
+
+  &.x-disabled {
+    opacity: 0.6;
+  }
+}
+
+.media-upload-input {
+  display: none;
+}
+
+.media-upload-button {
+  padding: 4px 10px;
+  border: 1px solid @main-blue;
+  border-radius: 2px;
+  background: transparent;
+  color: @main-blue;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.88em;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    background-color: lighten(@main-blue, 55%);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+}
+
+.media-upload-hint {
+  color: @dark-base;
+  font-size: 0.85em;
+  font-style: italic;
+}
+
+.media-upload-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.media-upload-item {
+  padding: 5px 7px;
+  border: 1px solid @light-base;
+  border-radius: 4px;
+  background-color: @soft-white;
+  font-size: 0.82em;
+
+  &.x-error {
+    border-color: @brick-color;
+    background-color: lighten(@light-brick, 10%);
+  }
+
+  &.x-done {
+    border-color: @grass-color;
+    background-color: lighten(@light-grass, 55%);
+  }
+}
+
+.media-upload-item-info,
+.media-upload-item-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.media-upload-item-name {
+  overflow: hidden;
+  color: @dark-blue;
+  font-weight: bold;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-upload-item-size {
+  flex-shrink: 0;
+  color: @dark-base;
+}
+
+.media-upload-item-progress {
+  height: 4px;
+  margin: 4px 0;
+  overflow: hidden;
+  border-radius: 2px;
+  background-color: @light-base;
+}
+
+.media-upload-item-progress-bar {
+  height: 100%;
+  background-color: @main-blue;
+  transition: width 0.15s ease;
+}
+
+.media-upload-item-status {
+  color: @dark-base;
+}
+
+.media-upload-item.x-error .media-upload-item-status {
+  color: @brick-color;
+}
+
+.media-upload-item-action {
+  padding: 1px 6px;
+  border: 1px solid @mild-base;
+  border-radius: 2px;
+  background: transparent;
+  color: @dark-blue;
+  cursor: pointer;
+  font-size: 0.9em;
+
+  &:hover {
+    border-color: @main-blue;
+    color: @main-blue;
+  }
+}

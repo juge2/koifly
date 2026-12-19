@@ -58,16 +58,24 @@ function queryHandler(request) {
           throw new KoiflyError(errorTypes.BAD_REQUEST);
         }
 
+        let savedRecord = null;
         return saveData(requestPayload.dataType, requestPayload.data, pilot)
           .catch(error => {
             // If it's any other error but KoiflyError will replace it with KoiflyError with given type
             throw normalizeError(error, errorTypes.DB_WRITE_ERROR);
           })
-          .then(() => {
+          .then(record => {
+            savedRecord = record;
             // Saved tags or the tag scope may have changed the shared pools.
             invalidateTagSuggestions();
             // Get all data from the DB since lastModified
             return getAllData(pilot, requestPayload.lastModified);
+          })
+          .then(result => {
+            if (savedRecord && savedRecord.id) {
+              result.savedId = savedRecord.id;
+            }
+            return result;
           });
       }
     })

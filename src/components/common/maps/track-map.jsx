@@ -44,6 +44,13 @@ export default class TrackMap extends React.Component {
     }
 
     if (
+      prevProps.mediaPoints !== this.props.mediaPoints ||
+      prevProps.areMediaPointsVisible !== this.props.areMediaPointsVisible
+    ) {
+      this.mapFacade.updateMediaMarkers(this.getVisibleMediaPoints());
+    }
+
+    if (
       prevProps.focusPoint !== this.props.focusPoint &&
       this.props.focusPoint &&
       this.props.focusPoint.pan
@@ -98,6 +105,13 @@ export default class TrackMap extends React.Component {
     return this.props.notePoints || [];
   }
 
+  getVisibleMediaPoints() {
+    if (this.props.areMediaPointsVisible === false) {
+      return [];
+    }
+    return this.props.mediaPoints || [];
+  }
+
   createMap() {
     const center = this.props.trackCoords[0] || mapConstants.CENTER.region;
     this.mapFacade.createMap(this.mapEl, center, mapConstants.ZOOM_LEVEL.track);
@@ -125,6 +139,10 @@ export default class TrackMap extends React.Component {
     if (this.props.onNoteClick) {
       this.mapFacade.setNoteClickHandler(this.props.onNoteClick);
     }
+    if (this.props.onMediaClick) {
+      this.mapFacade.setMediaClickHandler(this.props.onMediaClick);
+    }
+    this.mapFacade.updateMediaMarkers(this.getVisibleMediaPoints());
   }
 
   render() {
@@ -140,11 +158,14 @@ export default class TrackMap extends React.Component {
 
 
 TrackMap.defaultProps = {
+  areMediaPointsVisible: true,
   areNotePointsVisible: true,
   circles: null,
   focusPoint: null,
   isFullScreen: false,
+  mediaPoints: null,
   notePoints: null,
+  onMediaClick: null,
   onNoteClick: null,
   onTrackClick: null,
   onTrackHover: null,
@@ -153,12 +174,15 @@ TrackMap.defaultProps = {
 };
 
 TrackMap.propTypes = {
+  areMediaPointsVisible: bool,
   areNotePointsVisible: bool,
   circles: arrayOf(object),
   focusPoint: object,
   isFullScreen: bool,
   markerCoords: coordinatesPropType,
+  mediaPoints: arrayOf(object),
   notePoints: arrayOf(object),
+  onMediaClick: func,
   onNoteClick: func,
   onTrackClick: func,
   onTrackHover: func,

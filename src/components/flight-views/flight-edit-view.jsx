@@ -12,6 +12,7 @@ import errorTypes from '../../errors/error-types';
 import FlightDraftService from '../../services/flight-draft-service';
 import FlightModel from '../../models/flight';
 import FlightNotesEditor from './flight-notes-editor';
+import FlightStagedMediaEditor from './flight-staged-media-editor';
 import FightTrackUpload from './flight-track-upload';
 import GliderModel from '../../models/glider';
 import isEqual from 'lodash.isequal';
@@ -34,6 +35,7 @@ import Util from '../../utils/util';
 import Validation from '../../utils/validation';
 import View from '../common/view';
 import { validateNotes } from '../../utils/flight-notes';
+import mediaService from '../../services/media-service';
 
 
 export default class FlightEditView extends React.Component {
@@ -62,8 +64,14 @@ export default class FlightEditView extends React.Component {
       processingError: null,
       showNewSiteNotice: false,
       takeoffCoords: null,
-      validationErrors: Object.assign({}, this.formFields)
+      validationErrors: Object.assign({}, this.formFields),
+      stagedMedia: [],
+      mediaSaveStatus: null,
+      mediaSavePercent: 0,
+      mediaUploadErrors: [],
+      isUploadingMedia: false
     };
+    this.newlyCreatedFlightId = null;
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.handleInputChange = this.handleInputChange.bind(this);
@@ -75,6 +83,8 @@ export default class FlightEditView extends React.Component {
     this.handleAddNewSite = this.handleAddNewSite.bind(this);
     this.handleFlightTrackData = this.handleFlightTrackData.bind(this);
     this.handleEditIGC = this.handleEditIGC.bind(this);
+    this.handleStagedMediaChange = this.handleStagedMediaChange.bind(this);
+    this.handleRetryStagedMedia = this.handleRetryStagedMedia.bind(this);
   }
 
   /**
@@ -136,6 +146,7 @@ export default class FlightEditView extends React.Component {
           item: Object.assign({}, item, draft.item),
           takeoffCoords: draft.takeoffCoords || null,
           showNewSiteNotice: Boolean(draft.showNewSiteNotice && !hasSelectedSite),
+          stagedMedia: Array.isArray(draft.stagedMedia) ? draft.stagedMedia : [],
           loadingError: null
         });
         return;
@@ -193,11 +204,113 @@ export default class FlightEditView extends React.Component {
     }
 
     // If no errors
-    this.setState({ isSaving: true });
+    const isNewFlight = !this.props.match.params.id;
+    const stagedMedia = this.state.stagedMedia.slice();
+    this.setState({
+      isSaving: true,
+      mediaUploadErrors: [],
+      mediaSaveStatus: null
+    });
     FlightModel
       .saveItem(this.state.item)
-      .then(() => this.handleCancelEdit())
-      .catch(error => this.updateProcessingError(error));
+      .then(response => {
+        const savedId = response && response.savedId ? response.savedId : this.state.item.id;
+        if (!stagedMedia.length || !savedId) {
+          return { savedId, errors: [] };
+        }
+        if (isNewFlight) {
+          this.newlyCreatedFlightId = savedId;
+          this.setState({
+            item: Object.assign({}, this.state.item, { id: savedId })
+          });
+        }
+        return this.uploadStagedMedia(savedId, stagedMedia)
+          .then(uploadResult => Object.assign({ savedId }, uploadResult));
+      })
+      .then(result => {
+        if (result.errors && result.errors.length) {
+          const failedKeys = result.errors.map(entry => entry.key);
+          this.setState({
+            isSaving: false,
+            isUploadingMedia: false,
+            mediaSaveStatus: null,
+            stagedMedia: stagedMedia.filter(item => failedKeys.indexOf(item.key) !== -1),
+            mediaUploadErrors: result.errors
+          });
+          return;
+        }
+        this.setState({
+          isSaving: false,
+          isUploadingMedia: false,
+          mediaSaveStatus: null,
+          stagedMedia: [],
+          mediaUploadErrors: []
+        });
+        if (isNewFlight && stagedMedia.length > 0 && result.savedId) {
+          FlightDraftService.clear();
+          navigationService.goToItemView(FlightModel.keys.single, result.savedId);
+        } else {
+          this.handleCancelEdit();
+        }
+      })
+      .catch(error => {
+        this.setState({ isUploadingMedia: false, mediaSaveStatus: null });
+        this.updateProcessingError(error);
+      });
+  }
+
+  handleStagedMediaChange(stagedMedia) {
+    this.setState({ stagedMedia });
+  }
+
+  handleRetryStagedMedia() {
+    const item = this.state.item;
+    const flightId = item && item.id;
+    const stagedMedia = this.state.stagedMedia.slice();
+    if (!flightId || !stagedMedia.length || this.state.isUploadingMedia) {
+      return;
+    }
+    this.setState({
+      isSaving: true,
+      isUploadingMedia: true,
+      mediaUploadErrors: [],
+      mediaSaveStatus: null
+    });
+    this.uploadStagedMedia(flightId, stagedMedia)
+      .then(result => {
+        if (result.errors.length) {
+          const failedKeys = result.errors.map(entry => entry.key);
+          this.setState({
+            isSaving: false,
+            isUploadingMedia: false,
+            mediaSaveStatus: null,
+            stagedMedia: stagedMedia.filter(entry => failedKeys.indexOf(entry.key) !== -1),
+            mediaUploadErrors: result.errors
+          });
+          return;
+        }
+        this.setState({
+          isSaving: false,
+          isUploadingMedia: false,
+          mediaSaveStatus: null,
+          stagedMedia: [],
+          mediaUploadErrors: []
+        });
+        const destinationId = this.newlyCreatedFlightId || flightId;
+        if (this.newlyCreatedFlightId) {
+          navigationService.goToItemView(FlightModel.keys.single, destinationId);
+        } else {
+          this.handleCancelEdit();
+        }
+      })
+      .catch(error => {
+        this.setState({
+          isSaving: false,
+          isUploadingMedia: false,
+          mediaSaveStatus: null
+        });
+        this.updateProcessingError(error);
+      });
   }
 
   handleDeleteItem() {
@@ -218,7 +331,8 @@ export default class FlightEditView extends React.Component {
       pilotId,
       item: this.state.item,
       takeoffCoords: this.state.takeoffCoords,
-      showNewSiteNotice: this.state.showNewSiteNotice
+      showNewSiteNotice: this.state.showNewSiteNotice,
+      stagedMedia: this.state.stagedMedia
     });
 
     this.props.history.push({
@@ -275,6 +389,72 @@ export default class FlightEditView extends React.Component {
     this.setState({ item: newItem }, () => {
       this.updateValidationErrors(this.getValidationErrors(true));
     });
+  }
+
+  uploadStagedMedia(flightId, items) {
+    const errors = [];
+    const uploadedKeys = [];
+    this.setState({ isUploadingMedia: true });
+
+    const uploadNext = index => {
+      if (index >= items.length) {
+        return Promise.resolve({ errors, uploadedKeys });
+      }
+      const item = items[index];
+      const label = item.kind === 'file'
+        ? (item.file && item.file.name) || 'file'
+        : (item.data && (item.data.title || item.data.externalUrl)) || 'external link';
+      this.setState({
+        mediaSaveStatus: `Saving media ${index + 1}/${items.length}: ${label}`,
+        mediaSavePercent: 0
+      });
+
+      if (item.kind === 'external') {
+        return mediaService
+          .addExternalMedia(flightId, item.data)
+          .then(() => {
+            uploadedKeys.push(item.key);
+            return uploadNext(index + 1);
+          })
+          .catch(error => {
+            errors.push({ key: item.key, label, error });
+            return uploadNext(index + 1);
+          });
+      }
+
+      const attemptUpload = attempt => mediaService
+        .uploadFile(flightId, item.file, {
+          onProgress: progress => {
+            if (this.state.isSaving && this.state.isUploadingMedia) {
+              this.setState({ mediaSavePercent: progress.percent });
+            }
+          }
+        })
+        .catch(error => {
+          if (error && error.retryable && attempt < 2) {
+            this.setState({
+              mediaSaveStatus: `Connection issue, retrying (${attempt + 1}/2): ${label}`,
+              mediaSavePercent: 0
+            });
+            return new Promise(resolve => {
+              setTimeout(resolve, 1000 * (attempt + 1));
+            }).then(() => attemptUpload(attempt + 1));
+          }
+          throw error;
+        });
+
+      return attemptUpload(0)
+        .then(() => {
+          uploadedKeys.push(item.key);
+          return uploadNext(index + 1);
+        })
+        .catch(error => {
+          errors.push({ key: item.key, label, error });
+          return uploadNext(index + 1);
+        });
+    };
+
+    return uploadNext(0);
   }
 
   getValidationErrors(isSoft) {
@@ -497,6 +677,36 @@ export default class FlightEditView extends React.Component {
         <form>
           {this.renderProcessingError()}
 
+          {this.state.mediaSaveStatus && (
+            <div className='flight-media-saving-notice' data-testid='flight-media-saving'>
+              {this.state.mediaSaveStatus}
+              {this.state.mediaSavePercent ? ` (${this.state.mediaSavePercent}%)` : ''}
+            </div>
+          )}
+
+          {this.state.mediaUploadErrors.length > 0 && (
+            <div className='flight-media-upload-errors' role='alert'>
+              Flight is saved, but some media could not be uploaded:
+              <ul>
+                {this.state.mediaUploadErrors.map(entry => (
+                  <li key={entry.key}>
+                    {entry.label}: {entry.error && entry.error.message
+                      ? entry.error.message
+                      : 'Upload failed.'}
+                  </li>
+                ))}
+              </ul>
+              <Button
+                caption={this.state.isUploadingMedia ? 'Retrying...' : 'Retry failed media'}
+                buttonStyle='primary'
+                isFitContent={true}
+                isAllScreens={true}
+                isEnabled={!this.state.isUploadingMedia}
+                onClick={this.handleRetryStagedMedia}
+              />
+            </div>
+          )}
+
           <Section>
             <SectionTitle>
               Edit Flight
@@ -638,6 +848,15 @@ export default class FlightEditView extends React.Component {
                 />
               )}
             </SectionRow>
+
+            {!this.props.match.params.id && (
+              <SectionRow>
+                <FlightStagedMediaEditor
+                  stagedMedia={this.state.stagedMedia}
+                  onChange={this.handleStagedMediaChange}
+                />
+              </SectionRow>
+            )}
 
             {this.renderDesktopButtons()}
 

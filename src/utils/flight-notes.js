@@ -342,6 +342,67 @@ export function removeNoteSection(notes, sectionId) {
 
 
 /**
+ * Media ids referenced by a note's attachments. Only plain media-id strings
+ * represent linked media; legacy attachment objects are ignored here.
+ * @param {Array<*>} attachments
+ * @returns {Array<string>}
+ */
+export function getNoteAttachmentMediaIds(attachments) {
+  if (!Array.isArray(attachments)) {
+    return [];
+  }
+  return attachments.filter(attachment => typeof attachment === 'string' && attachment.trim());
+}
+
+
+/**
+ * Finds ordered notes whose attachments include the media id.
+ * @param {*} notes
+ * @param {number|string} mediaId
+ * @returns {Array<{id: string, number: number, title: string}>}
+ */
+export function getNotesForMedia(notes, mediaId) {
+  const targetId = String(mediaId);
+  const ordered = sortNotesByTrackTime(parseNotes(notes));
+  const matches = [];
+  ordered.sections.forEach((section, index) => {
+    if (getNoteAttachmentMediaIds(section.attachments).some(id => id === targetId)) {
+      matches.push({
+        id: section.id,
+        number: index + 1,
+        title: section.title
+      });
+    }
+  });
+  return matches;
+}
+
+
+/**
+ * Removes a media id from all note attachment lists.
+ * @param {*} notes
+ * @param {number|string} mediaId
+ * @returns {{version: number, sections: Array<object>}}
+ */
+export function removeMediaFromNoteAttachments(notes, mediaId) {
+  const parsed = parseNotes(notes);
+  const targetId = String(mediaId);
+  return {
+    version: NOTES_VERSION,
+    sections: parsed.sections.map(section => {
+      const attachments = section.attachments.filter(attachment => (
+        !(typeof attachment === 'string' && attachment === targetId)
+      ));
+      if (attachments.length === section.attachments.length) {
+        return section;
+      }
+      return Object.assign({}, section, { attachments });
+    })
+  };
+}
+
+
+/**
  * Updates one note section while keeping its id, anchor and attachments.
  * @param {*} notes
  * @param {string} sectionId

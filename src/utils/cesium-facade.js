@@ -176,6 +176,11 @@ export class CesiumMap {
     this.noteEntityIds = {};
     this.noteClickHandler = null;
     this.noteClickHandlerObject = null;
+    this.mediaPoints = [];
+    this.areMediaPointsVisible = true;
+    this.mediaEntities = [];
+    this.mediaEntityIds = {};
+    this.mediaClickHandler = null;
 
     this.handleFpvPointerDown = this.handleFpvPointerDown.bind(this);
     this.handleNotePick = this.handleNotePick.bind(this);
@@ -307,7 +312,75 @@ export class CesiumMap {
     const noteId = this.noteEntityIds[entityId];
     if (noteId) {
       this.noteClickHandler(noteId);
+      return;
     }
+    const mediaId = this.mediaEntityIds[entityId];
+    if (mediaId !== undefined && this.mediaClickHandler) {
+      this.mediaClickHandler(mediaId);
+    }
+  }
+
+  /**
+   * Registers the callback for clicking a 3D media marker.
+   * @param {function} handler
+   */
+  setMediaClickHandler(handler) {
+    this.mediaClickHandler = handler;
+  }
+
+  /**
+   * Shows or hides media markers at their GPS coordinates.
+   * @param {Array<{id: number, lat: number, lng: number, type: string, title: string}>} mediaPoints
+   * @param {boolean} areVisible
+   */
+  setMedia(mediaPoints, areVisible) {
+    this.mediaPoints = Array.isArray(mediaPoints) ? mediaPoints : [];
+    this.areMediaPointsVisible = areVisible !== false;
+    this.renderMediaEntities();
+  }
+
+  clearMediaEntities() {
+    if (this.viewer && !this.viewer.isDestroyed()) {
+      this.mediaEntities.forEach(entity => this.viewer.entities.remove(entity));
+    }
+    this.mediaEntities = [];
+    this.mediaEntityIds = {};
+  }
+
+  renderMediaEntities() {
+    if (!this.viewer || this.viewer.isDestroyed()) {
+      return;
+    }
+    this.clearMediaEntities();
+    if (!this.areMediaPointsVisible || !this.mediaPoints.length) {
+      return;
+    }
+
+    const Cesium = this.Cesium;
+    this.mediaPoints.forEach(point => {
+      if (typeof point.lat !== 'number' || typeof point.lng !== 'number') {
+        return;
+      }
+      let icon = '/static/icons/media-file-marker.svg';
+      if (point.type === 'photo') {
+        icon = '/static/icons/media-photo-marker.svg';
+      } else if (point.type === 'video') {
+        icon = '/static/icons/media-video-marker.svg';
+      }
+      const entityId = `flight-media-${point.id}`;
+      const entity = this.viewer.entities.add({
+        id: entityId,
+        position: Cesium.Cartesian3.fromDegrees(point.lng, point.lat, 50),
+        billboard: {
+          image: icon,
+          width: 30,
+          height: 30,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        }
+      });
+      this.mediaEntities.push(entity);
+      this.mediaEntityIds[entityId] = point.id;
+    });
   }
 
   /**
@@ -2247,6 +2320,10 @@ export class CesiumMap {
     this.noteEntityIds = {};
     this.notePoints = [];
     this.noteClickHandler = null;
+    this.mediaEntities = [];
+    this.mediaEntityIds = {};
+    this.mediaPoints = [];
+    this.mediaClickHandler = null;
 
     if (this.mapContainer) {
       this.mapContainer.removeEventListener('pointerdown', this.handleMapPointerDown);

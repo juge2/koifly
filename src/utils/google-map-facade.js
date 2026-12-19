@@ -29,6 +29,11 @@ const GoogleMapFacade = function(mapsApi) {
   this.flightOverlays = [];
   this.xcOverlays = [];
   this.noteMarkers = [];
+  this.mediaMarkers = [];
+  this.pickerMarker = null;
+  this.pickerMapClickListener = null;
+  this.pickerLocationChangeHandler = null;
+  this.pickerEnsureMarker = null;
   this.siteMarkers = {};
   this.siteInfowindows = {};
   this.infowindowOnClickFunctions = {};
@@ -199,6 +204,112 @@ GoogleMapFacade.prototype.bindMarkerAndInfowindow = function(siteId) {
     this.closeAllInfowindows();
     this.openInfowindow(siteId);
   });
+};
+
+
+GoogleMapFacade.prototype.removePickerMarker = function() {
+  if (this.pickerMarker) {
+    if (this.mapsApi.event && this.mapsApi.event.clearInstanceListeners) {
+      this.mapsApi.event.clearInstanceListeners(this.pickerMarker);
+    }
+    this.pickerMarker.setMap(null);
+    this.pickerMarker = null;
+  }
+};
+
+GoogleMapFacade.prototype.clearLocationPicker = function() {
+  this.removePickerMarker();
+  if (this.pickerMapClickListener && this.mapsApi.event && this.mapsApi.event.removeListener) {
+    this.mapsApi.event.removeListener(this.pickerMapClickListener);
+  }
+  this.pickerMapClickListener = null;
+  this.pickerLocationChangeHandler = null;
+  this.pickerEnsureMarker = null;
+};
+
+/**
+ * Enables clicking/dragging a marker to pick coordinates.
+ * @param {number|string} markerId
+ * @param {{lat: number, lng: number}|null} position
+ * @param {function({lat: number, lng: number})} onChange
+ */
+GoogleMapFacade.prototype.createLocationPicker = function(markerId, position, onChange) {
+  this.clearLocationPicker();
+  if (!this.map) {
+    return;
+  }
+  this.pickerLocationChangeHandler = onChange;
+
+  const ensureMarker = coords => {
+    if (!coords || !this.map) {
+      return;
+    }
+    if (!this.pickerMarker) {
+      this.pickerMarker = new this.mapsApi.Marker({
+        position: coords,
+        map: this.map,
+        draggable: true,
+        clickable: true,
+        zIndex: 30
+      });
+      this.mapsApi.event.addListener(this.pickerMarker, 'dragend', event => {
+        if (!event || !event.latLng || !this.pickerLocationChangeHandler) {
+          return;
+        }
+        this.pickerLocationChangeHandler({
+          lat: event.latLng.lat(),
+          lng: event.latLng.lng()
+        });
+      });
+    } else {
+      this.pickerMarker.setPosition(coords);
+    }
+  };
+  this.pickerEnsureMarker = ensureMarker;
+
+  this.pickerMapClickListener = this.mapsApi.event.addListener(this.map, 'click', event => {
+    if (!event || !event.latLng) {
+      return;
+    }
+    const coords = { lat: event.latLng.lat(), lng: event.latLng.lng() };
+    ensureMarker(coords);
+    if (this.pickerLocationChangeHandler) {
+      this.pickerLocationChangeHandler(coords);
+    }
+  });
+
+  if (position) {
+    ensureMarker(position);
+  }
+};
+
+GoogleMapFacade.prototype.movePickerMarker = function(position) {
+  if (!this.pickerEnsureMarker) {
+    return;
+  }
+  if (position) {
+    this.pickerEnsureMarker(position);
+  } else {
+    this.removePickerMarker();
+  }
+};
+
+GoogleMapFacade.prototype.recenterMap = function(center, zoom) {
+  if (!this.map || !center) {
+    return;
+  }
+  this.map.panTo({ lat: center.lat, lng: center.lng });
+  if (zoom) {
+    this.map.setZoom(zoom);
+  }
+};
+
+GoogleMapFacade.prototype.destroyMap = function() {
+  this.clearLocationPicker();
+  if (this.map && this.mapsApi.event && this.mapsApi.event.clearInstanceListeners) {
+    this.mapsApi.event.clearInstanceListeners(this.map);
+  }
+  this.map = null;
 };
 
 
@@ -589,6 +700,77 @@ GoogleMapFacade.prototype.clearNoteMarkers = function() {
     marker.setMap(null);
   });
   this.noteMarkers = [];
+};
+
+
+GoogleMapFacade.prototype.setMediaClickHandler = function(handler) {
+  this.mediaClickHandler = handler;
+};
+
+GoogleMapFacade.prototype.handleMediaMarkerClick = function(mediaId) {
+  this.suppressTrackClickUntil = Date.now() + 400;
+  if (this.mediaClickHandler) {
+    this.mediaClickHandler(mediaId);
+  }
+};
+
+/**
+ * Shows markers for media items with GPS coordinates.
+ * @param {Array<{id: number, lat: number, lng: number, type: string, title: string}>} mediaPoints
+ */
+GoogleMapFacade.prototype.updateMediaMarkers = function(mediaPoints) {
+  this.clearMediaMarkers();
+
+  if (!this.map || !mediaPoints || !mediaPoints.length) {
+    return;
+  }
+
+  mediaPoints.forEach(point => {
+    let iconUrl = '/static/icons/media-file-marker.svg';
+    if (point.type === 'photo') {
+      iconUrl = '/static/icons/media-photo-marker.svg';
+    } else if (point.type === 'video') {
+      iconUrl = '/static/icons/media-video-marker.svg';
+    }
+
+    let icon = iconUrl;
+    if (this.mapsApi.Size && this.mapsApi.Point) {
+      icon = {
+        url: iconUrl,
+        scaledSize: new this.mapsApi.Size(30, 30),
+        anchor: new this.mapsApi.Point(15, 15)
+      };
+    }
+
+    const marker = new this.mapsApi.Marker({
+      position: { lat: point.lat, lng: point.lng },
+      map: this.map,
+      title: point.title || 'Media',
+      icon,
+      zIndex: 6,
+      clickable: true
+    });
+    this.mapsApi.event.addListener(marker, 'click', event => {
+      if (event && typeof event.stop === 'function') {
+        event.stop();
+      }
+      if (event && event.domEvent && typeof event.domEvent.stopPropagation === 'function') {
+        event.domEvent.stopPropagation();
+      }
+      this.handleMediaMarkerClick(point.id);
+    });
+    this.mediaMarkers.push(marker);
+  });
+};
+
+GoogleMapFacade.prototype.clearMediaMarkers = function() {
+  this.mediaMarkers.forEach(marker => {
+    if (this.mapsApi.event && this.mapsApi.event.clearInstanceListeners) {
+      this.mapsApi.event.clearInstanceListeners(marker);
+    }
+    marker.setMap(null);
+  });
+  this.mediaMarkers = [];
 };
 
 

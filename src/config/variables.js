@@ -60,7 +60,10 @@ const config = {
   },
   vision: {
     viewsPath: 'views'
-  }
+  },
+  // Raw media storage/quota settings from secrets; normalized lazily by
+  // src/server/helpers/media-config.js so client bundles never import it.
+  media: secrets.media || null
 };
 
 

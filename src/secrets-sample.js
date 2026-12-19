@@ -42,6 +42,33 @@ const secrets = {
   // For development, you can use the same unrestricted key as for the frontend.
   googleServerSideApiKey: 'key',
 
+  // Media uploads: files are stored on local filesystem storages and served
+  // through authenticated API routes. Quotas accept human-readable sizes
+  // (B, KB, MB, GB, TB). External media links do not count against quota.
+  // `id` is optional for a single storage, but recommended; existing records
+  // refer to files by storage id, so moving a storage to another disk/path
+  // only requires moving the folder and updating `path`.
+  media: {
+    storages: [
+      { id: 'main', type: 'local', path: './media' }
+    ],
+    defaultQuota: '2GB',
+    maxFileSize: '500MB',
+    // Optional per-pilot overrides keyed by pilot email:
+    // pilotQuota: {
+    //   'pilot@example.com': '10GB'
+    // },
+    allowedMimeTypes: [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'image/gif',
+      'video/mp4',
+      'video/quicktime',
+      'video/webm'
+    ]
+  },
+
   // your google analytics tracking id
   googleTrackingId: 'UI-*******-**', // empty string to disable tracking script
 

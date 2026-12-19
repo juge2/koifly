@@ -72,6 +72,11 @@ const LeafletMapFacade = function() {
   this.flightOverlays = [];
   this.xcOverlays = [];
   this.noteMarkers = [];
+  this.mediaMarkers = [];
+  this.pickerMarker = null;
+  this.pickerMapClickHandler = null;
+  this.pickerLocationChangeHandler = null;
+  this.pickerEnsureMarker = null;
   this.siteMarkers = {};
   this.siteInfowindows = {};
   this.infowindowOnClickFunctions = {};
@@ -202,6 +207,111 @@ LeafletMapFacade.prototype.bindMarkerAndInfowindow = function(siteId) {
     this.closeAllInfowindows();
     this.openInfowindow(siteId);
   });
+};
+
+
+LeafletMapFacade.prototype.removePickerMarker = function() {
+  if (this.pickerMarker) {
+    this.pickerMarker.off();
+    this.pickerMarker.remove();
+    this.pickerMarker = null;
+  }
+};
+
+LeafletMapFacade.prototype.clearLocationPicker = function() {
+  this.removePickerMarker();
+  if (this.pickerMapClickHandler && this.map) {
+    this.map.off('click', this.pickerMapClickHandler);
+  }
+  this.pickerMapClickHandler = null;
+  this.pickerLocationChangeHandler = null;
+  this.pickerEnsureMarker = null;
+};
+
+/**
+ * Enables clicking/dragging a marker to pick coordinates.
+ * @param {number|string} markerId
+ * @param {{lat: number, lng: number}|null} position
+ * @param {function({lat: number, lng: number})} onChange
+ */
+LeafletMapFacade.prototype.createLocationPicker = function(markerId, position, onChange) {
+  this.clearLocationPicker();
+  if (!this.map) {
+    return;
+  }
+  this.pickerLocationChangeHandler = onChange;
+
+  const ensureMarker = coords => {
+    if (!coords || !this.map) {
+      return;
+    }
+    const positionOnMap = toLatLng(coords);
+    if (!this.pickerMarker) {
+      this.pickerMarker = L.marker(positionOnMap, {
+        draggable: true,
+        zIndexOffset: 1500,
+        icon: L.divIcon({
+          className: 'location-picker-marker',
+          html: '<span></span>',
+          iconSize: [20, 28],
+          iconAnchor: [10, 28]
+        })
+      }).addTo(this.map);
+      this.pickerMarker.on('dragend', () => {
+        if (!this.pickerMarker || !this.pickerLocationChangeHandler) {
+          return;
+        }
+        const latLng = this.pickerMarker.getLatLng();
+        this.pickerLocationChangeHandler({ lat: latLng.lat, lng: latLng.lng });
+      });
+    } else {
+      this.pickerMarker.setLatLng(positionOnMap);
+    }
+  };
+  this.pickerEnsureMarker = ensureMarker;
+
+  this.pickerMapClickHandler = event => {
+    if (!event || !event.latlng) {
+      return;
+    }
+    const coords = { lat: event.latlng.lat, lng: event.latlng.lng };
+    ensureMarker(coords);
+    if (this.pickerLocationChangeHandler) {
+      this.pickerLocationChangeHandler(coords);
+    }
+  };
+  this.map.on('click', this.pickerMapClickHandler);
+
+  if (position) {
+    ensureMarker(position);
+  }
+};
+
+LeafletMapFacade.prototype.movePickerMarker = function(position) {
+  if (!this.pickerEnsureMarker) {
+    return;
+  }
+  if (position) {
+    this.pickerEnsureMarker(position);
+  } else {
+    this.removePickerMarker();
+  }
+};
+
+LeafletMapFacade.prototype.recenterMap = function(center, zoom) {
+  if (!this.map || !center) {
+    return;
+  }
+  this.map.setView(toLatLng(center), zoom || this.map.getZoom(), { animate: false });
+};
+
+LeafletMapFacade.prototype.destroyMap = function() {
+  this.clearLocationPicker();
+  if (this.map) {
+    this.map.off();
+    this.map.remove();
+    this.map = null;
+  }
 };
 
 
@@ -550,6 +660,61 @@ LeafletMapFacade.prototype.updateNoteMarkers = function(notePoints) {
 LeafletMapFacade.prototype.clearNoteMarkers = function() {
   this.noteMarkers.forEach(marker => marker.remove());
   this.noteMarkers = [];
+};
+
+
+LeafletMapFacade.prototype.setMediaClickHandler = function(handler) {
+  this.mediaClickHandler = handler;
+};
+
+LeafletMapFacade.prototype.handleMediaMarkerClick = function(mediaId) {
+  this.suppressTrackClickUntil = Date.now() + 400;
+  if (this.mediaClickHandler) {
+    this.mediaClickHandler(mediaId);
+  }
+};
+
+/**
+ * Shows markers for media items with GPS coordinates.
+ * @param {Array<{id: number, lat: number, lng: number, type: string, title: string}>} mediaPoints
+ */
+LeafletMapFacade.prototype.updateMediaMarkers = function(mediaPoints) {
+  this.clearMediaMarkers();
+
+  if (!this.map || !mediaPoints || !mediaPoints.length) {
+    return;
+  }
+
+  mediaPoints.forEach(point => {
+    let iconUrl = '/static/icons/media-file-marker.svg';
+    if (point.type === 'photo') {
+      iconUrl = '/static/icons/media-photo-marker.svg';
+    } else if (point.type === 'video') {
+      iconUrl = '/static/icons/media-video-marker.svg';
+    }
+
+    const marker = L.marker(toLatLng(point), {
+      icon: L.icon({
+        iconUrl,
+        iconSize: [30, 30],
+        iconAnchor: [15, 15]
+      }),
+      title: point.title || 'Media',
+      zIndexOffset: 600
+    }).addTo(this.map);
+    marker.on('click', event => {
+      if (event) {
+        L.DomEvent.stopPropagation(event.originalEvent || event);
+      }
+      this.handleMediaMarkerClick(point.id);
+    });
+    this.mediaMarkers.push(marker);
+  });
+};
+
+LeafletMapFacade.prototype.clearMediaMarkers = function() {
+  this.mediaMarkers.forEach(marker => marker.remove());
+  this.mediaMarkers = [];
 };
 
 

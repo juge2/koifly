@@ -49,11 +49,31 @@ describe('flight section order helpers', () => {
         'map',
         'baseStats',
         'inflightNotes',
+        'media',
         'xcScore',
         'thermals',
         'circles',
         'charts'
       ]);
+  });
+
+  it('inserts the media section directly below notes for saved legacy orders', () => {
+    expect(normalizeFlightSectionOrder([
+      'charts',
+      'map',
+      'baseStats',
+      'inflightNotes',
+      'xcScore'
+    ])).to.deep.equal([
+      'charts',
+      'map',
+      'baseStats',
+      'inflightNotes',
+      'media',
+      'xcScore',
+      'thermals',
+      'circles'
+    ]);
   });
 
   it('reads and writes the order in the shared UI state', () => {
@@ -66,6 +86,7 @@ describe('flight section order helpers', () => {
         'map',
         'baseStats',
         'inflightNotes',
+        'media',
         'xcScore',
         'thermals',
         'circles',
@@ -86,6 +107,7 @@ describe('flight section order helpers', () => {
     expect(reorderFlightSectionOrder(order, 'charts', 'baseStats')[0]).to.equal('charts');
     expect(reorderFlightSectionOrder(order, 'baseStats', 'map')).to.deep.equal([
       'inflightNotes',
+      'media',
       'xcScore',
       'thermals',
       'circles',

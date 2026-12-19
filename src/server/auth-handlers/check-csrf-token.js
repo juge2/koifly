@@ -17,10 +17,15 @@ export default function checkCsrfToken(request, h) {
 
   if (request.method === 'get') {
     requestCsrfToken = request.query.csrf;
-  }
-
-  if (request.method === 'post') {
+  } else if (request.payload &&
+    typeof request.payload === 'object' &&
+    !Buffer.isBuffer(request.payload) &&
+    typeof request.payload.csrf === 'string'
+  ) {
     requestCsrfToken = request.payload.csrf;
+  } else if (request.query && typeof request.query.csrf === 'string') {
+    // Raw stream uploads cannot put csrf in a JSON payload.
+    requestCsrfToken = request.query.csrf;
   }
 
   if (

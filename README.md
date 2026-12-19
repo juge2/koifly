@@ -33,6 +33,10 @@ This app is designed for hang gliding and paragliding pilots who want to keep re
 * `git clone` this project
 * `npm install` to download dependencies
 * `cp -i src/secrets-sample.js src/secrets.js`, then add your database credentials and other app setting to this file.
+  The `media` section configures flight photo/video uploads: writable local storage `storages` (one or more
+  paths, each with a stable `id`), optional `defaultQuota` and per-pilot `pilotQuota` overrides (e.g. `'2GB'`,
+  `'500MB'`), `maxFileSize`, and allowed MIME types. External media links do not count against quota.
+  If a reverse proxy (e.g. nginx) is used, raise `client_max_body_size` to at least `maxFileSize`.
 * `cp -i src/frontend-assets-sample.js src/frontend-assets.js`, then add your server side API keys and other configuration.
   Set the optional `cesiumIonToken` there to use Cesium ion satellite imagery and World Terrain in the 3D flight replay.
   Without a token the 3D view uses free Esri topo/satellite imagery and Terrarium terrain tiles;

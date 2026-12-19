@@ -123,3 +123,156 @@
   color: @dark-base;
   font-style: italic;
 }
+
+.flight-note-modal-attachments-empty {
+  color: @dark-base;
+  font-size: 0.85em;
+  font-style: italic;
+}
+
+.flight-note-modal-attachments-controls {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.flight-note-modal-link-toggle {
+  padding: 4px 10px;
+  border: 1px solid @main-blue;
+  border-radius: 2px;
+  background: transparent;
+  color: @main-blue;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.88em;
+
+  &:hover:not(:disabled) {
+    background-color: lighten(@main-blue, 55%);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+.flight-note-modal-link-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid @light-base;
+  border-radius: 4px;
+  background-color: @soft-white;
+}
+
+.flight-note-modal-link-row {
+  display: flex;
+  gap: 6px;
+}
+
+.flight-note-modal-link-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  label {
+    color: @dark-blue;
+    font-size: 0.85em;
+    font-weight: bold;
+  }
+
+  input,
+  select {
+    box-sizing: border-box;
+    width: 100%;
+    padding: (@row-height * 0.18);
+    border: 1px solid @mild-base;
+    border-radius: 5px;
+    background-color: @soft-white;
+    color: @dark-blue;
+    font: inherit;
+    font-size: 0.9em;
+  }
+
+  &.x-url {
+    flex: 1;
+  }
+
+  &.x-type {
+    width: 100px;
+    flex-shrink: 0;
+  }
+}
+
+.flight-note-modal-link-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.flight-note-modal-link-add {
+  padding: 4px 10px;
+  border: 1px solid @main-blue;
+  border-radius: 2px;
+  background-color: @main-blue;
+  color: @soft-white;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.88em;
+
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+.flight-note-modal-existing {
+  margin-top: 6px;
+}
+
+.flight-note-modal-existing-label {
+  margin-bottom: 3px;
+  color: @dark-base;
+  font-size: 0.8em;
+  font-weight: bold;
+}
+
+.flight-note-modal-existing-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 90px;
+  overflow-y: auto;
+}
+
+.flight-note-modal-existing-item {
+  max-width: 100%;
+  padding: 2px 7px;
+  overflow: hidden;
+  border: 1px solid @mild-base;
+  border-radius: 10px;
+  background-color: @soft-white;
+  color: @dark-blue;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    border-color: @main-blue;
+    color: @main-blue;
+  }
+
+  &.x-attached {
+    border-color: @grass-color;
+    background-color: lighten(@light-grass, 55%);
+    color: @dark-blue;
+    cursor: default;
+  }
+
+  &:disabled:not(.x-attached) {
+    opacity: 0.6;
+  }
+}

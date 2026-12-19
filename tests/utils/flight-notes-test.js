@@ -8,7 +8,10 @@ import {
   MAX_NOTE_TITLE_LENGTH,
   addNoteSection,
   createNoteSection,
+  getNoteAttachmentMediaIds,
+  getNotesForMedia,
   parseNotes,
+  removeMediaFromNoteAttachments,
   removeNoteSection,
   reorderNoteSection,
   serializeNotes,
@@ -191,5 +194,45 @@ describe('flight notes helpers', () => {
     expect(validateNotes({
       sections: new Array(MAX_NOTE_SECTIONS + 1).fill({})
     })).to.contain('sections');
+  });
+});
+
+
+describe('flight notes media attachments', () => {
+  it('finds notes linked to a media id in sorted note order', () => {
+    const notes = {
+      version: 1,
+      sections: [
+        { id: 'late', pointIndex: 20, time: '11:00:00', title: 'Late', text: 'B', attachments: [ '5' ] },
+        { id: 'early', pointIndex: 10, time: '10:00:00', title: 'Early', text: 'A', attachments: ['5', '6'] },
+        { id: 'custom', pointIndex: null, time: null, title: 'Custom', text: 'C', attachments: [] }
+      ]
+    };
+
+    expect(getNotesForMedia(notes, 5)).to.deep.equal([
+      { id: 'early', number: 1, title: 'Early' },
+      { id: 'late', number: 2, title: 'Late' }
+    ]);
+    expect(getNotesForMedia(notes, '6')).to.have.length(1);
+    expect(getNotesForMedia(notes, 99)).to.deep.equal([]);
+  });
+
+  it('removes only the deleted media id from note attachments', () => {
+    const notes = {
+      version: 1,
+      sections: [ {
+        id: 'n1',
+        title: 'Note',
+        text: 'Text',
+        attachments: ['5', '6', { type: 'legacy', url: 'https://example.com/a.jpg' }]
+      } ]
+    };
+
+    const updated = removeMediaFromNoteAttachments(notes, '5');
+    expect(updated.sections[0].attachments).to.deep.equal([
+      '6',
+      { type: 'legacy', url: 'https://example.com/a.jpg' }
+    ]);
+    expect(getNoteAttachmentMediaIds(notes.sections[0].attachments)).to.deep.equal(['5', '6']);
   });
 });

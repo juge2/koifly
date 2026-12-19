@@ -28,6 +28,9 @@ const flightTerrainHandler = require('./server/handlers/flight-handler').flightT
 const flightXcHandler = require('./server/handlers/flight-xc-handler').default;
 const importFlightsHandler = require('./server/handlers/import-flights-handler').default;
 const locationHandler = require('./server/handlers/location-handler').default;
+const mediaHandler = require('./server/handlers/media-handler').default;
+const { getMediaConfig } = require('./server/helpers/media-config');
+const { initMediaStorages } = require('./server/media/storage-manager');
 const loginHandler = require('./server/handlers/login-handler').default;
 const queryHandler = require('./server/handlers/query-handler').default;
 const timeZoneHandler = require('./server/handlers/time-zone-handler').default;
@@ -264,6 +267,82 @@ async function start() {
     handler: uiStateHandler
   });
 
+  const mediaConfig = getMediaConfig();
+
+  server.route({
+    method: 'GET',
+    path: '/api/flights/{flightId}/media',
+    options: {
+      auth: 'session',
+      pre: [ checkCsrfToken ]
+    },
+    handler: mediaHandler.listFlightMedia
+  });
+
+  server.route({
+    method: 'POST',
+    path: '/api/flights/{flightId}/media',
+    options: {
+      auth: 'session',
+      pre: [ checkCsrfToken ],
+      payload: {
+        output: 'stream',
+        parse: false,
+        maxBytes: mediaConfig.maxFileBytes,
+        timeout: false
+      }
+    },
+    handler: mediaHandler.uploadFlightMedia
+  });
+
+  server.route({
+    method: 'POST',
+    path: '/api/flights/{flightId}/media/external',
+    options: {
+      auth: 'session',
+      pre: [ checkCsrfToken ],
+      payload: {
+        maxBytes: 262144
+      }
+    },
+    handler: mediaHandler.createExternalMedia
+  });
+
+  server.route({
+    method: 'PATCH',
+    path: '/api/media/{mediaId}',
+    options: {
+      auth: 'session',
+      pre: [ checkCsrfToken ],
+      payload: {
+        maxBytes: 262144
+      }
+    },
+    handler: mediaHandler.updateMedia
+  });
+
+  server.route({
+    method: 'DELETE',
+    path: '/api/media/{mediaId}',
+    options: {
+      auth: 'session',
+      pre: [ checkCsrfToken ],
+      payload: {
+        maxBytes: 262144
+      }
+    },
+    handler: mediaHandler.deleteMedia
+  });
+
+  server.route({
+    method: 'GET',
+    path: '/api/media/{mediaId}/file',
+    options: {
+      auth: 'session'
+    },
+    handler: mediaHandler.getMediaFile
+  });
+
   server.route({
     method: 'POST',
     path: '/api/data',
@@ -485,6 +564,8 @@ async function start() {
     });
   }
 
+
+  await initMediaStorages();
 
   await server.start();
   console.log('Hapi server is running on %s', server.info.uri);

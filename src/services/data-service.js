@@ -134,6 +134,20 @@ DataService.prototype.fetchFlightTerrain = function(flightId) {
 
 
 /**
+ * Updates a flight's notes in the in-memory store (after media deletion).
+ * @param {string|number} flightId
+ * @param {object} notes
+ */
+DataService.prototype.updateFlightNotes = function(flightId, notes) {
+  if (!this.store.flights || !this.store.flights[flightId]) {
+    return;
+  }
+  this.store.flights[flightId] = Object.assign({}, this.store.flights[flightId], { notes });
+  this.emit();
+};
+
+
+/**
  * Fetches XC scores and optimized routes for a flight. Results are cached per
  * flight so switching profiles does not trigger another request.
  * @param {string|number} flightId
@@ -210,7 +224,10 @@ DataService.prototype.saveData = function(data, dataType) {
 
   return ajaxService
     .post('/api/data', data)
-    .then(serverResponse => this.populateStore(serverResponse));
+    .then(serverResponse => {
+      this.populateStore(serverResponse);
+      return serverResponse;
+    });
 };
 
 

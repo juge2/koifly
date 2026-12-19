@@ -14,13 +14,15 @@ const FlightDraftService = {
    * @param {object} data.item - flight form values, including igc
    * @param {string|null} data.takeoffCoords
    * @param {boolean} data.showNewSiteNotice
+   * @param {Array<object>} [data.stagedMedia]
    */
-  save({ pilotId, item, takeoffCoords, showNewSiteNotice }) {
+  save({ pilotId, item, takeoffCoords, showNewSiteNotice, stagedMedia }) {
     draft = {
       pilotId,
       item: Object.assign({}, item),
       takeoffCoords,
       showNewSiteNotice,
+      stagedMedia: Array.isArray(stagedMedia) ? stagedMedia.slice() : [],
       updatedAt: Date.now()
     };
   },

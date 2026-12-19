@@ -214,6 +214,8 @@ export default class FightMapAndCharts extends React.Component {
     const canToggleXc = this.props.hasXcProfiles && this.props.onToggleXcVisibility;
     const canToggleNotePoints = this.props.onToggleNotePointsVisibility &&
       this.getNotePoints().length > 0;
+    const canToggleMediaPoints = this.props.onToggleMediaPointsVisibility &&
+      this.props.mediaPoints && this.props.mediaPoints.length > 0;
 
     return (
       <div className='flight-map-overlay-controls map-widget-pill'>
@@ -242,6 +244,18 @@ export default class FightMapAndCharts extends React.Component {
               : 'Show note points on map'}
             isPressed={this.props.areNotePointsVisible}
             onClick={this.props.onToggleNotePointsVisibility}
+          />
+        )}
+        {canToggleMediaPoints && (
+          <MapIconButton
+            icon={this.props.areMediaPointsVisible
+              ? '/static/icons/flight-media-visible.svg'
+              : '/static/icons/flight-media-hidden.svg'}
+            title={this.props.areMediaPointsVisible
+              ? 'Hide media markers on map'
+              : 'Show media markers on map'}
+            isPressed={this.props.areMediaPointsVisible}
+            onClick={this.props.onToggleMediaPointsVisibility}
           />
         )}
         <MapIconButton
@@ -297,6 +311,10 @@ export default class FightMapAndCharts extends React.Component {
           notePoints={this.getNotePoints()}
           areNotePointsVisible={this.props.areNotePointsVisible}
           onNoteClick={this.props.onNoteClick}
+          mediaPoints={this.props.mediaPoints || []}
+          areMediaPointsVisible={this.props.areMediaPointsVisible}
+          onMediaClick={this.props.onMediaClick}
+          onToggleMediaPointsVisibility={this.props.onToggleMediaPointsVisibility}
           onToggleNotePointsVisibility={this.props.onToggleNotePointsVisibility}
           onUnavailable={this.handleShow2dMap}
           onShow2dMap={this.handleShow2dMap}
@@ -316,6 +334,9 @@ export default class FightMapAndCharts extends React.Component {
         focusPoint={this.props.focusPoint}
         notePoints={this.getNotePoints()}
         areNotePointsVisible={this.props.areNotePointsVisible}
+        onMediaClick={this.props.onMediaClick}
+        mediaPoints={this.props.mediaPoints || []}
+        areMediaPointsVisible={this.props.areMediaPointsVisible}
         selectedThermal={selectedThermal}
         xcProfile={this.props.xcProfile}
       />
@@ -412,13 +433,17 @@ export default class FightMapAndCharts extends React.Component {
 
 
 FightMapAndCharts.defaultProps = {
+  areMediaPointsVisible: true,
   areNotePointsVisible: true,
   focusPoint: null,
   hasXcProfiles: false,
   isXcVisible: true,
   flightTime: null,
+  mediaPoints: null,
   notes: null,
+  onMediaClick: null,
   onNoteClick: null,
+  onToggleMediaPointsVisibility: null,
   onToggleNotePointsVisibility: null,
   onToggleXcVisibility: null,
   onTrackClick: null,
@@ -431,13 +456,17 @@ FightMapAndCharts.defaultProps = {
 };
 
 FightMapAndCharts.propTypes = {
+  areMediaPointsVisible: bool,
   areNotePointsVisible: bool,
   chartRevision: number,
   focusPoint: object,
   hasXcProfiles: bool,
   isXcVisible: bool,
+  mediaPoints: arrayOf(object),
   notes: object,
+  onMediaClick: func,
   onNoteClick: func,
+  onToggleMediaPointsVisibility: func,
   onToggleNotePointsVisibility: func,
   onToggleXcVisibility: func,
   onTrackClick: func,

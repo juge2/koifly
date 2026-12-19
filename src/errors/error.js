@@ -19,6 +19,14 @@ function getDefaultMessage(errorType) {
       return 'Invalid csrf token.';
     case errorTypes.FILE_IMPORT_ERROR:
       return 'Couldn\'t import your file. Please, check file format.';
+    case errorTypes.FILE_TOO_LARGE:
+      return 'File exceeds the maximum allowed upload size.';
+    case errorTypes.MEDIA_QUOTA_EXCEEDED:
+      return 'Not enough media storage quota left for this file.';
+    case errorTypes.MEDIA_STORAGE_ERROR:
+      return 'Media storage is not available.';
+    case errorTypes.UNSUPPORTED_MEDIA_TYPE:
+      return 'This media file type is not supported.';
     case errorTypes.NEED_EMAIL_VERIFICATION:
       return 'You need to verify your email before performing this operation.';
     case errorTypes.RECORD_NOT_FOUND:

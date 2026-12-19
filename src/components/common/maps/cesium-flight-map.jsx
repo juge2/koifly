@@ -108,6 +108,7 @@ export default class CesiumFlightMap extends React.Component {
     this.handleOpenWindow = this.handleOpenWindow.bind(this);
     this.handleUse2dMap = this.handleUse2dMap.bind(this);
     this.handleNoteClick = this.handleNoteClick.bind(this);
+    this.handleMediaClick = this.handleMediaClick.bind(this);
   }
 
   componentDidMount() {
@@ -128,8 +129,10 @@ export default class CesiumFlightMap extends React.Component {
         this.map.setMultiplier(this.state.multiplier);
         this.map.setFullTrack(this.state.showFullTrack);
         this.map.setNoteClickHandler(this.handleNoteClick);
+        this.map.setMediaClickHandler(this.handleMediaClick);
         this.updateTrack();
         this.updateNotes();
+        this.updateMedia();
         this.seekToHighlightedIndex();
         this.setState({ status: 'ready', errorMessage: null });
       })
@@ -161,6 +164,12 @@ export default class CesiumFlightMap extends React.Component {
       prevProps.areNotePointsVisible !== this.props.areNotePointsVisible
     ) {
       this.updateNotes();
+    }
+
+    if (prevProps.mediaPoints !== this.props.mediaPoints ||
+      prevProps.areMediaPointsVisible !== this.props.areMediaPointsVisible
+    ) {
+      this.updateMedia();
     }
   }
 
@@ -411,6 +420,12 @@ export default class CesiumFlightMap extends React.Component {
     }
   }
 
+  handleMediaClick(mediaId) {
+    if (this.props.onMediaClick) {
+      this.props.onMediaClick(mediaId);
+    }
+  }
+
   updateNotes() {
     if (!this.map) {
       return;
@@ -418,6 +433,16 @@ export default class CesiumFlightMap extends React.Component {
     this.map.setNotes(
       this.props.notePoints || [],
       this.props.areNotePointsVisible !== false
+    );
+  }
+
+  updateMedia() {
+    if (!this.map) {
+      return;
+    }
+    this.map.setMedia(
+      this.props.mediaPoints || [],
+      this.props.areMediaPointsVisible !== false
     );
   }
 
@@ -910,6 +935,19 @@ export default class CesiumFlightMap extends React.Component {
               onClick={this.props.onToggleNotePointsVisibility}
             />
         )}
+        {this.props.mediaPoints && this.props.mediaPoints.length > 0 &&
+          this.props.onToggleMediaPointsVisibility && (
+            <MapIconButton
+              icon={this.props.areMediaPointsVisible
+                ? '/static/icons/flight-media-visible.svg'
+                : '/static/icons/flight-media-hidden.svg'}
+              title={this.props.areMediaPointsVisible
+                ? 'Hide media markers on map'
+                : 'Show media markers on map'}
+              isPressed={this.props.areMediaPointsVisible}
+              onClick={this.props.onToggleMediaPointsVisibility}
+            />
+        )}
         <MapIconButton
           icon='/static/icons/flight-map-stats.svg'
           title={this.state.showStats ? 'Hide point stats' : 'Show point stats'}
@@ -980,25 +1018,33 @@ export default class CesiumFlightMap extends React.Component {
 
 
 CesiumFlightMap.defaultProps = {
+  areMediaPointsVisible: true,
   areNotePointsVisible: true,
   flightTime: null,
   highlightedIndex: null,
   isPopoutEnabled: true,
+  mediaPoints: [],
   notePoints: [],
+  onMediaClick: null,
   onNoteClick: null,
   onShow2dMap: null,
+  onToggleMediaPointsVisibility: null,
   onToggleNotePointsVisibility: null,
   terrainProfile: null
 };
 
 CesiumFlightMap.propTypes = {
+  areMediaPointsVisible: bool,
   areNotePointsVisible: bool,
   flightPoints: arrayOf(object).isRequired,
   flightTime: string,
   highlightedIndex: number,
+  mediaPoints: arrayOf(object),
   notePoints: arrayOf(object),
+  onMediaClick: func,
   onNoteClick: func,
   onShow2dMap: func,
+  onToggleMediaPointsVisibility: func,
   onToggleNotePointsVisibility: func,
   onUnavailable: func,
   isPopoutEnabled: bool,

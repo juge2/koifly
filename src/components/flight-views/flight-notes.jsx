@@ -1,9 +1,10 @@
 import React from 'react';
-import { bool, func, object, string } from 'prop-types';
+import { arrayOf, bool, func, object, string } from 'prop-types';
 import CollapsibleSection from '../common/section/collapsible-section';
 import FlightNotePointChip from './flight-note-point-chip';
 import igcService from '../../services/igc-service';
 import MarkdownContent from '../common/section/markdown-content';
+import MediaAttachments from './media-attachments';
 import { createStatsCalculator } from '../../services/map-stats-service';
 import { parseNotes, sortNotesByTrackTime } from '../../utils/flight-notes';
 
@@ -200,6 +201,11 @@ export default class FlightNotes extends React.Component {
             <div className='flight-note-title'>{section.title}</div>
           )}
           <MarkdownContent text={section.text} className='flight-note-text'/>
+          <MediaAttachments
+            attachments={section.attachments}
+            media={this.props.media}
+            onOpenMedia={this.props.onOpenMedia}
+          />
         </div>
       </div>
     );
@@ -247,10 +253,12 @@ FlightNotes.defaultProps = {
   canEdit: false,
   flightTime: null,
   igc: null,
+  media: null,
   notes: null,
   onAddNote: null,
   onEditNote: null,
   onJumpToPoint: null,
+  onOpenMedia: null,
   onReorderNote: null,
   sectionProps: null,
   terrainProfile: null
@@ -260,10 +268,12 @@ FlightNotes.propTypes = {
   canEdit: bool,
   flightTime: string,
   igc: string,
+  media: arrayOf(object),
   notes: object,
   onAddNote: func,
   onEditNote: func,
   onJumpToPoint: func,
+  onOpenMedia: func,
   onReorderNote: func,
   sectionProps: object,
   terrainProfile: object

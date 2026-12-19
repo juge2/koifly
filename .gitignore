@@ -17,3 +17,6 @@ npm-debug.log
 public/static/cesium/*
 
 # Note: Webpack output directory is ignored using a gitignore file located in it.
+
+# Uploaded flight media
+media/*

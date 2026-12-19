@@ -1,0 +1,76 @@
+@import (reference) '../../constants';
+
+.location-picker-map-wrapper {
+  position: relative;
+}
+
+.location-picker-map-wrapper .location-picker-map.map-container {
+  height: 220px;
+  margin: 0;
+  border: 1px solid @light-base;
+  border-radius: 4px;
+
+  @media (max-width: (@medium-viewport - 1)) and (orientation: landscape) {
+    margin: 0;
+  }
+}
+
+.location-picker-map-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100px;
+  padding: 10px;
+  border: 1px solid @light-base;
+  border-radius: 4px;
+  background-color: @base-color;
+  color: @dark-base;
+  font-size: 0.85em;
+  text-align: center;
+}
+
+.location-picker-center-start {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1000;
+  padding: 4px 8px;
+  border: 1px solid @mild-base;
+  border-radius: 3px;
+  background-color: fade(@soft-white, 92%);
+  box-shadow: 0 1px 3px fade(#000, 25%);
+  color: @dark-blue;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78em;
+
+  &:hover {
+    border-color: @main-blue;
+    color: @main-blue;
+  }
+}
+
+.location-picker-marker {
+  position: relative;
+  border: 2px solid @soft-white;
+  border-radius: 50% 50% 50% 0;
+  background-color: @main-blue;
+  box-shadow: 0 2px 5px fade(#000, 40%);
+  cursor: grab;
+  transform: rotate(-45deg);
+  box-sizing: border-box;
+
+  span {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: @soft-white;
+  }
+
+  &:active {
+    cursor: grabbing;
+  }
+}
