@@ -3,11 +3,14 @@ import { arrayOf, bool, func, number, object, string } from 'prop-types';
 import CollapsibleSection from '../common/section/collapsible-section';
 import FlightMediaModal from './flight-media-modal';
 import MediaCardPreview from './media-card-preview';
+import MediaQuota from '../common/media-quota';
 import MediaUploader from './media-uploader';
 import mediaService from '../../services/media-service';
 import {
   formatByteSize,
-  formatMediaDate
+  formatMediaDate,
+  getMediaDownloadName,
+  getMediaDownloadUrl
 } from '../../utils/media';
 import { getNotesForMedia } from '../../utils/flight-notes';
 
@@ -20,9 +23,11 @@ export default class FlightMediaSection extends React.Component {
     this.state = {
       modal: null,
       deletingId: null,
-      deleteError: null
+      deleteError: null,
+      hasUploadActivity: false
     };
     this.handleUploaded = this.handleUploaded.bind(this);
+    this.handleUploadActivity = this.handleUploadActivity.bind(this);
     this.handleOpenExternalModal = this.handleOpenExternalModal.bind(this);
     this.handleOpenEditModal = this.handleOpenEditModal.bind(this);
     this.handleCloseModal = this.handleCloseModal.bind(this);
@@ -33,6 +38,12 @@ export default class FlightMediaSection extends React.Component {
   handleUploaded(media, quota) {
     if (this.props.onMediaAdded) {
       this.props.onMediaAdded(media, quota);
+    }
+  }
+
+  handleUploadActivity(hasUploadActivity) {
+    if (hasUploadActivity !== this.state.hasUploadActivity) {
+      this.setState({ hasUploadActivity });
     }
   }
 
@@ -98,28 +109,22 @@ export default class FlightMediaSection extends React.Component {
       });
   }
 
-  renderQuota() {
-    const { quota } = this.props;
-    if (!quota) {
+  renderDownloadLink(media) {
+    const downloadUrl = getMediaDownloadUrl(media);
+    if (!downloadUrl) {
       return null;
     }
-    const used = Number(quota.usedBytes) || 0;
-    const total = Number(quota.quotaBytes) || 0;
-    const percent = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0;
-    const remaining = Number(quota.remainingBytes) || 0;
-
+    const isExternal = media.source === 'external';
     return (
-      <div className='flight-media-quota' data-testid='media-quota'>
-        <div className='flight-media-quota-bar'>
-          <div
-            className={`flight-media-quota-bar-fill${percent >= 90 ? ' x-high' : ''}`}
-            style={{ width: `${percent}%` }}
-          />
-        </div>
-        <span className='flight-media-quota-text'>
-          {formatByteSize(used)} used of {formatByteSize(total)} · {formatByteSize(remaining)} left
-        </span>
-      </div>
+      <a
+        className='flight-media-card-download'
+        href={downloadUrl}
+        download={isExternal ? getMediaDownloadName(media) : (media.fileName || undefined)}
+        target={isExternal ? '_blank' : undefined}
+        rel={isExternal ? 'noopener noreferrer' : undefined}
+      >
+        Download
+      </a>
     );
   }
 
@@ -178,23 +183,28 @@ export default class FlightMediaSection extends React.Component {
               ))}
             </div>
           )}
-          {canEdit && (
+          {(canEdit || Boolean(getMediaDownloadUrl(media))) && (
             <div className='flight-media-card-actions'>
-              <button
-                type='button'
-                className='flight-media-card-action'
-                onClick={() => this.handleOpenEditModal(media)}
-              >
-                Edit
-              </button>
-              <button
-                type='button'
-                className='flight-media-card-action x-danger'
-                disabled={isDeleting}
-                onClick={() => this.handleDelete(media)}
-              >
-                {isDeleting ? 'Deleting...' : 'Delete'}
-              </button>
+              {this.renderDownloadLink(media)}
+              {canEdit && (
+                <button
+                  type='button'
+                  className='flight-media-card-action'
+                  onClick={() => this.handleOpenEditModal(media)}
+                >
+                  Edit
+                </button>
+              )}
+              {canEdit && (
+                <button
+                  type='button'
+                  className='flight-media-card-action x-danger'
+                  disabled={isDeleting}
+                  onClick={() => this.handleDelete(media)}
+                >
+                  {isDeleting ? 'Deleting...' : 'Delete'}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -210,10 +220,11 @@ export default class FlightMediaSection extends React.Component {
       isLoading,
       media,
       onRetryLoad,
+      quota,
       sectionProps
     } = this.props;
     const mediaList = Array.isArray(media) ? media : null;
-    const { modal, deleteError } = this.state;
+    const { modal, deleteError, hasUploadActivity } = this.state;
 
     return (
       <CollapsibleSection
@@ -243,7 +254,11 @@ export default class FlightMediaSection extends React.Component {
 
           {canEdit && (
             <div className='flight-media-toolbar'>
-              <MediaUploader flightId={flightId} onUploaded={this.handleUploaded}/>
+              <MediaUploader
+                flightId={flightId}
+                onQueueChange={this.handleUploadActivity}
+                onUploaded={this.handleUploaded}
+              />
               <button
                 type='button'
                 className='flight-media-add-link'
@@ -254,7 +269,7 @@ export default class FlightMediaSection extends React.Component {
             </div>
           )}
 
-          {this.renderQuota()}
+          {quota && hasUploadActivity && <MediaQuota quota={quota}/>}
 
           {isLoading && !mediaList && (
             <div className='flight-media-empty'>Loading media...</div>

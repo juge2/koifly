@@ -4,6 +4,9 @@ import {
   formatByteSize,
   formatMediaForClient,
   getExtensionForMimeType,
+  getExternalDownloadUrl,
+  getMediaDownloadName,
+  getMediaDownloadUrl,
   getMediaMarkerPoints,
   getMimeTypeForFile,
   inferMediaType,
@@ -52,6 +55,32 @@ describe('media helpers', () => {
     expect(getExtensionForMimeType('application/octet-stream')).to.equal('bin');
     expect(getMimeTypeForFile({ name: 'photo.JPG', type: '' })).to.equal('image/jpeg');
     expect(getMimeTypeForFile({ name: 'clip.webm', type: 'video/webm; codecs=vp9' })).to.equal('video/webm');
+  });
+
+  it('builds download links for uploads and external cloud links', () => {
+    expect(getExternalDownloadUrl('https://cloud.example.com/s/abc123/preview'))
+      .to.equal('https://cloud.example.com/s/abc123/download');
+    expect(getExternalDownloadUrl('https://cloud.example.com/s/abc123/download?x=1'))
+      .to.equal('https://cloud.example.com/s/abc123/download?x=1');
+    expect(getExternalDownloadUrl('https://example.com/photo.jpg'))
+      .to.equal('https://example.com/photo.jpg');
+
+    const upload = {
+      source: 'upload',
+      url: '/api/media/7/file',
+      fileName: 'photo.jpg'
+    };
+    expect(getMediaDownloadUrl(upload)).to.equal('/api/media/7/file?download=1');
+    expect(getMediaDownloadName(upload)).to.equal('photo.jpg');
+
+    const external = {
+      source: 'external',
+      url: 'https://cloud.example.com/s/abc123/preview',
+      externalUrl: 'https://cloud.example.com/s/abc123/preview',
+      title: 'Shared photo'
+    };
+    expect(getMediaDownloadUrl(external)).to.equal('https://cloud.example.com/s/abc123/download');
+    expect(getMediaDownloadName(external)).to.equal('Shared photo');
   });
 
   it('accepts only safe http(s) external links', () => {
@@ -132,6 +161,15 @@ describe('media helpers', () => {
     expect(isDirectMediaUrl('https://drive.google.com/file/d/123/view', 'photo')).to.equal(false);
     expect(isDirectMediaUrl('https://example.com/clip.mp4', 'video')).to.equal(true);
     expect(isDirectMediaUrl('https://example.com/clip.mp4', 'photo')).to.equal(false);
+    expect(isDirectMediaUrl('https://cloud.example.com/s/abc123/preview', 'photo')).to.equal(true);
+    expect(isDirectMediaUrl('https://cloud.example.com/index.php/s/abc123/preview', 'photo'))
+      .to.equal(true);
+    expect(isDirectMediaUrl('https://cloud.example.com/s/abc123/preview?fileId=7', 'photo'))
+      .to.equal(true);
+    expect(isDirectMediaUrl('https://cloud.example.com/s/abc123/download', 'photo')).to.equal(true);
+    expect(isDirectMediaUrl('https://cloud.example.com/s/abc123/download', 'video')).to.equal(true);
+    expect(isDirectMediaUrl('https://cloud.example.com/s/abc123/preview', 'video')).to.equal(false);
+    expect(isDirectMediaUrl('https://cloud.example.com/s/abc123', 'photo')).to.equal(false);
   });
 
   it('parses single byte range requests', () => {

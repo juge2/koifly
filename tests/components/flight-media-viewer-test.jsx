@@ -57,6 +57,9 @@ describe('FlightMediaViewer component', () => {
     expect(container.querySelector('.flight-media-viewer-toolbar')).to.equal(null);
     expect(container.querySelector('.modal-header .flight-media-viewer-counter')).to.be.ok;
     expect(container.querySelector('.modal-header .flight-media-viewer-fullscreen-button')).to.be.ok;
+    const download = container.querySelector('.modal-header .flight-media-viewer-download-button');
+    expect(download.getAttribute('href')).to.equal('/api/media/1/file?download=1');
+    expect(download.getAttribute('download')).to.equal('file-1.jpg');
 
     fireEvent.click(container.querySelector('.flight-media-viewer-nav.x-next'));
     expect(selected).to.deep.equal([ 2 ]);
@@ -122,6 +125,8 @@ describe('FlightMediaViewer component', () => {
     expect(infoButton.getAttribute('aria-expanded')).to.equal('true');
     expect(container.querySelector('.flight-media-viewer-info-panel').textContent)
       .to.contain('48.10000, 11.20000');
+    expect(container.querySelector('.flight-media-viewer-toolbar .flight-media-viewer-download-button'))
+      .to.be.ok;
 
     fireEvent.click(container.querySelector('.flight-media-viewer-nav.x-next'));
     expect(selected).to.deep.equal([ 2 ]);

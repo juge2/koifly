@@ -36,31 +36,8 @@
   }
 }
 
-.flight-media-quota {
+.flight-media > .media-quota {
   margin-bottom: 8px;
-}
-
-.flight-media-quota-bar {
-  height: 6px;
-  overflow: hidden;
-  border-radius: 3px;
-  background-color: @light-base;
-}
-
-.flight-media-quota-bar-fill {
-  height: 100%;
-  background-color: @main-blue;
-
-  &.x-high {
-    background-color: @brick-color;
-  }
-}
-
-.flight-media-quota-text {
-  display: block;
-  margin-top: 3px;
-  color: @dark-base;
-  font-size: 0.8em;
 }
 
 .flight-media-empty {
@@ -248,7 +225,8 @@
   margin-top: 4px;
 }
 
-.flight-media-card-action {
+.flight-media-card-action,
+.flight-media-card-download {
   padding: 2px 7px;
   border: 1px solid @mild-base;
   border-radius: 2px;
@@ -257,6 +235,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 0.78em;
+  text-decoration: none;
 
   &:hover:not(:disabled) {
     border-color: @main-blue;
@@ -440,7 +419,8 @@
       text-shadow: 0 1px 3px #000;
     }
 
-    .flight-media-viewer-fullscreen-button {
+    .flight-media-viewer-fullscreen-button,
+    .flight-media-viewer-download-button {
       border-color: transparent;
       background-color: transparent;
       color: @soft-white;
@@ -595,6 +575,7 @@
 }
 
 .flight-media-viewer-fullscreen-button,
+.flight-media-viewer-download-button,
 .flight-media-viewer-info-button {
   height: 28px;
   border: 1px solid @mild-base;
@@ -611,8 +592,15 @@
   }
 }
 
-.flight-media-viewer-fullscreen-button {
+.flight-media-viewer-fullscreen-button,
+.flight-media-viewer-download-button {
+  display: inline-flex;
+  align-items: center;
   padding: 0 9px;
+}
+
+.flight-media-viewer-download-button {
+  text-decoration: none;
 }
 
 .flight-media-viewer-info-wrap {
@@ -897,6 +885,38 @@
   color: @dark-base;
   font-size: 0.8em;
   font-style: italic;
+}
+
+.flight-media-modal-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 140px;
+  max-height: 260px;
+  overflow: hidden;
+  border: 1px solid @mild-base;
+  border-radius: 4px;
+  background-color: @soft-white;
+}
+
+.flight-media-modal-preview-image {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+}
+
+.flight-media-modal-preview-fallback {
+  padding: 12px;
+  color: @dark-base;
+  font-size: 0.85em;
+  font-style: italic;
+  text-align: center;
+}
+
+.flight-media-modal-extract-message {
+  color: @dark-base;
+  font-size: 0.82em;
 }
 
 .flight-media-modal-error {

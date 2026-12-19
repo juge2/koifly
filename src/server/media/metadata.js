@@ -110,26 +110,19 @@ async function readWebpExifChunk(filePath) {
  * @param {string|null} filePath
  * @returns {Promise.<{gpsLat: number|null, gpsLng: number|null, gpsAltitude: number|null, takenAt: Date|null, orientation: number|null}>}
  */
-export async function extractPhotoMetadata(filePath) {
-  const result = {
+function emptyPhotoMetadata() {
+  return {
     gpsLat: null,
     gpsLng: null,
     gpsAltitude: null,
     takenAt: null,
     orientation: null
   };
-  if (!filePath) {
-    return result;
-  }
+}
 
-  let metadata;
-  try {
-    const webpExif = await readWebpExifChunk(filePath);
-    metadata = await exifr.parse(webpExif || filePath, EXIF_OPTIONS);
-  } catch (error) {
-    return result;
-  }
 
+function normalizePhotoMetadata(metadata) {
+  const result = emptyPhotoMetadata();
   if (!metadata || typeof metadata !== 'object') {
     return result;
   }
@@ -157,6 +150,90 @@ export async function extractPhotoMetadata(filePath) {
   }
 
   return result;
+}
+
+
+/**
+ * Reads the EXIF chunk from a WebP RIFF container held in memory. The buffer
+ * may be truncated (for example a partial range download), in which case the
+ * chunk is only used when it is fully contained.
+ * @param {Buffer} buffer
+ * @returns {Buffer|null}
+ */
+function readWebpExifChunkFromBuffer(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12 ||
+    buffer.toString('latin1', 0, 4) !== 'RIFF' ||
+    buffer.toString('latin1', 8, 12) !== 'WEBP'
+  ) {
+    return null;
+  }
+
+  let offset = 12;
+  while (offset + 8 <= buffer.length) {
+    const chunkId = buffer.toString('latin1', offset, offset + 4);
+    const chunkSize = buffer.readUInt32LE(offset + 4);
+    if (chunkId === 'EXIF') {
+      const start = offset + 8;
+      const end = Math.min(start + chunkSize, buffer.length);
+      if (end <= start) {
+        return null;
+      }
+      let payload = buffer.slice(start, end);
+      if (payload.length >= 6 && payload.toString('latin1', 0, 4) === 'Exif') {
+        payload = payload.slice(6);
+      }
+      return payload.length ? payload : null;
+    }
+    if (chunkSize <= 0 || chunkSize > 10 * 1024 * 1024) {
+      return null;
+    }
+    offset += 8 + chunkSize + (chunkSize % 2);
+  }
+  return null;
+}
+
+
+/**
+ * Reads the supported EXIF fields from an in-memory image buffer. Used for
+ * external media where only a partial download of the original is available.
+ * @param {Buffer} buffer
+ * @returns {Promise.<{gpsLat: number|null, gpsLng: number|null, gpsAltitude: number|null, takenAt: Date|null, orientation: number|null}>}
+ */
+export async function extractPhotoMetadataFromBuffer(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+    return emptyPhotoMetadata();
+  }
+
+  try {
+    const webpExif = readWebpExifChunkFromBuffer(buffer);
+    const metadata = await exifr.parse(webpExif || buffer, EXIF_OPTIONS);
+    return normalizePhotoMetadata(metadata);
+  } catch (error) {
+    return emptyPhotoMetadata();
+  }
+}
+
+
+/**
+ * Reads the supported EXIF fields from an uploaded photo. Failures and files
+ * without EXIF metadata simply yield empty metadata; uploads still succeed.
+ * @param {string|null} filePath
+ * @returns {Promise.<{gpsLat: number|null, gpsLng: number|null, gpsAltitude: number|null, takenAt: Date|null, orientation: number|null}>}
+ */
+export async function extractPhotoMetadata(filePath) {
+  if (!filePath) {
+    return emptyPhotoMetadata();
+  }
+
+  let metadata;
+  try {
+    const webpExif = await readWebpExifChunk(filePath);
+    metadata = await exifr.parse(webpExif || filePath, EXIF_OPTIONS);
+  } catch (error) {
+    return emptyPhotoMetadata();
+  }
+
+  return normalizePhotoMetadata(metadata);
 }
 
 

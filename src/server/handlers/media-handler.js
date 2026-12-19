@@ -26,6 +26,7 @@ import {
 } from '../helpers/media-access';
 import { getMediaConfig, isAllowedMediaMimeType } from '../helpers/media-config';
 import { getMediaQuota, withPilotMediaLock } from '../helpers/media-quota';
+import { extractExternalPhotoMetadata } from '../media/external-metadata';
 import { extractPhotoMetadata } from '../media/metadata';
 import {
   generateMediaStorageKey,
@@ -436,6 +437,22 @@ async function deleteMedia(request) {
 
 
 /**
+ * GET /api/media/quota
+ * Returns the current pilot's uploaded-media usage and quota.
+ */
+async function getMediaQuotaHandler(request) {
+  const pilotId = request.auth.credentials.userId;
+  try {
+    const pilot = await getPilotForQuota(pilotId);
+    const quota = await getMediaQuota(pilot);
+    return { quota };
+  } catch (error) {
+    return { error: normalizeError(error, errorTypes.DB_READ_ERROR) };
+  }
+}
+
+
+/**
  * GET /api/media/{mediaId}/file
  * Streams uploaded media with byte-range support for video seeking.
  */
@@ -469,7 +486,11 @@ async function getMediaFile(request, h) {
       'X-Content-Type-Options': 'nosniff'
     };
     const safeName = sanitizeHeaderFileName(media.fileName || `media-${media.id}`);
-    headers['Content-Disposition'] = `inline; filename="${safeName}"`;
+    const isDownload = request.query && (
+      request.query.download === '1' || request.query.download === 'true'
+    );
+    headers['Content-Disposition'] =
+      `${isDownload ? 'attachment' : 'inline'}; filename="${safeName}"`;
 
     let response;
     if (range) {
@@ -506,13 +527,55 @@ async function getMediaFile(request, h) {
 }
 
 
+/**
+ * POST /api/media/external/metadata
+ * Reads EXIF data from a public external photo link without persisting it.
+ */
+async function extractExternalMetadata(request) {
+  const payload = request.payload || {};
+  const externalUrl = normalizeExternalMediaUrl(payload.externalUrl);
+  if (!externalUrl) {
+    return {
+      error: new KoiflyError(
+        errorTypes.VALIDATION_ERROR,
+        'External media link must be a valid http or https URL.'
+      )
+    };
+  }
+
+  try {
+    const result = await extractExternalPhotoMetadata(externalUrl);
+    const metadata = result.metadata;
+    return {
+      metadata: {
+        takenAt: metadata.takenAt ? metadata.takenAt.toISOString() : null,
+        gpsLat: metadata.gpsLat,
+        gpsLng: metadata.gpsLng,
+        gpsAltitude: metadata.gpsAltitude,
+        orientation: metadata.orientation
+      }
+    };
+  } catch (error) {
+    return {
+      error: new KoiflyError(
+        errorTypes.VALIDATION_ERROR,
+        'Could not read EXIF metadata from the external link. ' +
+        'Make sure it is a public image link and that the original file is accessible.'
+      )
+    };
+  }
+}
+
+
 const mediaHandlers = {
   listFlightMedia,
   uploadFlightMedia,
   createExternalMedia,
+  extractExternalMetadata,
   updateMedia,
   deleteMedia,
-  getMediaFile
+  getMediaFile,
+  getMediaQuota: getMediaQuotaHandler
 };
 
 

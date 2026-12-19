@@ -1,0 +1,24 @@
+@import (reference) '../constants';
+
+.media-quota-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background-color: @light-base;
+}
+
+.media-quota-bar-fill {
+  height: 100%;
+  background-color: @main-blue;
+
+  &.x-high {
+    background-color: @brick-color;
+  }
+}
+
+.media-quota-text {
+  display: block;
+  margin-top: 3px;
+  color: @dark-base;
+  font-size: 0.8em;
+}

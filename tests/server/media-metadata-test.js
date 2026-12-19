@@ -2,7 +2,10 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { expect } from 'chai';
-import { extractPhotoMetadata } from '../../src/server/media/metadata';
+import {
+  extractPhotoMetadata,
+  extractPhotoMetadataFromBuffer
+} from '../../src/server/media/metadata';
 
 
 describe('photo metadata extraction', () => {
@@ -38,6 +41,30 @@ describe('photo metadata extraction', () => {
       takenAt: null,
       orientation: null
     });
+  });
+
+  it('extracts metadata from in-memory JPEG and WebP buffers', async () => {
+    const jpeg = await extractPhotoMetadataFromBuffer(fs.readFileSync(fixture));
+    const webp = await extractPhotoMetadataFromBuffer(fs.readFileSync(webpFixture));
+
+    for (const metadata of [jpeg, webp]) {
+      expect(metadata.gpsLat).to.be.closeTo(48.18333, 0.0001);
+      expect(metadata.gpsLng).to.be.closeTo(11.5, 0.0001);
+      expect(metadata.gpsAltitude).to.equal(750);
+      expect(metadata.orientation).to.equal(1);
+      expect(metadata.takenAt.toISOString()).to.equal('2026-11-28T11:34:56.000Z');
+    }
+
+    const empty = {
+      gpsLat: null,
+      gpsLng: null,
+      gpsAltitude: null,
+      takenAt: null,
+      orientation: null
+    };
+    expect(await extractPhotoMetadataFromBuffer(null)).to.deep.equal(empty);
+    expect(await extractPhotoMetadataFromBuffer(Buffer.from('not an image')))
+      .to.deep.equal(empty);
   });
 
   it('returns empty metadata for missing or non-image files', async () => {

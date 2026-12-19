@@ -9,6 +9,8 @@ import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
 import navigationService from '../../services/navigation-service';
 import MapProviderService from '../../services/map-provider-service';
+import MediaQuota from '../common/media-quota';
+import mediaService from '../../services/media-service';
 import BuddyModel from '../../models/buddy';
 import PilotModel from '../../models/pilot';
 import RowContent from '../common/section/row-content';
@@ -29,10 +31,23 @@ export default class PilotView extends React.Component {
       buddies: null,
       inviteEmail: '',
       inviteError: null,
-      inviteSending: false
+      inviteSending: false,
+      mediaQuota: null
     };
+    this.isUnmounted = false;
+    this.quotaRequestId = 0;
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
+    this.loadMediaQuota = this.loadMediaQuota.bind(this);
+  }
+
+  componentDidMount() {
+    this.isUnmounted = false;
+    this.loadMediaQuota();
+  }
+
+  componentWillUnmount() {
+    this.isUnmounted = true;
   }
 
   handleEditPilotInfo() {
@@ -114,6 +129,22 @@ export default class PilotView extends React.Component {
   handleCancelInvite(buddyId) {
     BuddyModel.removeBuddy(buddyId)
       .then(() => this.handleStoreModified());
+  }
+
+  loadMediaQuota() {
+    const requestId = ++this.quotaRequestId;
+    Promise
+      .resolve(mediaService.fetchQuota())
+      .then(response => {
+        if (this.isUnmounted || requestId !== this.quotaRequestId) {
+          return;
+        }
+        const quota = response && response.quota ? response.quota : null;
+        if (quota) {
+          this.setState({ mediaQuota: quota });
+        }
+      })
+      .catch(() => {});
   }
 
   getMapProviderLabel() {
@@ -348,9 +379,18 @@ export default class PilotView extends React.Component {
             />
           </SectionRow>
 
-          <SectionRow isLast={true}>
+          <SectionRow isLast={!this.state.mediaQuota}>
             <DaysSinceLastFlight days={this.state.pilot.daysSinceLastFlight}/>
           </SectionRow>
+
+          {this.state.mediaQuota && (
+            <SectionRow isLast={true}>
+              <RowContent
+                label='Media storage:'
+                value={<MediaQuota quota={this.state.mediaQuota}/>}
+              />
+            </SectionRow>
+          )}
         </Section>
 
         {this.renderBuddiesSection()}

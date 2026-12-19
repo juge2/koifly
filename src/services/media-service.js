@@ -7,6 +7,10 @@ const mediaService = {
     return ajaxService.get(`/api/flights/${encodeURIComponent(flightId)}/media`);
   },
 
+  fetchQuota() {
+    return ajaxService.get('/api/media/quota');
+  },
+
   uploadFile(flightId, file, options = {}) {
     const mimeType = getMimeTypeForFile(file);
     const queryParams = {
@@ -26,6 +30,10 @@ const mediaService = {
 
   addExternalMedia(flightId, data) {
     return ajaxService.post(`/api/flights/${encodeURIComponent(flightId)}/media/external`, data);
+  },
+
+  extractExternalMetadata(externalUrl) {
+    return ajaxService.post('/api/media/external/metadata', { externalUrl });
   },
 
   updateMedia(mediaId, data) {

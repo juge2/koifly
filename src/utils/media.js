@@ -358,15 +358,85 @@ export function parseByteRange(header, size) {
 }
 
 
+// Nextcloud/ownCloud public share links serve raw content without a file
+// extension. The /preview endpoint returns an inline image and /download
+// returns the original file.
+const CLOUD_SHARE_PREVIEW_URL = /\/s\/[^/?#]+\/preview\/?(?:[?#]|$)/i;
+const CLOUD_SHARE_DOWNLOAD_URL = /\/s\/[^/?#]+\/download\/?(?:[?#]|$)/i;
+
+
+/**
+ * Rewrites Nextcloud/ownCloud public preview links to the original download
+ * link, which asks the browser to save the file.
+ * @param {string} url
+ * @returns {string}
+ */
+export function getExternalDownloadUrl(url) {
+  if (typeof url !== 'string') {
+    return url;
+  }
+  try {
+    const parsed = new URL(url);
+    const match = parsed.pathname.match(/^(.*\/s\/[^/]+\/)preview\/?$/i);
+    if (match) {
+      parsed.pathname = `${match[1]}download`;
+      return parsed.toString();
+    }
+  } catch (error) {
+    return url;
+  }
+  return url;
+}
+
+
+/**
+ * Returns the direct download URL for uploaded or external media.
+ * @param {object} media
+ * @returns {string|null}
+ */
+export function getMediaDownloadUrl(media) {
+  if (!media) {
+    return null;
+  }
+  if (media.source === 'upload' && media.url) {
+    const separator = media.url.indexOf('?') === -1 ? '?' : '&';
+    return `${media.url}${separator}download=1`;
+  }
+  if (media.source === 'external' && media.externalUrl) {
+    return getExternalDownloadUrl(media.externalUrl);
+  }
+  return media.url || null;
+}
+
+
+/**
+ * Returns a suggested download filename for media.
+ * @param {object} media
+ * @returns {string}
+ */
+export function getMediaDownloadName(media) {
+  if (!media) {
+    return 'media';
+  }
+  if (media.source === 'upload' && media.fileName) {
+    return media.fileName;
+  }
+  return media.fileName || media.title || 'media';
+}
+
+
 export function isDirectMediaUrl(url, type) {
   if (typeof url !== 'string') {
     return false;
   }
   if (type === 'video') {
-    return /\.(mp4|m4v|mov|webm)(?:[?#]|$)/i.test(url);
+    return /\.(mp4|m4v|mov|webm)(?:[?#]|$)/i.test(url) ||
+      CLOUD_SHARE_DOWNLOAD_URL.test(url);
   }
   if (type === 'photo') {
-    return /\.(jpe?g|png|webp|gif)(?:[?#]|$)/i.test(url);
+    return /\.(jpe?g|png|webp|gif)(?:[?#]|$)/i.test(url) ||
+      CLOUD_SHARE_PREVIEW_URL.test(url) ||
+      CLOUD_SHARE_DOWNLOAD_URL.test(url);
   }
   return false;
 }

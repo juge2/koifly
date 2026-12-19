@@ -309,6 +309,19 @@ async function start() {
   });
 
   server.route({
+    method: 'POST',
+    path: '/api/media/external/metadata',
+    options: {
+      auth: 'session',
+      pre: [ checkCsrfToken ],
+      payload: {
+        maxBytes: 262144
+      }
+    },
+    handler: mediaHandler.extractExternalMetadata
+  });
+
+  server.route({
     method: 'PATCH',
     path: '/api/media/{mediaId}',
     options: {
@@ -332,6 +345,15 @@ async function start() {
       }
     },
     handler: mediaHandler.deleteMedia
+  });
+
+  server.route({
+    method: 'GET',
+    path: '/api/media/quota',
+    options: {
+      auth: 'session'
+    },
+    handler: mediaHandler.getMediaQuota
   });
 
   server.route({

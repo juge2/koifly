@@ -4,6 +4,8 @@ import Modal from '../common/modal';
 import {
   formatByteSize,
   formatMediaDate,
+  getMediaDownloadName,
+  getMediaDownloadUrl,
   isDirectMediaUrl
 } from '../../utils/media';
 
@@ -529,6 +531,27 @@ export default class FlightMediaViewer extends React.Component {
     );
   }
 
+  renderDownloadButton() {
+    const { media } = this.props;
+    const downloadUrl = getMediaDownloadUrl(media);
+    if (!downloadUrl) {
+      return null;
+    }
+    const isExternal = media.source === 'external';
+    return (
+      <a
+        className='flight-media-viewer-download-button'
+        href={downloadUrl}
+        download={isExternal ? getMediaDownloadName(media) : (media.fileName || undefined)}
+        target={isExternal ? '_blank' : undefined}
+        rel={isExternal ? 'noopener noreferrer' : undefined}
+        title='Download media'
+      >
+        Download
+      </a>
+    );
+  }
+
   renderFullscreenButton() {
     const isFullscreen = this.state.isFullscreen;
     return (
@@ -548,6 +571,7 @@ export default class FlightMediaViewer extends React.Component {
     return (
       <React.Fragment>
         {this.renderCounter()}
+        {this.renderDownloadButton()}
         {this.renderFullscreenButton()}
       </React.Fragment>
     );
@@ -615,6 +639,7 @@ export default class FlightMediaViewer extends React.Component {
               <div className='flight-media-viewer-toolbar-actions'>
                 {this.renderCounter()}
                 {this.renderInfoPanel()}
+                {this.renderDownloadButton()}
                 {this.renderFullscreenButton()}
               </div>
             </div>

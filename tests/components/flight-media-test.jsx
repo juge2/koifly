@@ -40,9 +40,21 @@ const media = [
 
 
 describe('FlightMediaSection component', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    Sinon.restore();
+  });
 
-  it('renders media cards, quota and linked note chips', () => {
+  const selectFiles = (container, files) => {
+    const input = container.querySelector('.media-upload-input');
+    Object.defineProperty(input, 'files', {
+      configurable: true,
+      value: files
+    });
+    fireEvent.change(input);
+  };
+
+  it('renders media cards with download links and linked note chips', () => {
     const opened = [];
     const notes = {
       version: 1,
@@ -64,14 +76,49 @@ describe('FlightMediaSection component', () => {
     expect(container.querySelector('.flight-media-card-image').getAttribute('src')).to.equal('/api/media/1/file');
     expect(container.querySelector('.flight-media-badge.x-gps')).to.be.ok;
     expect(container.querySelector('.flight-media-badge.x-source').textContent).to.equal('External');
-    expect(container.querySelector('[data-testid=media-quota]').textContent)
-      .to.contain(formatByteSize(1024));
+    expect(container.querySelector('[data-testid=media-quota]')).to.equal(null);
+    const download = container.querySelector('.flight-media-card-download');
+    expect(download.getAttribute('href')).to.equal('/api/media/1/file?download=1');
+    expect(download.textContent).to.equal('Download');
     expect(container.querySelector('.flight-media-linked-note').textContent).to.contain('Note 1');
     expect(container.querySelector('.flight-media .media-upload-input')).to.be.ok;
     expect(container.querySelector('.flight-media-add-link')).to.be.ok;
 
     fireEvent.click(container.querySelector('.flight-media-card-preview'));
     expect(opened).to.deep.equal([ 1 ]);
+  });
+
+  it('shows quota on a flight only while media is uploading or uploaded', async () => {
+    let resolveUpload;
+    const uploadStub = Sinon.stub(mediaService, 'uploadFile').returns(new Promise(resolve => {
+      resolveUpload = resolve;
+    }));
+    const { container } = render(
+      <FlightMediaSection
+        flightId={5}
+        canEdit={true}
+        media={media}
+        quota={{ usedBytes: 1024, quotaBytes: 2048, remainingBytes: 1024 }}
+      />
+    );
+
+    expect(container.querySelector('[data-testid=media-quota]')).to.equal(null);
+
+    selectFiles(container, [ { name: 'new-photo.jpg', size: 1024, type: 'image/jpeg' } ]);
+    expect(uploadStub.calledOnce).to.be.true;
+    expect(container.querySelector('[data-testid=media-quota]').textContent)
+      .to.contain(formatByteSize(1024));
+
+    resolveUpload({
+      media: { id: 9, title: 'new-photo.jpg', type: 'photo' },
+      quota: { usedBytes: 2048, quotaBytes: 2048, remainingBytes: 0 }
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(container.querySelector('[data-testid=media-quota]').textContent)
+      .to.contain(formatByteSize(2048));
+
+    fireEvent.click(container.querySelector('.media-upload-item-action'));
+    expect(container.querySelector('[data-testid=media-quota]')).to.equal(null);
   });
 
   it('hides editing actions and upload controls for read-only flights', () => {
@@ -83,6 +130,7 @@ describe('FlightMediaSection component', () => {
     expect(container.querySelector('.flight-media-add-link')).to.equal(null);
     expect(container.querySelector('.flight-media-card-action')).to.equal(null);
     expect(container.querySelectorAll('.flight-media-card')).to.have.length(2);
+    expect(container.querySelector('.flight-media-card-download')).to.be.ok;
   });
 });
 
@@ -235,8 +283,23 @@ describe('LocationPickerMap component', () => {
     );
     expect(facade.movePickerMarker.lastCall.args[0]).to.deep.equal({ lat: 48.5, lng: 11.5 });
 
-    fireEvent.click(container.querySelector('.location-picker-center-start'));
+    rerender(
+      <LocationPickerMap
+        lat='47.56'
+        lng='10.7742'
+        markerId={7}
+        startCenter={{ lat: 48.1, lng: 11.2 }}
+        onChange={coords => changes.push(coords)}
+      />
+    );
+    expect(facade.movePickerMarker.lastCall.args[0]).to.deep.equal({ lat: 47.56, lng: 10.7742 });
     expect(facade.recenterMap.firstCall.args).to.deep.equal([
+      { lat: 47.56, lng: 10.7742 },
+      13
+    ]);
+
+    fireEvent.click(container.querySelector('.location-picker-center-start'));
+    expect(facade.recenterMap.lastCall.args).to.deep.equal([
       { lat: 48.1, lng: 11.2 },
       13
     ]);
@@ -342,6 +405,161 @@ describe('FlightMediaModal date/time proposal', () => {
       .to.equal('2026-01-02T09:30');
     expect(container.querySelector('.flight-media-modal-suggestion')).to.equal(null);
     expect(facade.createMap.firstCall.args[1]).to.deep.equal({ lat: 48.18, lng: 11.5 });
+  });
+
+  it('automatically extracts capture time and GPS from an external photo link', async () => {
+    const facade = {
+      createMap: Sinon.spy(),
+      createLocationPicker: Sinon.spy(),
+      movePickerMarker: Sinon.spy(),
+      recenterMap: Sinon.spy(),
+      destroyMap: Sinon.spy()
+    };
+    Sinon.stub(MapFacade, 'createPromise').resolves(facade);
+    const extractStub = Sinon.stub(mediaService, 'extractExternalMetadata').resolves({
+      metadata: {
+        takenAt: '2024-07-31T12:57:26.000Z',
+        gpsLat: 47.56,
+        gpsLng: 10.7742,
+        gpsAltitude: 2043,
+        orientation: 6
+      }
+    });
+    const { container } = render(
+      <FlightMediaModal
+        mode='external'
+        onClose={() => {}}
+        onSave={() => Promise.resolve()}
+      />
+    );
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    fireEvent.change(container.querySelector('#flight-media-external-url'), {
+      target: { value: 'https://cloud.example.com/s/abc123/preview' }
+    });
+    expect(extractStub.called).to.equal(false);
+
+    await new Promise(resolve => setTimeout(resolve, 650));
+
+    expect(extractStub.calledOnceWith('https://cloud.example.com/s/abc123/preview')).to.be.true;
+    const expectedDate = new Date('2024-07-31T12:57:26.000Z');
+    const pad = number => String(number).padStart(2, '0');
+    expect(container.querySelector('#flight-media-taken-at').value).to.equal(
+      `${expectedDate.getFullYear()}-${pad(expectedDate.getMonth() + 1)}-` +
+      `${pad(expectedDate.getDate())}T${pad(expectedDate.getHours())}:` +
+      `${pad(expectedDate.getMinutes())}`
+    );
+    expect(container.querySelector('#flight-media-lat').value).to.equal('47.56');
+    expect(container.querySelector('#flight-media-lng').value).to.equal('10.7742');
+    expect(container.querySelector('#flight-media-alt').value).to.equal('2043');
+    expect(container.querySelector('.flight-media-modal-extract-message').textContent)
+      .to.contain('EXIF extracted');
+    expect(facade.movePickerMarker.lastCall.args[0]).to.deep.equal({
+      lat: 47.56,
+      lng: 10.7742
+    });
+    expect(facade.recenterMap.lastCall.args[0]).to.deep.equal({
+      lat: 47.56,
+      lng: 10.7742
+    });
+  });
+
+  it('reports when the external link has no EXIF or metadata is unavailable', async () => {
+    const facade = {
+      createMap: Sinon.spy(),
+      createLocationPicker: Sinon.spy(),
+      movePickerMarker: Sinon.spy(),
+      recenterMap: Sinon.spy(),
+      destroyMap: Sinon.spy()
+    };
+    Sinon.stub(MapFacade, 'createPromise').resolves(facade);
+    const extractStub = Sinon.stub(mediaService, 'extractExternalMetadata').resolves({
+      metadata: {
+        takenAt: null,
+        gpsLat: null,
+        gpsLng: null,
+        gpsAltitude: null,
+        orientation: null
+      }
+    });
+    const { container } = render(
+      <FlightMediaModal
+        mode='external'
+        onClose={() => {}}
+        onSave={() => Promise.resolve()}
+      />
+    );
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    fireEvent.change(container.querySelector('#flight-media-external-url'), {
+      target: { value: 'https://cloud.example.com/s/abc123/preview' }
+    });
+    await new Promise(resolve => setTimeout(resolve, 650));
+
+    expect(container.querySelector('.flight-media-modal-extract-message').textContent)
+      .to.contain('No EXIF metadata');
+
+    extractStub.rejects(new Error('Could not read EXIF metadata'));
+    fireEvent.change(container.querySelector('#flight-media-external-url'), {
+      target: { value: 'https://example.com/page' }
+    });
+    await new Promise(resolve => setTimeout(resolve, 650));
+
+    expect(container.querySelector('.flight-media-modal-extract-message').textContent)
+      .to.contain('not available');
+  });
+
+  it('shows an instant preview for external photo links and falls back on error', async () => {
+    const facade = {
+      createMap: Sinon.spy(),
+      createLocationPicker: Sinon.spy(),
+      movePickerMarker: Sinon.spy(),
+      recenterMap: Sinon.spy(),
+      destroyMap: Sinon.spy()
+    };
+    Sinon.stub(MapFacade, 'createPromise').resolves(facade);
+    Sinon.stub(mediaService, 'extractExternalMetadata').resolves({
+      metadata: {
+        takenAt: null,
+        gpsLat: null,
+        gpsLng: null,
+        gpsAltitude: null,
+        orientation: null
+      }
+    });
+    const { container } = render(
+      <FlightMediaModal
+        mode='external'
+        onClose={() => {}}
+        onSave={() => Promise.resolve()}
+      />
+    );
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const url = 'https://cloud.example.com/s/abc123/preview';
+    fireEvent.change(container.querySelector('#flight-media-external-url'), {
+      target: { value: url }
+    });
+    const image = container.querySelector('.flight-media-modal-preview-image');
+    expect(image).to.be.ok;
+    expect(image.getAttribute('src')).to.equal(url);
+
+    fireEvent.error(image);
+    expect(container.querySelector('.flight-media-modal-preview-image')).to.equal(null);
+    expect(container.querySelector('.flight-media-modal-preview-fallback').textContent)
+      .to.contain('Preview not available');
+
+    fireEvent.change(container.querySelector('#flight-media-external-url'), {
+      target: { value: 'https://cloud.example.com/s/newtoken/preview' }
+    });
+    expect(container.querySelector('.flight-media-modal-preview-image').getAttribute('src'))
+      .to.equal('https://cloud.example.com/s/newtoken/preview');
+
+    fireEvent.change(container.querySelector('#flight-media-type'), {
+      target: { value: 'video' }
+    });
+    expect(container.querySelector('.flight-media-modal-preview')).to.equal(null);
+    expect(container.querySelector('.flight-media-modal-extract-message')).to.equal(null);
   });
 
   it('updates coordinates when a map point is picked', async () => {

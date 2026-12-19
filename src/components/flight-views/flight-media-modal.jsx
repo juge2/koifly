@@ -3,9 +3,11 @@ import { func, object, oneOf, string } from 'prop-types';
 import Button from '../common/buttons/button';
 import LocationPickerMap from '../common/maps/location-picker-map';
 import Modal from '../common/modal';
+import mediaService from '../../services/media-service';
 import {
   MEDIA_TYPES,
-  buildFlightDateTimeLocal
+  buildFlightDateTimeLocal,
+  normalizeExternalMediaUrl
 } from '../../utils/media';
 
 require('./flight-media.less');
@@ -44,6 +46,9 @@ function numberOrEmpty(value) {
 }
 
 
+const EXTRACT_DEBOUNCE_MS = 450;
+
+
 export default class FlightMediaModal extends React.Component {
   constructor(props) {
     super(props);
@@ -66,13 +71,40 @@ export default class FlightMediaModal extends React.Component {
       gpsAltitude: numberOrEmpty(media.gpsAltitude),
       takenAt: initialTakenAt || (shouldProposeFlightTime ? flightTakenAt : ''),
       isTakenAtProposed: shouldProposeFlightTime,
+      previewFailed: false,
+      extractMessage: null,
       isSaving: false,
       error: null
     };
 
+    this.extractTimer = null;
+    this.extractRequestId = 0;
+    this.isUnmounted = false;
     this.handleFieldChange = this.handleFieldChange.bind(this);
     this.handleMapPick = this.handleMapPick.bind(this);
     this.handleSave = this.handleSave.bind(this);
+  }
+
+  componentDidMount() {
+    if (!this.isExternalMode() || this.state.type !== 'photo') {
+      return;
+    }
+    const externalUrl = normalizeExternalMediaUrl(this.state.externalUrl);
+    if (!externalUrl) {
+      return;
+    }
+    const hasTakenAt = Boolean(this.state.takenAt);
+    const hasGps = Boolean(
+      this.state.gpsLat.trim() && this.state.gpsLng.trim()
+    );
+    if (!hasTakenAt && !hasGps) {
+      this.scheduleExtraction(externalUrl);
+    }
+  }
+
+  componentWillUnmount() {
+    this.isUnmounted = true;
+    this.invalidateExtraction();
   }
 
   handleFieldChange(event) {
@@ -80,6 +112,20 @@ export default class FlightMediaModal extends React.Component {
     const changes = { [name]: event.target.value };
     if (name === 'takenAt') {
       changes.isTakenAtProposed = false;
+    }
+    if (name === 'externalUrl' || name === 'type') {
+      if (name === 'externalUrl') {
+        changes.previewFailed = false;
+      }
+      this.invalidateExtraction();
+      this.setState(changes, () => {
+        if (this.isExternalMode() && this.state.type === 'photo') {
+          this.scheduleExtraction(this.state.externalUrl);
+        } else {
+          this.setState({ extractMessage: null });
+        }
+      });
+      return;
     }
     this.setState(changes);
   }
@@ -151,9 +197,79 @@ export default class FlightMediaModal extends React.Component {
       });
   }
 
+  isExternalMode() {
+    const { media, mode } = this.props;
+    return mode === 'external' || Boolean(media && media.source === 'external');
+  }
+
+  invalidateExtraction() {
+    if (this.extractTimer) {
+      clearTimeout(this.extractTimer);
+      this.extractTimer = null;
+    }
+    this.extractRequestId += 1;
+  }
+
+  scheduleExtraction(rawUrl) {
+    this.invalidateExtraction();
+    const externalUrl = normalizeExternalMediaUrl(rawUrl);
+    this.setState({ extractMessage: null });
+    if (!externalUrl) {
+      return;
+    }
+    this.extractTimer = setTimeout(() => {
+      this.extractTimer = null;
+      this.extractMetadataForUrl(externalUrl);
+    }, EXTRACT_DEBOUNCE_MS);
+  }
+
+  extractMetadataForUrl(externalUrl) {
+    const requestId = ++this.extractRequestId;
+    this.setState({ extractMessage: 'Reading EXIF from link...' });
+    Promise
+      .resolve(mediaService.extractExternalMetadata(externalUrl))
+      .then(response => {
+        if (this.isUnmounted || requestId !== this.extractRequestId) {
+          return;
+        }
+        const metadata = response && response.metadata ? response.metadata : {};
+        const changes = {};
+        const found = [];
+
+        if (metadata.takenAt) {
+          changes.takenAt = toDateTimeLocal(metadata.takenAt);
+          changes.isTakenAtProposed = false;
+          found.push('capture time');
+        }
+        if (metadata.gpsLat !== null && metadata.gpsLat !== undefined &&
+          metadata.gpsLng !== null && metadata.gpsLng !== undefined
+        ) {
+          changes.gpsLat = String(metadata.gpsLat);
+          changes.gpsLng = String(metadata.gpsLng);
+          if (metadata.gpsAltitude !== null && metadata.gpsAltitude !== undefined) {
+            changes.gpsAltitude = String(metadata.gpsAltitude);
+          }
+          found.push('GPS position');
+        }
+
+        changes.extractMessage = found.length
+          ? `EXIF extracted: ${found.join(', ')}. Save to keep these values.`
+          : 'No EXIF metadata found in the linked file.';
+        this.setState(changes);
+      })
+      .catch(() => {
+        if (this.isUnmounted || requestId !== this.extractRequestId) {
+          return;
+        }
+        this.setState({
+          extractMessage: 'EXIF metadata is not available from this link.'
+        });
+      });
+  }
+
   render() {
     const { media, mode } = this.props;
-    const isExternal = mode === 'external' || Boolean(media && media.source === 'external');
+    const isExternal = this.isExternalMode();
     const modalTitle = mode === 'external'
       ? 'Add external media link'
       : 'Edit media';
@@ -167,9 +283,17 @@ export default class FlightMediaModal extends React.Component {
       gpsAltitude,
       takenAt,
       isTakenAtProposed,
+      previewFailed,
+      extractMessage,
       isSaving,
       error
     } = this.state;
+    const trimmedExternalUrl = isExternal ? externalUrl.trim() : '';
+    const showPreview = Boolean(
+      isExternal &&
+      type === 'photo' &&
+      normalizeExternalMediaUrl(trimmedExternalUrl)
+    );
 
     return (
       <Modal title={modalTitle} onClose={this.props.onClose}>
@@ -193,6 +317,31 @@ export default class FlightMediaModal extends React.Component {
               <span className='flight-media-modal-hint'>
                 Use a public/shared link. Links do not count against disk quota.
               </span>
+            </div>
+          )}
+
+          {showPreview && (
+            <div className='flight-media-modal-preview'>
+              {previewFailed ? (
+                <span className='flight-media-modal-preview-fallback'>
+                  Preview not available for this link.
+                </span>
+              ) : (
+                <img
+                  key={trimmedExternalUrl}
+                  className='flight-media-modal-preview-image'
+                  src={trimmedExternalUrl}
+                  alt=''
+                  referrerPolicy='no-referrer'
+                  onError={() => this.setState({ previewFailed: true })}
+                />
+              )}
+            </div>
+          )}
+
+          {isExternal && type === 'photo' && extractMessage && (
+            <div className='flight-media-modal-extract-message' role='status'>
+              {extractMessage}
             </div>
           )}
 

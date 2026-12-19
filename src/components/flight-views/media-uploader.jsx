@@ -20,6 +20,7 @@ export default class MediaUploader extends React.Component {
     this.activeId = null;
     this.nextId = 1;
     this.mounted = false;
+    this.hasQueuedItems = false;
     this.retryTimers = {};
     this.removeTimers = {};
 
@@ -76,6 +77,13 @@ export default class MediaUploader extends React.Component {
     this.items = items;
     if (this.mounted) {
       this.setState({ queue: items.slice() });
+    }
+    const hasQueuedItems = items.length > 0;
+    if (hasQueuedItems !== this.hasQueuedItems) {
+      this.hasQueuedItems = hasQueuedItems;
+      if (this.props.onQueueChange) {
+        this.props.onQueueChange(hasQueuedItems);
+      }
     }
   }
 
@@ -234,6 +242,7 @@ MediaUploader.defaultProps = {
   isCompact: false,
   isDisabled: false,
   label: 'Upload media',
+  onQueueChange: null,
   onUploaded: null
 };
 
@@ -242,5 +251,6 @@ MediaUploader.propTypes = {
   isCompact: bool,
   isDisabled: bool,
   label: string,
+  onQueueChange: func,
   onUploaded: func
 };

@@ -44,6 +44,7 @@ export default class LocationPickerMap extends React.Component {
     this.mapEl = null;
     this.mapFacade = null;
     this.unmounted = false;
+    this.skipNextRecenter = false;
 
     this.setMapRef = this.setMapRef.bind(this);
     this.handleMapChange = this.handleMapChange.bind(this);
@@ -95,6 +96,11 @@ export default class LocationPickerMap extends React.Component {
     if (this.mapFacade.movePickerMarker) {
       this.mapFacade.movePickerMarker(nextPosition);
     }
+    const skipRecenter = this.skipNextRecenter;
+    this.skipNextRecenter = false;
+    if (nextPosition && !skipRecenter && this.mapFacade.recenterMap) {
+      this.mapFacade.recenterMap(nextPosition, mapConstants.ZOOM_LEVEL.track);
+    }
   }
 
   componentWillUnmount() {
@@ -109,6 +115,7 @@ export default class LocationPickerMap extends React.Component {
     if (!coords) {
       return;
     }
+    this.skipNextRecenter = true;
     this.props.onChange({
       lat: roundCoordinate(coords.lat),
       lng: roundCoordinate(coords.lng)
