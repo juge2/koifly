@@ -317,14 +317,18 @@ export default class FlightXcAnalysis extends React.Component {
   }
 
   renderContent() {
-    const { profiles, isLoading, error } = this.props;
+    const { profiles, isLoading, isCalculating, error } = this.props;
 
     if (error) {
       return <div className='flight-xc-message'>XC score is not available for this flight.</div>;
     }
 
-    if (isLoading || !profiles || !profiles.length) {
+    if (isLoading || isCalculating) {
       return <div className='flight-xc-message'>Calculating XC scores…</div>;
+    }
+
+    if (!profiles || !profiles.length) {
+      return <div className='flight-xc-message'>XC score is not available for this flight.</div>;
     }
 
     return (
@@ -358,6 +362,7 @@ export default class FlightXcAnalysis extends React.Component {
 
 FlightXcAnalysis.defaultProps = {
   error: null,
+  isCalculating: false,
   isLoading: false,
   profiles: null,
   sectionProps: null,
@@ -366,6 +371,7 @@ FlightXcAnalysis.defaultProps = {
 
 FlightXcAnalysis.propTypes = {
   error: object,
+  isCalculating: bool,
   isLoading: bool,
   onSelectProfile: func.isRequired,
   profiles: arrayOf(object),

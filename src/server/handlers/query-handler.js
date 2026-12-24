@@ -11,14 +11,17 @@ import KoiflyError from '../../errors/error';
 import normalizeError from '../../errors/normalize-error';
 import { normalizeLastModified, parseLastModifiedQuery } from '../helpers/last-modified';
 import recalculatePilotMetrics from '../helpers/recalculate-pilot-metrics';
-import recalculateSiteFlights from '../helpers/recalculate-site-flights';
+import {
+  clearSiteFlightsXcMetrics,
+  scheduleSiteFlightsRecalculation
+} from '../helpers/recalculate-site-flights';
+import { scheduleFlightXcScoring } from '../helpers/xc-scoring-queue';
 import Sequelize from 'sequelize';
 import Flight from '../../orm/models/flights';
 import Glider from '../../orm/models/gliders';
 import GliderInspection from '../../orm/models/glider-inspections';
 import Pilot from '../../orm/models/pilots';
 import Site from '../../orm/models/sites';
-import xcScoringService from '../../services/xc-scoring-service';
 import { normalizeTags, validateTags } from '../../utils/tags';
 import { serializeNotes, validateNotes } from '../../utils/flight-notes';
 
@@ -121,6 +124,47 @@ function normalizeValidatedTags(value) {
 
 
 /**
+ * Clears IGC-derived metrics when the track is removed.
+ * @param {object} data - flight fields, modified in place
+ */
+function clearDerivedFlightMetrics(data) {
+  data.groundDistance = null;
+  data.averageGroundSpeed = null;
+  data.altitudeGain = null;
+  data.towClimb = null;
+  data.towTime = null;
+  data.circleCount = null;
+  data.leftCircleCount = null;
+  data.rightCircleCount = null;
+  data.flatCircleCount = null;
+  data.thermalCircleCount = null;
+  data.downCircleCount = null;
+  data.spiralCircleCount = null;
+  data.thermalEventCount = null;
+  data.thermalGainAvg = null;
+  data.thermalGainMax = null;
+  clearXcMetrics(data);
+  data.terrainProfile = null;
+  data.altitudeAboveGround = null;
+}
+
+
+/**
+ * Puts XC columns back into the "not calculated yet" state.
+ * @param {object} data - flight fields, modified in place
+ */
+function clearXcMetrics(data) {
+  data.xcDistance = null;
+  data.xcCategory = null;
+  data.xcScoreXcontest = null;
+  data.xcScoreDhvxc = null;
+  data.xcScoreOlcphg = null;
+  data.xcScoreFfvl = null;
+  data.xcResults = null;
+}
+
+
+/**
  * @param {object} data
  * @param {object} pilot - sequelize pilot instance
  * @returns {Promise.<flight>} - sequelize flight instance
@@ -153,6 +197,8 @@ function saveFlight(data, pilot) {
     notes = serializeNotes(data.notes);
   }
 
+  const hasIgcField = data.igc !== undefined;
+
   // Make sure that we updating the information that user is allowed to update
   data = {
     id: data.id,
@@ -172,14 +218,109 @@ function saveFlight(data, pilot) {
     igcFileName: data.igcFileName
   };
 
-  return addFlightMetrics(data, pilot)
-    .then(() => upsertFlight(data, pilot.id))
+  return findFlightForUpdate(data, pilot.id)
+    .then(existingFlight => {
+      const isNew = !existingFlight;
+      const previousIgc = existingFlight ? existingFlight.igc : null;
+      const nextIgc = hasIgcField ? data.igc : previousIgc;
+      const igcChanged = hasIgcField && data.igc !== previousIgc;
+      const previousSiteId = existingFlight ? existingFlight.siteId : null;
+      const nextSiteId = data.siteId !== undefined ? data.siteId : previousSiteId;
+
+      return getSiteLaunchTypePair(previousSiteId, nextSiteId)
+        .then(([previousLaunchType, nextLaunchType]) => {
+          const launchTypeChanged = Boolean(existingFlight && previousLaunchType !== nextLaunchType);
+
+          if (hasIgcField && data.igc === null) {
+            clearDerivedFlightMetrics(data);
+          } else {
+            if (igcChanged) {
+              // A changed track invalidates cached terrain and XC results.
+              data.terrainProfile = null;
+              data.altitudeAboveGround = null;
+              clearXcMetrics(data);
+            } else if (launchTypeChanged) {
+              clearXcMetrics(data);
+            }
+
+            if (typeof nextIgc === 'string' && nextIgc &&
+              (isNew || igcChanged || launchTypeChanged)
+            ) {
+              try {
+                Object.assign(data, getFlightMetrics(nextIgc, {
+                  altitudeUnit: pilot.altitudeUnit,
+                  launchType: nextLaunchType,
+                  excludeTowClimb: pilot.excludeTowClimb
+                }));
+              } catch (error) {
+                // Keep existing metrics if the IGC file can't be parsed.
+              }
+            }
+          }
+
+          const shouldScheduleScoring = typeof nextIgc === 'string' && Boolean(nextIgc) && (
+            isNew ||
+            igcChanged ||
+            launchTypeChanged ||
+            !(existingFlight && existingFlight.xcResults)
+          );
+
+          return saveFlightRecord(data, existingFlight, pilot.id)
+            .then(flight => {
+              // Terrain profiles need external elevation lookups, so don't make
+              // the save wait for them. Compute in the background.
+              ensureTerrainProfile(flight).catch(() => {});
+
+              if (shouldScheduleScoring) {
+                scheduleFlightXcScoring({
+                  flightId: flight.id,
+                  pilotId: flight.pilotId || pilot.id,
+                  igc: nextIgc,
+                  launchType: nextLaunchType
+                });
+              }
+
+              return flight;
+            });
+        });
+    });
+}
+
+
+/**
+ * @param {object} data
+ * @param {number} pilotId
+ * @returns {Promise.<flight|null>}
+ */
+function findFlightForUpdate(data, pilotId) {
+  if (!data.id) {
+    return Promise.resolve(null);
+  }
+
+  return Flight
+    .findOne({ where: { id: data.id, pilotId: pilotId } })
     .then(flight => {
-      // Terrain profiles need external elevation lookups, so don't make the
-      // save wait for them. Compute in the background and cache in the record.
-      ensureTerrainProfile(flight).catch(() => {});
+      if (!flight || flight.id.toString() !== data.id.toString()) {
+        throw new KoiflyError(errorTypes.RECORD_NOT_FOUND);
+      }
       return flight;
     });
+}
+
+
+/**
+ * @param {object} data - flight fields
+ * @param {object|null} existingFlight
+ * @param {number} pilotId
+ * @returns {Promise.<flight>} - sequelize flight instance
+ */
+function saveFlightRecord(data, existingFlight, pilotId) {
+  if (existingFlight) {
+    return existingFlight.update(data);
+  }
+
+  data.pilotId = pilotId;
+  return Flight.create(data);
 }
 
 
@@ -216,68 +357,6 @@ function upsertFlight(data, pilotId, options = {}) {
 
 
 /**
- * Adds IGC-derived metrics to the flight data.
- * Keeps existing metrics when the IGC can't be parsed.
- * @param {object} data - flight fields, modified in place
- * @param {object} pilot - sequelize pilot instance
- * @returns {Promise}
- */
-function addFlightMetrics(data, pilot) {
-  // null means the IGC file was removed, undefined means it was not loaded.
-  if (data.igc === null) {
-    data.groundDistance = null;
-    data.averageGroundSpeed = null;
-    data.altitudeGain = null;
-    data.towClimb = null;
-    data.towTime = null;
-    data.circleCount = null;
-    data.leftCircleCount = null;
-    data.rightCircleCount = null;
-    data.flatCircleCount = null;
-    data.thermalCircleCount = null;
-    data.downCircleCount = null;
-    data.spiralCircleCount = null;
-    data.thermalEventCount = null;
-    data.thermalGainAvg = null;
-    data.thermalGainMax = null;
-    data.xcDistance = null;
-    data.xcCategory = null;
-    data.xcScoreXcontest = null;
-    data.xcScoreDhvxc = null;
-    data.xcScoreOlcphg = null;
-    data.xcScoreFfvl = null;
-    data.xcResults = null;
-    data.terrainProfile = null;
-    data.altitudeAboveGround = null;
-    return Promise.resolve();
-  }
-
-  if (!data.igc) {
-    return Promise.resolve();
-  }
-
-  return getSiteLaunchType(data.siteId)
-    .then(launchType => {
-      try {
-        Object.assign(data, getFlightMetrics(data.igc, {
-          altitudeUnit: pilot.altitudeUnit,
-          launchType,
-          excludeTowClimb: pilot.excludeTowClimb
-        }));
-      } catch (error) {
-        // Keep existing metrics if the IGC file can't be parsed.
-      }
-
-      try {
-        Object.assign(data, xcScoringService.getMetricsForIgc(data.igc, { launchType }));
-      } catch (error) {
-        // Keep existing XC metrics if the IGC file can't be scored.
-      }
-    });
-}
-
-
-/**
  * @param {number|null} siteId
  * @returns {Promise<string>} - site launch type or 'foot' if unknown
  */
@@ -289,6 +368,22 @@ function getSiteLaunchType(siteId) {
   return Site
     .findByPk(siteId, { attributes: [ 'launchType' ] })
     .then(site => (site && site.launchType) ? site.launchType : 'foot');
+}
+
+
+/**
+ * @param {number|null} previousSiteId
+ * @param {number|null} nextSiteId
+ * @returns {Promise<Array<string>>} - previous and next launch types
+ */
+function getSiteLaunchTypePair(previousSiteId, nextSiteId) {
+  if (String(previousSiteId || '') === String(nextSiteId || '')) {
+    return getSiteLaunchType(nextSiteId).then(launchType => [launchType, launchType]);
+  }
+  return Promise.all([
+    getSiteLaunchType(previousSiteId),
+    getSiteLaunchType(nextSiteId)
+  ]);
 }
 
 
@@ -347,22 +442,35 @@ function saveSite(data, pilotId) {
         return site
           .update(data, { transaction: t })
           .then(updatedSite => {
-            if (!isDelete && updatedSite.launchType !== previousLaunchType) {
-              return recalculateSiteFlights(updatedSite.id, { transaction: t })
-                .then(() => updatedSite);
+            const launchTypeChanged = !isDelete &&
+              updatedSite.launchType !== previousLaunchType;
+
+            if (!launchTypeChanged) {
+              return { site: updatedSite, launchTypeChanged: false };
             }
-            return updatedSite;
+
+            return clearSiteFlightsXcMetrics(updatedSite.id, { transaction: t })
+              .then(() => ({ site: updatedSite, launchTypeChanged: true }));
           });
       })
-      .then(site => {
+      .then(result => {
+        const site = result.site;
         if (!site.see) {
           return Flight.update(
             { siteId: null },
             { where: { siteId: site.id }, transaction: t }
-          );
+          )
+            .then(() => result);
         }
+        return result;
       });
-  });
+  })
+    .then(result => {
+      if (result && result.launchTypeChanged) {
+        scheduleSiteFlightsRecalculation(result.site.id);
+      }
+      return result ? result.site : null;
+    });
 }
 
 

@@ -192,4 +192,21 @@ describe('xcScoringService', () => {
     expect(metrics.xcScoreFfvl).to.equal(byId.ffvl.score);
     expect(JSON.parse(metrics.xcResults)).to.deep.equal(scores);
   });
+
+  it('stores null instead of zero for unscored profiles', () => {
+    const metrics = xcScoringService.getStoredMetrics([
+      { id: 'xcontest', score: null, distanceMeters: null, categoryName: null },
+      { id: 'dhvxc', score: null },
+      { id: 'olcphg', score: null },
+      { id: 'ffvl', score: null }
+    ]);
+
+    expect(metrics.xcDistance).to.equal(null);
+    expect(metrics.xcCategory).to.equal(null);
+    expect(metrics.xcScoreXcontest).to.equal(null);
+    expect(metrics.xcScoreDhvxc).to.equal(null);
+    expect(metrics.xcScoreOlcphg).to.equal(null);
+    expect(metrics.xcScoreFfvl).to.equal(null);
+  });
+
 });

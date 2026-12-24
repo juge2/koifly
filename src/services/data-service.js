@@ -190,11 +190,14 @@ DataService.prototype.updateFlightListSummary = function(flightId, summary) {
  * Fetches XC scores and optimized routes for a flight. Results are cached per
  * flight so switching profiles does not trigger another request.
  * @param {string|number} flightId
- * @returns {Promise.<object[]>} - profile scores
+ * @returns {Promise.<{profiles: object[]|null, calculating: boolean}>}
  */
 DataService.prototype.fetchFlightXcScores = function(flightId) {
   if (this.xcScoreCache[flightId]) {
-    return Promise.resolve(this.xcScoreCache[flightId]);
+    return Promise.resolve({
+      profiles: this.xcScoreCache[flightId],
+      calculating: false
+    });
   }
 
   if (this.pendingXcFetches[flightId]) {
@@ -209,8 +212,11 @@ DataService.prototype.fetchFlightXcScores = function(flightId) {
     })
     .then(serverResponse => {
       delete this.pendingXcFetches[flightId];
-      this.xcScoreCache[flightId] = serverResponse.profiles;
-      return serverResponse.profiles;
+      const profiles = serverResponse ? serverResponse.profiles : null;
+      if (profiles !== null && profiles !== undefined) {
+        this.xcScoreCache[flightId] = profiles;
+      }
+      return serverResponse;
     })
     .catch(error => {
       delete this.pendingXcFetches[flightId];

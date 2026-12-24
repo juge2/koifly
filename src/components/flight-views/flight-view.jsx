@@ -63,6 +63,8 @@ require('./flight-view.less');
 
 const TERRAIN_POLL_INTERVAL_MS = 5000;
 const TERRAIN_POLL_MAX_DURATION_MS = 5 * 60 * 1000;
+const XC_POLL_INTERVAL_MS = 2000;
+const XC_POLL_MAX_DURATION_MS = 90 * 1000;
 
 
 export default class FlightView extends React.Component {
@@ -74,6 +76,7 @@ export default class FlightView extends React.Component {
       selectedThermalIndex: null,
       xcProfiles: null,
       xcLoading: false,
+      xcCalculating: false,
       xcError: null,
       selectedXcProfileId: 'xcontest',
       isXcVisible: true,
@@ -97,12 +100,15 @@ export default class FlightView extends React.Component {
     this.terrainPollStartedAt = null;
     this.terrainPollFlightId = null;
     this.terrainPollGaveUpFor = null;
+    this.xcPollTimer = null;
+    this.xcPollStartedAt = null;
     this.mediaLoadedFor = null;
     this.mediaPointsMedia = null;
     this.mediaPointsCache = [];
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.pollTerrainProfile = this.pollTerrainProfile.bind(this);
+    this.pollXcScores = this.pollXcScores.bind(this);
     this.handleEditItem = this.handleEditItem.bind(this);
     this.handleDownloadIGC = this.handleDownloadIGC.bind(this);
     this.handleGoToPrev = this.handleGoToPrev.bind(this);
@@ -140,12 +146,15 @@ export default class FlightView extends React.Component {
   componentDidUpdate(prevProps) {
     if (prevProps.match.params.id !== this.props.match.params.id) {
       this.stopTerrainPolling();
+      this.stopXcPolling();
+      this.xcLoadedFor = null;
       this.handleStoreModified();
     }
   }
 
   componentWillUnmount() {
     this.stopTerrainPolling();
+    this.stopXcPolling();
   }
 
   /**
@@ -683,35 +692,100 @@ export default class FlightView extends React.Component {
     this.terrainPollFlightId = null;
   }
 
+  stopXcPolling() {
+    if (this.xcPollTimer) {
+      clearInterval(this.xcPollTimer);
+      this.xcPollTimer = null;
+    }
+  }
+
+  startXcPolling(flightId) {
+    if (this.xcPollTimer) {
+      return;
+    }
+    this.xcPollStartedAt = Date.now();
+    this.xcPollTimer = setInterval(() => this.pollXcScores(flightId), XC_POLL_INTERVAL_MS);
+  }
+
+  applyXcResponse(flightId, response) {
+    if (this.xcLoadedFor !== flightId) {
+      return;
+    }
+
+    const profiles = response && response.profiles !== undefined ? response.profiles : null;
+    if (profiles !== null) {
+      this.stopXcPolling();
+      const selectedProfile = (profiles || []).find(({ id }) => id === 'xcontest') || (profiles || [])[0];
+      this.setState({
+        xcProfiles: profiles,
+        xcLoading: false,
+        xcCalculating: false,
+        xcError: null,
+        selectedXcProfileId: selectedProfile ? selectedProfile.id : null
+      });
+      return;
+    }
+
+    const calculating = Boolean(response && response.calculating);
+    this.setState({
+      xcProfiles: null,
+      xcLoading: false,
+      xcCalculating: calculating,
+      xcError: null
+    });
+    if (calculating) {
+      this.startXcPolling(flightId);
+    } else {
+      this.stopXcPolling();
+    }
+  }
+
+  pollXcScores(flightId) {
+    if (this.xcLoadedFor !== flightId ||
+      Date.now() - this.xcPollStartedAt > XC_POLL_MAX_DURATION_MS
+    ) {
+      this.stopXcPolling();
+      if (this.xcLoadedFor === flightId) {
+        this.setState({ xcCalculating: false });
+      }
+      return;
+    }
+
+    dataService
+      .fetchFlightXcScores(flightId)
+      .then(response => this.applyXcResponse(flightId, response))
+      .catch(error => {
+        if (this.xcLoadedFor !== flightId) {
+          return;
+        }
+        this.stopXcPolling();
+        this.setState({
+          xcProfiles: null,
+          xcLoading: false,
+          xcCalculating: false,
+          xcError: error
+        });
+      });
+  }
+
   loadXcScores(flightId) {
     if (this.xcLoadedFor === flightId) {
       return;
     }
 
+    this.stopXcPolling();
     this.xcLoadedFor = flightId;
     this.setState({
       xcProfiles: null,
       xcLoading: true,
+      xcCalculating: false,
       xcError: null,
       selectedXcProfileId: 'xcontest'
     });
 
     dataService
       .fetchFlightXcScores(flightId)
-      .then(profiles => {
-        if (this.xcLoadedFor !== flightId) {
-          return;
-        }
-
-        const selectedProfile = (profiles || []).find(({ id }) => id === 'xcontest') || (profiles || [])[0];
-
-        this.setState({
-          xcProfiles: profiles,
-          xcLoading: false,
-          xcError: null,
-          selectedXcProfileId: selectedProfile ? selectedProfile.id : null
-        });
-      })
+      .then(response => this.applyXcResponse(flightId, response))
       .catch(error => {
         if (this.xcLoadedFor !== flightId) {
           return;
@@ -720,6 +794,7 @@ export default class FlightView extends React.Component {
         this.setState({
           xcProfiles: null,
           xcLoading: false,
+          xcCalculating: false,
           xcError: error
         });
       });
@@ -1214,6 +1289,7 @@ export default class FlightView extends React.Component {
           key='xcScore'
           profiles={this.state.xcProfiles}
           isLoading={this.state.xcLoading}
+          isCalculating={this.state.xcCalculating}
           error={this.state.xcError}
           selectedProfileId={this.state.selectedXcProfileId}
           onSelectProfile={this.handleXcProfileSelect}

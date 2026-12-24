@@ -11,6 +11,9 @@ const CYCLE_TIME_MS = 1000;
 const PROFILE_TIME_LIMIT_MS = 3000;
 const TOTAL_TIME_LIMIT_MS = 9000;
 const MAX_CACHE_ENTRIES = 50;
+export const MAX_SCORING_FIXES = 30000;
+// OLC-PHG uses the same rules as DHV-XC; score it once and copy the result.
+const SHARED_PROFILE_IDS = { olcphg: 'dhvxc' };
 
 const cache = new Map();
 
@@ -154,6 +157,29 @@ function getLegs(scoreInfo) {
 }
 
 
+function createUnscoredResult(profile, elapsedMs, warning) {
+  return {
+    id: profile.id,
+    name: profile.name,
+    score: null,
+    distanceMeters: null,
+    penaltyMeters: null,
+    scoringDistanceMeters: null,
+    category: null,
+    categoryName: null,
+    multiplier: null,
+    closureMeters: null,
+    closureRatio: null,
+    closureLimitMeters: null,
+    legs: [],
+    route: [],
+    optimal: false,
+    timeMs: elapsedMs,
+    warnings: [ warning ]
+  };
+}
+
+
 function runProfile(flight, profile, deadline, indexMap) {
   const startedAt = Date.now();
   const iterator = solver(flight, profile.rules, {
@@ -190,25 +216,11 @@ function runProfile(flight, profile, deadline, indexMap) {
   const elapsedMs = Date.now() - startedAt;
 
   if (!result || !result.scoreInfo) {
-    return {
-      id: profile.id,
-      name: profile.name,
-      score: 0,
-      distanceMeters: 0,
-      penaltyMeters: 0,
-      scoringDistanceMeters: 0,
-      category: null,
-      categoryName: null,
-      multiplier: null,
-      closureMeters: 0,
-      closureRatio: 0,
-      closureLimitMeters: 0,
-      legs: [],
-      route: [],
-      optimal: false,
-      timeMs: elapsedMs,
-      warnings: [ 'Could not find an XC route for this flight.' ]
-    };
+    return createUnscoredResult(
+      profile,
+      elapsedMs,
+      'Could not find an XC route for this flight.'
+    );
   }
 
   const scoreInfo = result.scoreInfo;
@@ -262,38 +274,49 @@ function runProfile(flight, profile, deadline, indexMap) {
 function calculateScores(igc, { startIndex = 0 } = {}) {
   const flight = IGCParser.parse(igc, { lenient: true });
   const fixes = flight.fixes;
+
+  if (fixes.length > MAX_SCORING_FIXES) {
+    const warning = `Flight track has more than ${MAX_SCORING_FIXES} fixes and cannot be scored.`;
+    return profiles.map(profile => createUnscoredResult(profile, 0, warning));
+  }
+
   const scoringFlight = startIndex > 0
     ? Object.assign({}, flight, { fixes: fixes.slice(startIndex) })
     : flight;
   const indexMap = buildFilteredIndexMap(fixes, startIndex);
   const startedAt = Date.now();
   const deadline = startedAt + TOTAL_TIME_LIMIT_MS;
+  const resultsById = {};
+  const results = [];
 
-  return profiles.map(profile => {
-    if (Date.now() >= deadline) {
-      return {
+  profiles.forEach(profile => {
+    const sharedSourceId = SHARED_PROFILE_IDS[profile.id];
+    if (sharedSourceId && resultsById[sharedSourceId]) {
+      const shared = Object.assign({}, resultsById[sharedSourceId], {
         id: profile.id,
-        name: profile.name,
-        score: 0,
-        distanceMeters: 0,
-        penaltyMeters: 0,
-        scoringDistanceMeters: 0,
-        category: null,
-        categoryName: null,
-        multiplier: null,
-        closureMeters: 0,
-        closureRatio: 0,
-        closureLimitMeters: 0,
-        legs: [],
-        route: [],
-        optimal: false,
-        timeMs: 0,
-        warnings: [ 'Time limit reached before this profile was scored.' ]
-      };
+        name: profile.name
+      });
+      resultsById[profile.id] = shared;
+      results.push(shared);
+      return;
     }
 
-    return runProfile(scoringFlight, profile, deadline, indexMap);
+    let result;
+    if (Date.now() >= deadline) {
+      result = createUnscoredResult(
+        profile,
+        0,
+        'Time limit reached before this profile was scored.'
+      );
+    } else {
+      result = runProfile(scoringFlight, profile, deadline, indexMap);
+    }
+
+    resultsById[profile.id] = result;
+    results.push(result);
   });
+
+  return results;
 }
 
 
