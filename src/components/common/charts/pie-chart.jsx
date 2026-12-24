@@ -1,50 +1,91 @@
 import React from 'react';
 import { arrayOf, bool, func, number, shape, string } from 'prop-types';
-import Highcharts from 'highcharts';
+import echarts from '../../../utils/echarts';
+import { getStatsTooltipOptions } from '../../../utils/chart-tooltip';
 import Util from '../../../utils/util';
 
 
 export default class PieChart extends React.Component {
-  componentDidMount() {
-    // Need to assign a props callback or value to a local variable,
-    // since `this` keyword will be pointing to some Highcharts class instance in any functions passed to Highcharts.
-    // Check which context is applied to which functions in Highcharts documentation.
-    const onClick = this.props.onClick;
-    const isAirtime = this.props.isAirtime;
+  constructor(props) {
+    super(props);
+    this.chart = null;
+    this.chartEl = null;
+    this.setChartRef = this.setChartRef.bind(this);
+    this.handleChartClick = this.handleChartClick.bind(this);
+  }
 
-    this.chart = Highcharts.chart({
-      chart: {
-        renderTo: this.props.id,
-        type: 'pie',
-        margin: [0, 0, 0, 0]
-      },
-      title: { text: null },
-      plotOptions: {
-        pie: {
-          cursor: 'pointer',
-          dataLabels: { enabled: false },
-          events: {
-            click: function(event) {
-              onClick(event.point.siteId);
-            }
-          }
-        }
-      },
-      tooltip: {
-        pointFormatter: function() {
-          const value = isAirtime ? Util.formatTime(this.y) : this.y;
-          return `<b>${value}</b>`;
-        }
-      },
-      legend: { enabled: false },
-      credits: { enabled: false },
-      series: this.props.chartData
-    });
+  componentDidMount() {
+    if (!this.chartEl) {
+      return;
+    }
+    this.chart = echarts.init(this.chartEl);
+    this.chart.on('click', this.handleChartClick);
+    this.updateChart();
   }
 
   componentDidUpdate(prevProps) {
-    if (prevProps.chartData !== this.props.chartData) {
-      this.chart.update({ series: this.props.chartData }, true, false);
+    if (prevProps.chartData !== this.props.chartData ||
+      prevProps.isAirtime !== this.props.isAirtime
+    ) {
+      this.updateChart();
+    }
+  }
+
+  componentWillUnmount() {
+    if (this.chart) {
+      this.chart.off('click', this.handleChartClick);
+      this.chart.dispose();
+      this.chart = null;
+    }
+  }
+
+  handleChartClick(params) {
+    const data = params && params.data;
+    if (data && data.siteId !== undefined && data.siteId !== null) {
+      this.props.onClick(data.siteId);
+    }
+  }
+
+  setChartRef(element) {
+    this.chartEl = element;
+  }
+
+  buildOption() {
+    const isAirtime = this.props.isAirtime;
+    const series = (this.props.chartData || []).map(chartSeries => ({
+      type: 'pie',
+      radius: '85%',
+      center: ['50%', '50%'],
+      selectedMode: 'single',
+      selectedOffset: 6,
+      label: { show: false },
+      labelLine: { show: false },
+      data: (chartSeries.data || []).map(point => ({
+        name: point.name,
+        value: point.y,
+        selected: Boolean(point.sliced),
+        itemStyle: point.color ? { color: point.color } : undefined,
+        siteId: point.siteId
+      }))
+    }));
+
+    return {
+      animation: false,
+      tooltip: {
+        ...getStatsTooltipOptions(this),
+        trigger: 'item',
+        formatter: function(params) {
+          const value = isAirtime ? Util.formatTime(params.value) : params.value;
+          return `<b>${params.name}</b><br/>${value} (${params.percent}%)`;
+        }
+      },
+      series
+    };
+  }
+
+  updateChart() {
+    if (this.chart) {
+      this.chart.setOption(this.buildOption(), { notMerge: true });
     }
   }
 
@@ -54,7 +95,7 @@ export default class PieChart extends React.Component {
       height: this.props.width + 'px'
     };
 
-    return <div id={this.props.id} style={style}/>;
+    return <div id={this.props.id} ref={this.setChartRef} style={style}/>;
   }
 }
 

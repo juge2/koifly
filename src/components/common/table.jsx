@@ -89,6 +89,9 @@ export default class Table extends React.Component {
     this.handleSorting = this.handleSorting.bind(this);
     this.handleRowClick = this.handleRowClick.bind(this);
     this.handleColumnFilterChange = this.handleColumnFilterChange.bind(this);
+
+    this.filteredRowsCache = null;
+    this.sortingRowsCache = null;
   }
 
   componentDidUpdate(prevProps) {
@@ -169,17 +172,37 @@ export default class Table extends React.Component {
   }
 
   getFilteredRows() {
-    return getFilteredRows(this.props.rows, this.props.columns, this.props.columnFilters);
+    const rows = this.props.rows || [];
+    const columns = this.props.columns || [];
+    const filters = this.props.columnFilters || {};
+    if (this.filteredRowsCache &&
+      this.filteredRowsCache.rows === rows &&
+      this.filteredRowsCache.columns === columns &&
+      this.filteredRowsCache.filters === filters
+    ) {
+      return this.filteredRowsCache.result;
+    }
+    const result = getFilteredRows(rows, columns, filters);
+    this.filteredRowsCache = { rows, columns, filters, result };
+    return result;
   }
 
   getSortingRows() {
     const sortingOrder = this.state.sortingDirection ? 'asc' : 'desc';
     const sortingField = this.state.sortingField;
+    const filteredRows = this.getFilteredRows();
+    if (this.sortingRowsCache &&
+      this.sortingRowsCache.filteredRows === filteredRows &&
+      this.sortingRowsCache.sortingField === sortingField &&
+      this.sortingRowsCache.sortingDirection === this.state.sortingDirection &&
+      this.sortingRowsCache.columns === this.props.columns
+    ) {
+      return this.sortingRowsCache.result;
+    }
     const isEmptyValue = value => value === null || value === undefined || value === '';
 
     // Rows without a value are always placed at the bottom, no matter the
     // sorting direction, so "—" does not jump to the top on descending sorts.
-    const filteredRows = this.getFilteredRows();
     const rowsWithValues = filteredRows.filter(row => !isEmptyValue(row[sortingField]));
     const rowsWithoutValues = filteredRows.filter(row => isEmptyValue(row[sortingField]));
 
@@ -192,7 +215,15 @@ export default class Table extends React.Component {
       orders.push(sortingOrder);
     }
 
-    return orderBy(rowsWithValues, iteratees, orders).concat(rowsWithoutValues);
+    const result = orderBy(rowsWithValues, iteratees, orders).concat(rowsWithoutValues);
+    this.sortingRowsCache = {
+      filteredRows,
+      sortingField,
+      sortingDirection: this.state.sortingDirection,
+      columns: this.props.columns,
+      result
+    };
+    return result;
   }
 
   render() {

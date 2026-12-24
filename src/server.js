@@ -24,6 +24,7 @@ const { CookieAuth, SESSION_COOKIE_NAME, createSessionScheme } = require('./serv
 const changePasswordHandler = require('./server/handlers/change-password-handler').default;
 const { createRateLimits } = require('./server/rate-limits');
 const { createSecurityHeadersExtension, getSecurityConfig } = require('./server/helpers/security-headers');
+const { createStaticCacheExtension } = require('./server/helpers/static-cache');
 const flightHandler = require('./server/handlers/flight-handler').default;
 const flightTerrainHandler = require('./server/handlers/flight-handler').flightTerrainHandler;
 const flightXcHandler = require('./server/handlers/flight-xc-handler').default;
@@ -152,6 +153,7 @@ async function createServer(options = {}) {
     method: rateLimits.apiPre
   });
   server.ext(createSecurityHeadersExtension(securityConfig));
+  server.ext(createStaticCacheExtension(process.env.NODE_ENV === 'production'));
 
 
   // redirect bare-hostname to www-hostname, http to https
@@ -202,7 +204,8 @@ async function createServer(options = {}) {
         path: config.paths.assets,
         index: false,
         listing: false,
-        showHidden: false
+        showHidden: false,
+        lookupCompressed: true
       }
     }
   });

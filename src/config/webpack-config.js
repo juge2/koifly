@@ -29,6 +29,7 @@ let webpackConfig = {
   output: {
     publicPath: config.publicPaths.build, // Expose bundles in this web directory (Note: only dev server uses this option)
     filename: config.webpack.outputFilename, // Bundle filename pattern
+    chunkFilename: config.webpack.chunkFilename, // Async route/chunk filename pattern
     path: config.paths.build // Put bundle files in this directory (Note: dev server does not generate bundle files)
   },
   module: {
@@ -83,10 +84,20 @@ let webpackConfig = {
     runtimeChunk: 'single',
     splitChunks: {
       cacheGroups: {
+        default: false,
         vendor: {
           test: /[\\/]node_modules[\\/]/,
           name: 'vendors',
-          chunks: 'all'
+          chunks: 'initial',
+          enforce: true
+        },
+        asyncVendor: {
+          test: /[\\/]node_modules[\\/]/,
+          name: false,
+          chunks: 'async',
+          minChunks: 2,
+          enforce: true,
+          priority: 10
         }
       }
     }
@@ -104,7 +115,8 @@ let webpackConfig = {
       prettyPrint: true
     }),
     new MiniCssExtractPlugin({
-      filename: config.webpack.stylesFilename
+      filename: config.webpack.stylesFilename,
+      chunkFilename: config.webpack.chunkStylesFilename
     })
   ]
 };

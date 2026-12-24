@@ -11,14 +11,29 @@ export default class TrackMap extends React.Component {
   constructor() {
     super();
     this.mapEl = null;
+    this.mapFacade = null;
+    this.unmounted = false;
+    this.state = { mapError: null };
     this.setMapRef = this.setMapRef.bind(this);
   }
 
   componentDidMount() {
-    MapFacade.createPromise().then(mapFacade => {
-      this.mapFacade = mapFacade;
-      this.createMap();
-    });
+    this.unmounted = false;
+    MapFacade.createPromise()
+      .then(mapFacade => {
+        if (this.unmounted || !this.mapEl) {
+          return;
+        }
+        this.mapFacade = mapFacade;
+        this.createMap();
+      })
+      .catch(error => {
+        if (!this.unmounted) {
+          this.setState({
+            mapError: error && error.message ? error.message : 'Map is unavailable.'
+          });
+        }
+      });
   }
 
   componentDidUpdate(prevProps) {
@@ -94,6 +109,15 @@ export default class TrackMap extends React.Component {
     }
   }
 
+  componentWillUnmount() {
+    this.unmounted = true;
+    if (this.mapFacade && this.mapFacade.destroyMap) {
+      this.mapFacade.destroyMap();
+    }
+    this.mapFacade = null;
+    this.mapEl = null;
+  }
+
   setMapRef(el) {
     this.mapEl = el;
   }
@@ -150,7 +174,9 @@ export default class TrackMap extends React.Component {
 
     return (
       <div className={this.props.isFullScreen ? 'static-wrapper' : ''}>
-        <div className={className} ref={this.setMapRef}/>
+        {this.state.mapError
+          ? <div className={className}><div className='map-error'>{this.state.mapError}</div></div>
+          : <div className={className} ref={this.setMapRef}/>}
       </div>
     );
   }

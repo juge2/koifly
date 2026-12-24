@@ -94,6 +94,10 @@ export default class FlightListView extends React.Component {
     this.handleHiddenColumnsChange = this.handleHiddenColumnsChange.bind(this);
     this.handleColumnOrderChange = this.handleColumnOrderChange.bind(this);
     this.handleRowClick = this.handleRowClick.bind(this);
+
+    this.columnsCache = null;
+    this.rowsCache = null;
+    this.orderedColumnsCache = null;
   }
 
   componentDidUpdate(prevProps) {
@@ -210,7 +214,11 @@ export default class FlightListView extends React.Component {
   }
 
   getColumns() {
-    return [
+    if (this.columnsCache) {
+      return this.columnsCache;
+    }
+
+    const columns = [
       {
         key: 'formattedDate',
         label: 'Date',
@@ -542,6 +550,9 @@ export default class FlightListView extends React.Component {
         )
       }
     ];
+
+    this.columnsCache = columns;
+    return columns;
   }
 
   getHiddenColumns() {
@@ -556,13 +567,20 @@ export default class FlightListView extends React.Component {
 
   getOrderedColumns() {
     const columns = this.getColumns();
+    const columnOrder = this.state.columnOrder || [];
+    if (this.orderedColumnsCache &&
+      this.orderedColumnsCache.columns === columns &&
+      this.orderedColumnsCache.columnOrder === columnOrder
+    ) {
+      return this.orderedColumnsCache.result;
+    }
     const columnsByKey = {};
     columns.forEach(column => {
       columnsByKey[column.key] = column;
     });
 
     const orderedColumns = [];
-    (this.state.columnOrder || []).forEach(key => {
+    columnOrder.forEach(key => {
       if (columnsByKey[key]) {
         orderedColumns.push(columnsByKey[key]);
         delete columnsByKey[key];
@@ -577,11 +595,17 @@ export default class FlightListView extends React.Component {
       }
     });
 
+    this.orderedColumnsCache = { columns, columnOrder, result: orderedColumns };
     return orderedColumns;
   }
 
   getRows() {
-    return (this.state.items || []).map(flight => (
+    const items = this.state.items || [];
+    if (this.rowsCache && this.rowsCache.items === items) {
+      return this.rowsCache.rows;
+    }
+
+    const rows = items.map(flight => (
       Object.assign({}, flight, {
         dateNum: Number(flight.date.replace(/-/g, '')),
         formattedDate: Util.formatDateAndTime(flight.date, flight.time),
@@ -623,6 +647,8 @@ export default class FlightListView extends React.Component {
         noteTextsList: flight.noteTextsList || []
       })
     ));
+    this.rowsCache = { items, rows };
+    return rows;
   }
 
   renderLoader() {

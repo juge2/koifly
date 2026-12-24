@@ -13,18 +13,48 @@ export default class InteractiveMap extends React.Component {
   constructor() {
     super();
     this.mapEl = null;
+    this.mapFacade = null;
+    this.unmounted = false;
+    this.cleanupTimer = null;
+    this.state = { mapError: null };
     this.setMapRef = this.setMapRef.bind(this);
     this.changeInfowindowContent = this.changeInfowindowContent.bind(this);
   }
 
   componentDidMount() {
-    MapFacade.createPromise().then(mapInstance => {
-      this.createMap(mapInstance);
-    });
+    this.unmounted = false;
+    MapFacade.createPromise()
+      .then(mapInstance => {
+        if (this.unmounted || !this.mapEl) {
+          return;
+        }
+        this.mapFacade = mapInstance;
+        this.createMap(mapInstance);
+      })
+      .catch(error => {
+        if (!this.unmounted) {
+          this.setState({
+            mapError: error && error.message ? error.message : 'Map is unavailable.'
+          });
+        }
+      });
   }
 
-  shouldComponentUpdate() {
-    return false;
+  shouldComponentUpdate(nextProps, nextState) {
+    return nextState.mapError !== this.state.mapError;
+  }
+
+  componentWillUnmount() {
+    this.unmounted = true;
+    if (this.cleanupTimer) {
+      clearTimeout(this.cleanupTimer);
+      this.cleanupTimer = null;
+    }
+    if (this.mapFacade && this.mapFacade.destroyMap) {
+      this.mapFacade.destroyMap();
+    }
+    this.mapFacade = null;
+    this.mapEl = null;
   }
 
   setMapRef(el) {
@@ -42,7 +72,9 @@ export default class InteractiveMap extends React.Component {
       mapInstance
         .getPositionInfoPromise(this.props.markerPosition)
         .then(positionInfo => {
-          this.changeInfowindowContent(positionInfo, mapInstance);
+          if (!this.unmounted) {
+            this.changeInfowindowContent(positionInfo, mapInstance);
+          }
         });
     }
   }
@@ -62,14 +94,23 @@ export default class InteractiveMap extends React.Component {
     mapInstance.openInfowindow(this.props.markerId);
 
     // Wait for map instance to render changes into the DOM.
-    setTimeout(() => {
-      document.getElementById('apply_google_data').addEventListener('click', () => {
-        this.applyGoogleData(location, positionInfo.elevation, coordinates);
-      });
-
-      document.getElementById('close_map').addEventListener('click', () => {
-        this.props.onMapClose();
-      });
+    this.cleanupTimer = setTimeout(() => {
+      this.cleanupTimer = null;
+      if (this.unmounted) {
+        return;
+      }
+      const applyButton = document.getElementById('apply_google_data');
+      const closeButton = document.getElementById('close_map');
+      if (applyButton) {
+        applyButton.addEventListener('click', () => {
+          this.applyGoogleData(location, positionInfo.elevation, coordinates);
+        });
+      }
+      if (closeButton) {
+        closeButton.addEventListener('click', () => {
+          this.props.onMapClose();
+        });
+      }
     }, 0);
   }
 
@@ -137,7 +178,9 @@ export default class InteractiveMap extends React.Component {
   render() {
     return (
       <div className='interactive-wrapper'>
-        <div className='map-container x-full-screen' ref={this.setMapRef}/>
+        {this.state.mapError
+          ? <div className='map-container x-full-screen'><div className='map-error'>{this.state.mapError}</div></div>
+          : <div className='map-container x-full-screen' ref={this.setMapRef}/>}
         <div className='dimmer' onClick={this.props.onMapClose}/>
       </div>
     );

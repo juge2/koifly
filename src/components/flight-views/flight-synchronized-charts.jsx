@@ -3,164 +3,265 @@ import { arrayOf, func, number, object, shape, string } from 'prop-types';
 import Altitude from '../../utils/altitude';
 import chartService from '../../services/chart-service';
 import Distance from '../../utils/distance';
-import Highcharts from 'highcharts';
+import echarts from '../../utils/echarts';
 import terrainProfileService from '../../services/terrain-profile-service';
 
 require('./flight-synchronized-charts.less');
+
+
+function findNearestTimeIndex(points, time) {
+  if (!points || !points.length) {
+    return null;
+  }
+
+  let low = 0;
+  let high = points.length - 1;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (points[mid].airtimeInSeconds < time) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+
+  if (low === 0) {
+    return 0;
+  }
+  const previous = points[low - 1];
+  const current = points[low];
+  return Math.abs(previous.airtimeInSeconds - time) <= Math.abs(current.airtimeInSeconds - time)
+    ? low - 1
+    : low;
+}
+
+
+function toSeriesData(series) {
+  return (series && series.data ? series.data : []).map(point => (
+    Array.isArray(point) ? point : [point.x, point.y]
+  ));
+}
 
 
 export default class FlightSynchronizedCharts extends React.Component {
   constructor(props) {
     super(props);
     this.container = null;
-    this.charts = null;
+    this.chartEntries = [];
+    this.hoverFrame = null;
+    this.pendingHoverIndex = null;
+    this.lastHoveredIndex = null;
+    this.unmounted = false;
 
-    this.handleChartHoverListener = this.handleChartHoverListener.bind(this);
-    this.handleChartLeaveListener = this.handleChartLeaveListener.bind(this);
-    this.handleChartClickListener = this.handleChartClickListener.bind(this);
+    this.setContainerRef = this.setContainerRef.bind(this);
+    this.handleWindowResize = this.handleWindowResize.bind(this);
+    this.handleContainerMouseLeave = this.handleContainerMouseLeave.bind(this);
   }
 
   componentDidMount() {
+    this.unmounted = false;
+    if (!this.container) {
+      this.container = document.getElementById('charts-container');
+    }
+    if (this.container) {
+      this.container.addEventListener('mouseleave', this.handleContainerMouseLeave);
+    }
+    window.addEventListener('resize', this.handleWindowResize);
+
     if (!this.props.flightPoints || !this.props.flightPoints.length) {
       return;
     }
-
-    // Adding a method to Highcharts Point prototype.
-    // Highlight a point by showing tooltip, setting hover state and draw crosshair
-    Highcharts.Point.prototype.koiHighlight = function(event) {
-      event = this.series.chart.pointer.normalize(event);
-      this.onMouseOver(); // Show the hover marker
-      this.series.chart.tooltip.refresh(this); // Show the tooltip
-      this.series.chart.xAxis[0].drawCrosshair(event, this); // Show the crosshair
-    };
-
     this.createCharts();
-
-    this.container = document.getElementById('charts-container');
-    if (this.container) {
-      ['mousemove', 'touchmove', 'touchstart'].forEach(eventType => {
-        this.container.addEventListener(eventType, this.handleChartHoverListener);
-      });
-      this.container.addEventListener('mouseleave', this.handleChartLeaveListener);
-      this.container.addEventListener('click', this.handleChartClickListener);
-    }
-
-    // Override the reset function, we don't need to hide the tooltips and crosshairs.
-    this.charts.forEach(chartInstance => {
-      chartInstance.pointer.reset = function() {
-        return undefined;
-      };
-    });
-
-    this.highlightPoint(this.props.highlightedIndex);
+    this.updateOverlays();
   }
 
   componentDidUpdate(prevProps) {
     if (prevProps.flightPoints !== this.props.flightPoints ||
-      prevProps.terrainProfile !== this.props.terrainProfile
+      prevProps.chartTypes !== this.props.chartTypes ||
+      prevProps.minAltitude !== this.props.minAltitude
     ) {
       this.recreateCharts();
       return;
     }
 
-    if (prevProps.thermals !== this.props.thermals) {
-      this.recreateCharts();
-    } else if (prevProps.selectedThermalIndex !== this.props.selectedThermalIndex) {
-      this.updateSelectedThermalBand();
+    if (prevProps.terrainProfile !== this.props.terrainProfile) {
+      this.updateTerrainSeries();
     }
 
-    if (prevProps.xcRoute !== this.props.xcRoute) {
-      this.updateXcPlotLines();
-    }
-
-    if (prevProps.towTime !== this.props.towTime) {
-      this.updateTowBand();
-    }
-
-    if (prevProps.highlightedIndex !== this.props.highlightedIndex) {
-      this.highlightPoint(this.props.highlightedIndex);
+    if (
+      prevProps.thermals !== this.props.thermals ||
+      prevProps.selectedThermalIndex !== this.props.selectedThermalIndex ||
+      prevProps.towTime !== this.props.towTime ||
+      prevProps.xcRoute !== this.props.xcRoute ||
+      prevProps.highlightedIndex !== this.props.highlightedIndex
+    ) {
+      this.updateOverlays();
     }
   }
 
   componentWillUnmount() {
+    this.unmounted = true;
+    window.removeEventListener('resize', this.handleWindowResize);
     if (this.container) {
-      ['mousemove', 'touchmove', 'touchstart'].forEach(eventType => {
-        this.container.removeEventListener(eventType, this.handleChartHoverListener);
-      });
-      this.container.removeEventListener('mouseleave', this.handleChartLeaveListener);
-      this.container.removeEventListener('click', this.handleChartClickListener);
+      this.container.removeEventListener('mouseleave', this.handleContainerMouseLeave);
       this.container = null;
     }
+    if (this.hoverFrame) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this.hoverFrame);
+      } else {
+        clearTimeout(this.hoverFrame);
+      }
+      this.hoverFrame = null;
+    }
+    this.disposeCharts();
+  }
 
-    if (this.charts) {
-      this.charts.forEach(chart => chart.destroy());
-      this.charts = null;
+  handleWindowResize() {
+    this.chartEntries.forEach(entry => {
+      entry.chart.resize();
+    });
+  }
+
+  handleContainerMouseLeave() {
+    this.pendingHoverIndex = null;
+    this.lastHoveredIndex = null;
+    this.hideTooltips();
+    if (this.props.onPointHover) {
+      this.props.onPointHover(null);
     }
   }
 
-  handleChartHoverListener(e) {
-    if (!this.charts) {
+  handleZrMouseMove(event, entry) {
+    const index = this.getPointIndexAtEvent(event, entry);
+    if (index === null) {
+      return;
+    }
+    this.queuePointHover(index);
+  }
+
+  handleZrClick(event, entry) {
+    const index = this.getPointIndexAtEvent(event, entry);
+    if (index !== null && this.props.onPointClick) {
+      this.props.onPointClick(index);
+    }
+  }
+
+  disposeCharts() {
+    this.chartEntries.forEach(entry => {
+      entry.chart.dispose();
+    });
+    this.chartEntries = [];
+  }
+
+  recreateCharts() {
+    this.disposeCharts();
+    this.hideTooltips();
+    this.lastHoveredIndex = null;
+    if (!this.props.flightPoints || !this.props.flightPoints.length) {
+      return;
+    }
+    this.createCharts();
+    this.updateOverlays();
+  }
+
+  createCharts() {
+    const minAirtime = this.props.flightPoints[0].airtimeInSeconds;
+    const maxAirtime = this.props.flightPoints[this.props.flightPoints.length - 1].airtimeInSeconds;
+    const chartTypes = this.getChartTypes();
+    const configs = this.getChartConfigs()
+      .filter(config => chartTypes.indexOf(config.type) !== -1);
+
+    configs.forEach(config => {
+      const element = this.container
+        ? this.container.querySelector(`#${config.renderTo}`)
+        : document.getElementById(config.renderTo);
+      if (!element) {
+        return;
+      }
+      const chart = echarts.init(element);
+      const entry = { chart, type: config.type, element };
+      chart.getZr().on('mousemove', event => this.handleZrMouseMove(event, entry));
+      chart.getZr().on('click', event => this.handleZrClick(event, entry));
+      entry.chart.setOption(this.buildChartOption(config, minAirtime, maxAirtime), { notMerge: true });
+      this.chartEntries.push(entry);
+    });
+  }
+
+  setContainerRef(element) {
+    this.container = element;
+  }
+
+  getPointIndexAtEvent(event, entry) {
+    if (!event || !entry || !entry.chart) {
+      return null;
+    }
+    const x = event.offsetX;
+    const y = event.offsetY;
+    if (typeof x !== 'number' || typeof y !== 'number') {
+      return null;
+    }
+    if (!entry.chart.containPixel({ gridIndex: 0 }, [x, y])) {
+      return null;
+    }
+    let converted;
+    try {
+      converted = entry.chart.convertFromPixel({ seriesIndex: 0 }, [x, y]);
+    } catch (error) {
+      return null;
+    }
+    if (!Array.isArray(converted)) {
+      return null;
+    }
+    const airtime = Number(converted[0]);
+    if (!Number.isFinite(airtime)) {
+      return null;
+    }
+    return findNearestTimeIndex(this.props.flightPoints, airtime);
+  }
+
+  queuePointHover(index) {
+    if (index === this.lastHoveredIndex && index === this.pendingHoverIndex) {
+      return;
+    }
+    this.pendingHoverIndex = index;
+    if (this.hoverFrame) {
       return;
     }
 
-    let hoveredIndex = null;
-    this.charts.forEach(chart => {
-      // Find coordinates within the chart
-      const event = chart.pointer.normalize(e);
-      const isInsidePlot = chart.isInsidePlot(
-        event.chartX - chart.plotLeft,
-        event.chartY - chart.plotTop
-      );
-
-      // Only the plotted area should drive the replay time. Moves over chart
-      // titles, axes and the space between charts must not change it.
-      if (!isInsidePlot) {
+    const flush = () => {
+      this.hoverFrame = null;
+      if (this.unmounted) {
         return;
       }
-
-      // Get the hovered point
-      const point = chart.series[0] && chart.series[0].searchPoint(event, true);
-      if (point) {
-        point.koiHighlight(e);
-        hoveredIndex = point.index;
-      }
-    });
-
-    if (hoveredIndex !== null) {
-      this.props.onPointHover(hoveredIndex);
-    }
-  }
-
-  handleChartClickListener(e) {
-    if (!this.charts || !this.props.onPointClick) {
-      return;
-    }
-
-    let clickedIndex = null;
-    this.charts.forEach(chart => {
-      const event = chart.pointer.normalize(e);
-      const isInsidePlot = chart.isInsidePlot(
-        event.chartX - chart.plotLeft,
-        event.chartY - chart.plotTop
-      );
-
-      if (!isInsidePlot) {
+      const nextIndex = this.pendingHoverIndex;
+      if (nextIndex === null || nextIndex === this.lastHoveredIndex) {
         return;
       }
+      this.lastHoveredIndex = nextIndex;
+      this.showTooltipForIndex(nextIndex);
+      this.props.onPointHover(nextIndex);
+    };
 
-      const point = chart.series[0] && chart.series[0].searchPoint(event, true);
-      if (point) {
-        clickedIndex = point.index;
-      }
-    });
-
-    if (clickedIndex !== null) {
-      this.props.onPointClick(clickedIndex);
-    }
+    this.hoverFrame = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame(flush)
+      : setTimeout(flush, 16);
   }
 
-  handleChartLeaveListener() {
-    this.props.onPointHover(null);
+  showTooltipForIndex(index) {
+    this.chartEntries.forEach(entry => {
+      entry.chart.dispatchAction({
+        type: 'showTip',
+        seriesIndex: 0,
+        dataIndex: index
+      });
+    });
+  }
+
+  hideTooltips() {
+    this.chartEntries.forEach(entry => {
+      entry.chart.dispatchAction({ type: 'hideTip' });
+    });
   }
 
   getChartTypes() {
@@ -181,58 +282,59 @@ export default class FlightSynchronizedCharts extends React.Component {
       type: 'altitude',
       renderTo: 'altitude-chart',
       title: 'Altitude',
-      tooltipPointFormatter: function() {
-        let tooltip = `<span class='chart-tooltip-time'>${formatAirtime(this.x)}</span><br/>` +
-          `<span>${this.y} ${pilotAltUnit}</span>`;
+      minYAxis: this.props.minAltitude,
+      series: terrainSeries ? [altitudeSeries, terrainSeries] : [ altitudeSeries ],
+      tooltipPointFormatter: params => {
+        const point = params[0];
+        const time = point.value[0];
+        const altitude = point.value[1];
+        let tooltip = `<span class='chart-tooltip-time'>${formatAirtime(time)}</span><br/>` +
+          `<span>${altitude} ${pilotAltUnit}</span>`;
 
-        const elevation = terrainProfileService.getElevationAt(terrainProfile, this.x);
+        const elevation = terrainProfileService.getElevationAt(terrainProfile, time);
         if (elevation !== null) {
           const terrain = Altitude.getAltitudeInGivenUnits(elevation, pilotAltUnitName);
-          tooltip += `<br/><span>${Math.max(0, Math.round(this.y - terrain))} ${pilotAltUnit} AGL</span>`;
+          tooltip += `<br/><span>${Math.max(0, Math.round(altitude - terrain))} ${pilotAltUnit} AGL</span>`;
         }
 
         return tooltip;
-      },
-      minYAxis: this.props.minAltitude,
-      series: terrainSeries ? [altitudeSeries, terrainSeries] : [ altitudeSeries ]
+      }
     };
 
     const liftChartConfig = {
       type: 'lift',
       renderTo: 'lift-chart',
       title: 'Lift',
-      tooltipPointFormatter: function() {
-        return `<span class='chart-tooltip-time'>${formatAirtime(this.x)}</span><br/>` +
-          `<span>${this.y} ${pilotAltVelocityUnit}</span>`;
-      },
-      series: chartService.getLiftSeries(this.props.flightPoints, pilotAltVelocityUnit)
+      series: [ chartService.getLiftSeries(this.props.flightPoints, pilotAltVelocityUnit) ],
+      tooltipPointFormatter: params => {
+        const point = params[0];
+        return `<span class='chart-tooltip-time'>${formatAirtime(point.value[0])}</span><br/>` +
+          `<span>${point.value[1]} ${pilotAltVelocityUnit}</span>`;
+      }
     };
 
     const launchDistChartConfig = {
       type: 'distance',
       renderTo: 'launch-distance-chart',
       title: 'Distance from launch',
-      tooltipPointFormatter: function() {
-        return `<span class='chart-tooltip-time'>${formatAirtime(this.x)}</span><br/>` +
-          `<span>${this.y.toFixed(3)} ${pilotDistanceUnit}</span>`;
-      },
-      series: chartService.getDistanceFromLaunchSeries(this.props.flightPoints, pilotDistanceUnit)
+      series: [ chartService.getDistanceFromLaunchSeries(this.props.flightPoints, pilotDistanceUnit) ],
+      tooltipPointFormatter: params => {
+        const point = params[0];
+        return `<span class='chart-tooltip-time'>${formatAirtime(point.value[0])}</span><br/>` +
+          `<span>${Number(point.value[1]).toFixed(3)} ${pilotDistanceUnit}</span>`;
+      }
     };
 
     const glideRatioChartConfig = {
       type: 'glide',
       renderTo: 'glide-ratio-chart',
       title: 'Glide ratio to landing spot',
-      tooltipPointFormatter: function() {
-        const value = this.y ? `<span>1 / ${Math.round(this.y)}</span>` : '<span>0</span>';
-        return `<span class='chart-tooltip-time'>${formatAirtime(this.x)}</span><br/>${value}`;
-      },
-      yAxisLabels: {
-        formatter: function() {
-          return this.value ? `1/${Math.round(this.value)}` : '0';
-        }
-      },
-      series: chartService.getGlideRatioSeries(this.props.flightPoints)
+      series: [ chartService.getGlideRatioSeries(this.props.flightPoints) ],
+      tooltipPointFormatter: params => {
+        const point = params[0];
+        const value = point.value[1] ? `<span>1 / ${Math.round(point.value[1])}</span>` : '<span>0</span>';
+        return `<span class='chart-tooltip-time'>${formatAirtime(point.value[0])}</span><br/>${value}`;
+      }
     };
 
     return [
@@ -243,25 +345,157 @@ export default class FlightSynchronizedCharts extends React.Component {
     ];
   }
 
-  recreateCharts() {
-    if (!this.props.flightPoints || !this.props.flightPoints.length) {
-      return;
-    }
-
-    if (this.charts) {
-      this.charts.forEach(chart => chart.destroy());
-      this.charts = null;
-    }
-
-    this.createCharts();
-
-    this.charts.forEach(chartInstance => {
-      chartInstance.pointer.reset = function() {
-        return undefined;
+  buildSeries(seriesList, config) {
+    const chartSeries = (seriesList || []).map((series, index) => {
+      const isTerrain = series && series.name === 'Terrain';
+      const isFirst = index === 0;
+      let seriesId = `series-${index}`;
+      if (isTerrain) {
+        seriesId = 'terrain';
+      } else if (isFirst) {
+        seriesId = 'main';
+      }
+      const result = {
+        id: seriesId,
+        name: series.name,
+        type: 'line',
+        data: toSeriesData(series),
+        showSymbol: false,
+        symbol: 'none',
+        silent: isTerrain || series.enableMouseTracking === false,
+        z: isTerrain ? 0 : 2,
+        lineStyle: {
+          color: series.color,
+          width: series.lineWidth || (isTerrain ? 1 : 2)
+        },
+        itemStyle: { color: series.color },
+        emphasis: {
+          lineStyle: { width: series.lineWidth || 2 }
+        }
       };
+
+      if (isTerrain) {
+        result.areaStyle = { color: 'rgba(141, 127, 114, 0.18)' };
+      } else if (config.type === 'lift') {
+        result.areaStyle = { color: 'rgba(255, 0, 0, 0.06)' };
+      }
+      return result;
     });
 
-    this.highlightPoint(this.props.highlightedIndex);
+    if (config.type === 'altitude' && chartSeries.length === 1) {
+      chartSeries.push({
+        id: 'terrain',
+        name: 'Terrain',
+        type: 'line',
+        data: [],
+        showSymbol: false,
+        symbol: 'none',
+        silent: true,
+        z: 0,
+        lineStyle: { color: '#8d7f72', width: 1 },
+        itemStyle: { color: '#8d7f72' },
+        areaStyle: { color: 'rgba(141, 127, 114, 0.18)' }
+      });
+    }
+
+    if (chartSeries[0]) {
+      chartSeries[0].markArea = this.getMarkAreaOption();
+      chartSeries[0].markLine = this.getMarkLineOption();
+    }
+    return chartSeries;
+  }
+
+  buildChartOption(config, minAirtime, maxAirtime) {
+    const series = this.buildSeries(config.series, config);
+    const yAxisOptions = {
+      type: 'value',
+      min: config.minYAxis,
+      splitLine: { lineStyle: { color: '#eee' } },
+      axisLabel: config.type === 'glide'
+        ? {
+          formatter: function(value) {
+            return value ? `1/${Math.round(value)}` : '0';
+          }
+        }
+        : { color: '#666' }
+    };
+
+    return {
+      animation: false,
+      grid: { left: 60, right: 20, top: 44, bottom: 32 },
+      title: {
+        text: config.title,
+        left: 50,
+        top: 6,
+        textStyle: { fontSize: 14, fontWeight: 'normal', color: '#333' }
+      },
+      tooltip: {
+        trigger: 'axis',
+        confine: true,
+        backgroundColor: 'rgba(255, 255, 255, 0.9)',
+        borderWidth: 0,
+        padding: [4, 6],
+        axisPointer: {
+          type: 'line',
+          lineStyle: { color: '#aaa' }
+        },
+        formatter: params => config.tooltipPointFormatter(params)
+      },
+      xAxis: {
+        type: 'value',
+        min: minAirtime,
+        max: maxAirtime,
+        interval: this.getTickInterval(maxAirtime),
+        axisLine: { onZero: false, lineStyle: { color: '#999' } },
+        axisTick: { show: false },
+        splitLine: { show: false },
+        axisLabel: {
+          color: '#666',
+          formatter: value => this.formatXAxisLabel(value, maxAirtime)
+        }
+      },
+      yAxis: yAxisOptions,
+      series
+    };
+  }
+
+  updateTerrainSeries() {
+    const altitudeEntry = this.chartEntries.find(entry => entry.type === 'altitude');
+    if (!altitudeEntry) {
+      return;
+    }
+    const terrainSeries = chartService.getTerrainSeries(
+      this.props.terrainProfile,
+      Altitude.getUserAltitudeUnit()
+    );
+    const series = terrainSeries
+      ? {
+        id: 'terrain',
+        type: 'line',
+        data: toSeriesData(terrainSeries)
+      }
+      : {
+        id: 'terrain',
+        type: 'line',
+        data: []
+      };
+    altitudeEntry.chart.setOption({ series: [ series ] });
+  }
+
+  updateOverlays() {
+    const markArea = this.getMarkAreaOption();
+    const markLine = this.getMarkLineOption();
+    this.chartEntries.forEach(entry => {
+      entry.chart.setOption({
+        series: [
+          {
+            id: 'main',
+            markArea,
+            markLine
+          }
+        ]
+      });
+    });
   }
 
   getThermalBand(thermal, index, isSelected) {
@@ -285,8 +519,13 @@ export default class FlightSynchronizedCharts extends React.Component {
   }
 
   getThermalPlotBands() {
-    const bands = (this.props.thermals || [])
-      .map((thermal, index) => this.getThermalBand(thermal, index, false))
+    const thermals = this.props.thermals || [];
+    const bands = thermals
+      .map((thermal, index) => (
+        index === this.props.selectedThermalIndex
+          ? null
+          : this.getThermalBand(thermal, index, false)
+      ))
       .filter(band => band);
     const selectedBand = this.getSelectedThermalBand();
 
@@ -315,9 +554,6 @@ export default class FlightSynchronizedCharts extends React.Component {
       zIndex: 0,
       label: {
         text: 'Tow',
-        align: 'left',
-        x: 3,
-        y: 12,
         style: {
           color: '#E08A2E',
           fontSize: '11px',
@@ -338,24 +574,36 @@ export default class FlightSynchronizedCharts extends React.Component {
     return bands.concat(this.getThermalPlotBands());
   }
 
-  updateTowBand() {
-    if (!this.charts) {
-      return;
+  getMarkAreaOption() {
+    const bands = this.getPlotBands();
+    if (!bands.length) {
+      return { silent: true, data: [] };
     }
 
-    const band = this.getTowBand();
-
-    this.charts.forEach(chart => {
-      const xAxis = chart.xAxis && chart.xAxis[0];
-      if (!xAxis) {
-        return;
-      }
-
-      xAxis.removePlotBand('koi-tow');
-      if (band) {
-        xAxis.addPlotBand(band);
-      }
-    });
+    return {
+      silent: true,
+      data: bands.map(band => {
+        const start = {
+          xAxis: band.from,
+          itemStyle: {
+            color: band.color,
+            borderColor: band.borderColor,
+            borderWidth: band.borderWidth || 0
+          }
+        };
+        if (band.label) {
+          start.label = {
+            show: true,
+            position: 'insideTopLeft',
+            formatter: band.label.text,
+            color: band.label.style.color,
+            fontSize: 11,
+            fontWeight: 'bold'
+          };
+        }
+        return [start, { xAxis: band.to }];
+      })
+    };
   }
 
   getXcRoutePlotLines() {
@@ -392,9 +640,6 @@ export default class FlightSynchronizedCharts extends React.Component {
         zIndex: 3,
         label: {
           text: label,
-          align: 'left',
-          x: 3,
-          y: 12,
           style: {
             color,
             fontSize: '11px',
@@ -405,25 +650,51 @@ export default class FlightSynchronizedCharts extends React.Component {
     }).filter(line => line);
   }
 
-  updateXcPlotLines() {
-    if (!this.charts) {
-      return;
+  getHighlightedPlotLine() {
+    const index = this.props.highlightedIndex;
+    const points = this.props.flightPoints || [];
+    const point = (index !== null && index !== undefined) ? points[index] : null;
+    if (!point) {
+      return null;
+    }
+    return {
+      id: 'koi-selected',
+      value: point.airtimeInSeconds,
+      color: '#1F95C7',
+      width: 2,
+      zIndex: 4
+    };
+  }
+
+  getMarkLineOption() {
+    const lines = this.getXcRoutePlotLines();
+    const highlighted = this.getHighlightedPlotLine();
+    if (highlighted) {
+      lines.push(highlighted);
     }
 
-    const lines = this.getXcRoutePlotLines();
-
-    this.charts.forEach(chart => {
-      const xAxis = chart.xAxis && chart.xAxis[0];
-      if (!xAxis) {
-        return;
-      }
-
-      (xAxis.plotLinesAndBands || [])
-        .filter(line => line.id && line.id.indexOf('koi-xc-') === 0)
-        .forEach(line => xAxis.removePlotLine(line.id));
-
-      lines.forEach(line => xAxis.addPlotLine(line));
-    });
+    return {
+      silent: true,
+      symbol: ['none', 'none'],
+      data: lines.map(line => ({
+        xAxis: line.value,
+        lineStyle: {
+          color: line.color,
+          width: line.width,
+          type: line.dashStyle === 'Dash' ? 'dashed' : 'solid'
+        },
+        label: line.label
+          ? {
+            show: true,
+            position: 'insideEndTop',
+            formatter: line.label.text,
+            color: line.label.style.color,
+            fontSize: 11,
+            fontWeight: 'bold'
+          }
+          : { show: false }
+      }))
+    };
   }
 
   getSelectedThermalBand() {
@@ -435,157 +706,6 @@ export default class FlightSynchronizedCharts extends React.Component {
     }
 
     return this.getThermalBand(thermal, this.props.selectedThermalIndex, true);
-  }
-
-  updateSelectedThermalBand() {
-    if (!this.charts) {
-      return;
-    }
-
-    const selectedBand = this.getSelectedThermalBand();
-
-    this.charts.forEach(chart => {
-      const xAxis = chart.xAxis && chart.xAxis[0];
-      if (!xAxis) {
-        return;
-      }
-
-      xAxis.removePlotBand('koi-selected-thermal');
-      if (selectedBand) {
-        xAxis.addPlotBand(selectedBand);
-      }
-    });
-  }
-
-  createCharts() {
-    const minAirtime = this.props.flightPoints[0].airtimeInSeconds;
-    const maxAirtime = this.props.flightPoints[this.props.flightPoints.length - 1].airtimeInSeconds;
-    const chartTypes = this.getChartTypes();
-
-    this.charts = this
-      .getChartConfigs()
-      .filter(config => chartTypes.includes(config.type))
-      .map(config => this.createChartInstance(config, minAirtime, maxAirtime));
-  }
-
-  createChartInstance(config, minAirtime, maxAirtime) {
-    return Highcharts.chart({
-      chart: {
-        renderTo: config.renderTo,
-        type: 'line',
-        marginLeft: 60, // Keep all charts left aligned
-        spacingTop: 30,
-        spacingBottom: 20
-      },
-      plotOptions: {
-        area: {
-          lineWidth: 1,
-          marker: { enabled: false },
-          states: {
-            hover: { lineWidth: 1 }
-          }
-        },
-        line: {
-          lineWidth: 2,
-          marker: { enabled: false },
-          states: {
-            hover: { lineWidth: 2 }
-          }
-        },
-        series: {
-          turboThreshold: 0
-        }
-      },
-      title: {
-        text: config.title,
-        align: 'left',
-        margin: 0,
-        x: 50,
-        y: 10
-      },
-      tooltip: {
-        positioner: function() {
-          return {
-            x: this.chart.chartWidth - this.label.width, // right aligned
-            y: 15 // align to title
-          };
-        },
-        borderWidth: 0,
-        backgroundColor: 'none',
-        pointFormatter: config.tooltipPointFormatter,
-        headerFormat: '',
-        shadow: false,
-        style: {
-          fontSize: '18px'
-        }
-      },
-      xAxis: {
-        crosshair: true,
-        labels: {
-          formatter: function() {
-            if (this.value === 0) {
-              return '0';
-            }
-            if (maxAirtime < 5 * 60) {
-              const min = Math.floor(this.value / 60);
-              const sec = this.value % 60;
-              return `${min}:${sec} min`;
-            }
-
-            const hour = Math.floor(this.value / 3600);
-            const isRoundHour = (this.value % 3600) === 0;
-
-            if (isRoundHour) {
-              return `<b>${hour} h</b>`;
-            }
-
-            const min = Math.floor((this.value - hour * 3600) / 60);
-            return `${min} min`;
-          }
-        },
-        min: minAirtime,
-        max: maxAirtime,
-        plotBands: this.getPlotBands(),
-        plotLines: this.getXcRoutePlotLines(),
-        tickInterval: this.getTickInterval(maxAirtime)
-      },
-      yAxis: {
-        labels: config.yAxisLabels || {},
-        min: config.minYAxis,
-        startOnTick: false,
-        title: { text: null }
-      },
-      legend: { enabled: false },
-      credits: { enabled: false },
-      series: Array.isArray(config.series) ? config.series : [ config.series ]
-    });
-  }
-
-  highlightPoint(index) {
-    if (!this.charts) {
-      return;
-    }
-
-    const points = this.props.flightPoints || [];
-    const point = (index !== null && index !== undefined) ? points[index] : null;
-
-    this.charts.forEach(chart => {
-      const xAxis = chart.xAxis && chart.xAxis[0];
-      if (!xAxis) {
-        return;
-      }
-
-      xAxis.removePlotLine('koi-selected');
-      if (point) {
-        xAxis.addPlotLine({
-          id: 'koi-selected',
-          value: point.airtimeInSeconds,
-          color: '#1F95C7',
-          width: 2,
-          zIndex: 4
-        });
-      }
-    });
   }
 
   getTickInterval(maxAirtime) {
@@ -603,6 +723,24 @@ export default class FlightSynchronizedCharts extends React.Component {
     // Depending on how many hours was the flight, tick every 5 min, 10 min, 15 min, etc.
     const hour = Math.floor(maxAirtime / 3600);
     return (hour + 1) * 5 * 60 * (isSmallScreen ? 2 : 1);
+  }
+
+  formatXAxisLabel(value, maxAirtime) {
+    if (value === 0) {
+      return '0';
+    }
+    if (maxAirtime < 5 * 60) {
+      const min = Math.floor(value / 60);
+      const sec = value % 60;
+      return `${min}:${sec} min`;
+    }
+
+    const hour = Math.floor(value / 3600);
+    if ((value % 3600) === 0) {
+      return `${hour} h`;
+    }
+    const min = Math.floor((value - hour * 3600) / 60);
+    return `${min} min`;
   }
 
   formatAirtime(seconds) {
@@ -623,7 +761,7 @@ export default class FlightSynchronizedCharts extends React.Component {
 
     const chartTypes = this.getChartTypes();
     return (
-      <div id='charts-container'>
+      <div id='charts-container' ref={this.setContainerRef}>
         {chartTypes.includes('altitude') && <div id='altitude-chart' className='chart'/>}
         {chartTypes.includes('lift') && <div id='lift-chart' className='chart'/>}
         {chartTypes.includes('distance') && <div id='launch-distance-chart' className='chart'/>}

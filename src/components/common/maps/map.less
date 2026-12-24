@@ -95,6 +95,17 @@
   height: 400px;
   background-color: @map-background;
 
+.map-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+  color: @dark-base;
+  background: @map-background;
+}
+
   @media (max-width: (@medium-viewport - 1)) and (orientation: landscape) {
     margin: (@row-height * 0.3) (@row-height * 1.5);
   }

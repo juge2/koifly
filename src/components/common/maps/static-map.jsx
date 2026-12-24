@@ -13,17 +13,42 @@ export default class StaticMap extends React.Component {
   constructor() {
     super();
     this.mapEl = null;
+    this.mapFacade = null;
+    this.unmounted = false;
+    this.state = { mapError: null };
     this.setMapRef = this.setMapRef.bind(this);
   }
 
   componentDidMount() {
-    MapFacade.createPromise().then(mapInstance => {
-      this.createMap(mapInstance);
-    });
+    this.unmounted = false;
+    MapFacade.createPromise()
+      .then(mapInstance => {
+        if (this.unmounted || !this.mapEl) {
+          return;
+        }
+        this.mapFacade = mapInstance;
+        this.createMap(mapInstance);
+      })
+      .catch(error => {
+        if (!this.unmounted) {
+          this.setState({
+            mapError: error && error.message ? error.message : 'Map is unavailable.'
+          });
+        }
+      });
   }
 
-  shouldComponentUpdate() {
-    return false;
+  shouldComponentUpdate(nextProps, nextState) {
+    return nextState.mapError !== this.state.mapError;
+  }
+
+  componentWillUnmount() {
+    this.unmounted = true;
+    if (this.mapFacade && this.mapFacade.destroyMap) {
+      this.mapFacade.destroyMap();
+    }
+    this.mapFacade = null;
+    this.mapEl = null;
   }
 
   setMapRef(el) {
@@ -66,7 +91,9 @@ export default class StaticMap extends React.Component {
 
     return (
       <div className={this.props.isFullScreen ? 'static-wrapper' : null}>
-        <div className={className} ref={this.setMapRef}/>
+        {this.state.mapError
+          ? <div className={className}><div className='map-error'>{this.state.mapError}</div></div>
+          : <div className={className} ref={this.setMapRef}/>}
       </div>
     );
   }

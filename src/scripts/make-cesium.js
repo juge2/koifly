@@ -6,8 +6,10 @@ const FileWriter = require('../tools/file-writer');
 const config = require('../config/variables');
 
 
+const CESIUM_VERSION = require('cesium/package.json').version;
 const CESIUM_SOURCE = path.join(config.paths.root, 'node_modules/cesium/Build/Cesium');
-const CESIUM_DESTINATION = path.join(config.paths.assets, 'cesium');
+const CESIUM_DESTINATION = path.join(config.paths.assets, 'cesium', CESIUM_VERSION);
+const CESIUM_ROOT = path.join(config.paths.assets, 'cesium');
 
 
 /**
@@ -20,6 +22,7 @@ module.exports = function() {
     throw new Error('[make-cesium] Cesium build not found. Run "npm install" first.');
   }
 
-  FileWriter.remove(path.relative(config.paths.root, CESIUM_DESTINATION));
+  FileWriter.remove(path.relative(config.paths.root, CESIUM_ROOT));
+  fs.mkdirSync(path.dirname(CESIUM_DESTINATION), { recursive: true });
   fs.cpSync(CESIUM_SOURCE, CESIUM_DESTINATION, { recursive: true });
 };

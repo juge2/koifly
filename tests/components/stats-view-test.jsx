@@ -37,3 +37,49 @@ describe('StatsView pilot filter', () => {
     ]);
   });
 });
+
+describe('StatsView chart data', () => {
+  it('uses category indexes for year buckets in the max altitude bubble chart', () => {
+    const view = new StatsView({});
+    view.state = {
+      selectedSiteId: null,
+      selectedYear: null,
+      selectedMonth: null,
+      selectedPilotId: null,
+      flightStats: {
+        years: [ 2025, 2026 ],
+        bySite: [
+          {
+            siteId: 1,
+            siteName: 'Alpha',
+            siteColor: '#f00',
+            totalFlightNum: 2,
+            totalAirtime: 60,
+            yearly: {
+              2025: {
+                totalFlightNum: 1,
+                totalAirtime: 30,
+                maxAltBuckets: [
+                  { from: 900, to: 1100, mid: 1000, flightIds: [ 10 ] }
+                ],
+                monthly: {}
+              },
+              2026: {
+                totalFlightNum: 1,
+                totalAirtime: 30,
+                maxAltBuckets: [
+                  { from: 1000, to: 1200, mid: 1100, flightIds: [ 11 ] }
+                ],
+                monthly: {}
+              }
+            }
+          }
+        ]
+      }
+    };
+
+    const data = view.getChartData();
+    expect(data.maxAltitudeBubble[0].data.map(point => point.x))
+      .to.deep.equal([ 0, 1 ]);
+  });
+});

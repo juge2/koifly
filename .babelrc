@@ -5,24 +5,14 @@
       "@babel/env",
       {
         "targets": {
-          "chrome": "29",
-          "edge": "12",
-          "ie": "10",
-          "firefox": "28",
-          "node": true,
-          "opera": "58",
-          "safari": "9"
+          "chrome": "90",
+          "edge": "90",
+          "firefox": "90",
+          "safari": "14",
+          "node": "24"
         },
         "useBuiltIns": "usage",
         "corejs": 3
-      }
-    ]
-  ],
-  "plugins": [
-    [
-      "@babel/plugin-transform-classes",
-      {
-        "loose": true
       }
     ]
   ],

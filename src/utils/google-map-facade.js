@@ -37,6 +37,7 @@ const GoogleMapFacade = function(mapsApi) {
   this.siteMarkers = {};
   this.siteInfowindows = {};
   this.infowindowOnClickFunctions = {};
+  this.fullscreenListener = null;
 
   this.mapOptions = {
     center: mapConstants.CENTER.world,
@@ -95,7 +96,10 @@ GoogleMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates,
       this.mapsApi.event.trigger(this.map, 'resize');
     }
   };
-  this.mapsApi.event.addDomListener(document, 'fullscreenchange', updateFullscreen);
+  if (this.fullscreenListener) {
+    this.mapsApi.event.removeListener(this.fullscreenListener);
+  }
+  this.fullscreenListener = this.mapsApi.event.addDomListener(document, 'fullscreenchange', updateFullscreen);
 
   // Controls are positioned when the map is created; the container may get its
   // final width only after layout, so make Google re-center its controls.
@@ -306,10 +310,30 @@ GoogleMapFacade.prototype.recenterMap = function(center, zoom) {
 
 GoogleMapFacade.prototype.destroyMap = function() {
   this.clearLocationPicker();
+  if (this.fullscreenListener) {
+    this.mapsApi.event.removeListener(this.fullscreenListener);
+    this.fullscreenListener = null;
+  }
+  this.clearFlightOverlays();
+  this.clearXcOverlays();
+  this.clearNoteMarkers();
+  this.clearMediaMarkers();
+  if (this.flightTrack && this.flightTrack.setMap) {
+    this.flightTrack.setMap(null);
+  }
+  if (this.trackMarker && this.trackMarker.setMap) {
+    this.trackMarker.setMap(null);
+  }
   if (this.map && this.mapsApi.event && this.mapsApi.event.clearInstanceListeners) {
     this.mapsApi.event.clearInstanceListeners(this.map);
   }
   this.map = null;
+  this.flightTrack = null;
+  this.trackMarker = null;
+  this.bottomControls = null;
+  this.siteMarkers = {};
+  this.siteInfowindows = {};
+  this.infowindowOnClickFunctions = {};
 };
 
 

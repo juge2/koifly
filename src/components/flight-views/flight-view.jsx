@@ -95,7 +95,11 @@ export default class FlightView extends React.Component {
     this.xcLoadedFor = null;
     this.terrainPollTimer = null;
     this.terrainPollStartedAt = null;
+    this.terrainPollFlightId = null;
+    this.terrainPollGaveUpFor = null;
     this.mediaLoadedFor = null;
+    this.mediaPointsMedia = null;
+    this.mediaPointsCache = [];
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.pollTerrainProfile = this.pollTerrainProfile.bind(this);
@@ -599,6 +603,15 @@ export default class FlightView extends React.Component {
     );
   }
 
+  getMediaPoints() {
+    if (this.mediaPointsMedia === this.state.media) {
+      return this.mediaPointsCache;
+    }
+    this.mediaPointsMedia = this.state.media;
+    this.mediaPointsCache = getMediaMarkerPoints(this.state.media);
+    return this.mediaPointsCache;
+  }
+
   isTerrainProfileIncomplete(item) {
     return Boolean(item && item.igc &&
       (!item.terrainProfile || item.terrainProfile.complete !== true));
@@ -610,36 +623,56 @@ export default class FlightView extends React.Component {
    * @param {object|null} item
    */
   updateTerrainPolling(item) {
-    if (!this.isTerrainProfileIncomplete(item)) {
+    const flightId = item ? item.id : null;
+    if (!this.isTerrainProfileIncomplete(item) ||
+      (flightId !== null && this.terrainPollGaveUpFor === flightId)
+    ) {
       this.stopTerrainPolling();
       return;
     }
 
-    if (this.terrainPollTimer) {
+    if (this.terrainPollTimer && this.terrainPollFlightId === flightId) {
       return;
     }
 
+    this.stopTerrainPolling();
+    this.terrainPollFlightId = flightId;
     this.terrainPollStartedAt = Date.now();
     this.terrainPollTimer = setInterval(this.pollTerrainProfile, TERRAIN_POLL_INTERVAL_MS);
   }
 
   pollTerrainProfile() {
-    if (Date.now() - this.terrainPollStartedAt > TERRAIN_POLL_MAX_DURATION_MS) {
+    const flightId = this.terrainPollFlightId;
+    if (flightId === null || Date.now() - this.terrainPollStartedAt > TERRAIN_POLL_MAX_DURATION_MS) {
+      if (flightId !== null && Date.now() - this.terrainPollStartedAt > TERRAIN_POLL_MAX_DURATION_MS) {
+        this.terrainPollGaveUpFor = flightId;
+      }
       this.stopTerrainPolling();
       return;
     }
 
     dataService
-      .fetchFlightTerrain(this.props.match.params.id)
+      .fetchFlightTerrain(flightId)
       .then(response => {
-        // The server starts the lookup in the background, so the first
-        // response may not have a profile yet. Keep polling until refinement
-        // is complete (the max duration check above bounds the polling).
+        if (this.terrainPollFlightId !== flightId) {
+          return;
+        }
+        // Some flights have no usable profile; stop polling after a failure
+        // and remember the flight so store events don't restart it.
         if (!response || response.error || response.complete) {
+          if (!response || response.error) {
+            this.terrainPollGaveUpFor = flightId;
+          }
           this.stopTerrainPolling();
         }
       })
-      .catch(() => this.stopTerrainPolling());
+      .catch(() => {
+        if (this.terrainPollFlightId !== flightId) {
+          return;
+        }
+        this.terrainPollGaveUpFor = flightId;
+        this.stopTerrainPolling();
+      });
   }
 
   stopTerrainPolling() {
@@ -647,6 +680,7 @@ export default class FlightView extends React.Component {
       clearInterval(this.terrainPollTimer);
       this.terrainPollTimer = null;
     }
+    this.terrainPollFlightId = null;
   }
 
   loadXcScores(flightId) {
@@ -1300,7 +1334,7 @@ export default class FlightView extends React.Component {
             notes={this.state.item.notes}
             areNotePointsVisible={this.state.areNotePointsVisible}
             onToggleNotePointsVisibility={this.handleNotePointsVisibilityToggle}
-            mediaPoints={getMediaMarkerPoints(this.state.media)}
+            mediaPoints={this.getMediaPoints()}
             areMediaPointsVisible={this.state.areMediaPointsVisible}
             onMediaClick={this.handleMediaMarkerClick}
             onToggleMediaPointsVisibility={this.handleMediaPointsVisibilityToggle}

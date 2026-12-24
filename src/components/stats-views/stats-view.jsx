@@ -173,7 +173,8 @@ export default class StatsView extends React.Component {
         const histogramPoint = {
           id: stats.siteId,
           name: stats.siteName,
-          color: stats.siteColor
+          color: stats.siteColor,
+          selected: stats.siteId === this.state.selectedSiteId
         };
 
         function getBubblePoint(bucket, categoryIndex) {
@@ -245,25 +246,33 @@ export default class StatsView extends React.Component {
           flightNum = stats.totalFlightNum;
           airtime = stats.totalAirtime;
           timeRangeCategories = this.state.flightStats.years;
-          this.state.flightStats.years.forEach(flightYear => {
+          this.state.flightStats.years.forEach((flightYear, yearIndex) => {
             const yearStats = stats.yearly[flightYear] || null;
             if (!yearStats || (this.state.selectedSiteId && stats.siteId !== this.state.selectedSiteId)) {
               flightNumHistogramData.push(0);
               airtimeHistogramData.push(0);
+              maxAltitudeBubble[0].data.push(getBubblePoint(null, yearIndex));
               return;
             }
             flightNumHistogramData.push(yearStats.totalFlightNum);
             airtimeHistogramData.push(yearStats.totalAirtime);
             yearStats.maxAltBuckets.forEach(bucket => {
-              maxAltitudeBubble[0].data.push(getBubblePoint(bucket, flightYear));
+              maxAltitudeBubble[0].data.push(getBubblePoint(bucket, yearIndex));
             });
           });
         }
 
+        const siteFlightCount = flightNumHistogramData.reduce((sum, value) => sum + Number(value), 0);
         flightNumberBySitePie[0].data.push(Object.assign({}, piePoint, { y: flightNum }));
         airtimeBySitePie[0].data.push(Object.assign({}, piePoint, { y: airtime }));
-        flightNumberHistogram.push(Object.assign({}, histogramPoint, { data: flightNumHistogramData }));
-        airtimeHistogram.push(Object.assign({}, histogramPoint, { data: airtimeHistogramData }));
+        flightNumberHistogram.push(Object.assign({}, histogramPoint, {
+          data: flightNumHistogramData,
+          sortCount: siteFlightCount
+        }));
+        airtimeHistogram.push(Object.assign({}, histogramPoint, {
+          data: airtimeHistogramData,
+          sortCount: siteFlightCount
+        }));
       });
     }
 

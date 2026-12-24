@@ -1,9 +1,22 @@
 import Altitude from '../utils/altitude';
 import Distance from '../utils/distance';
 import FlightModel from '../models/flight';
-import Highcharts from 'highcharts';
 import SiteModel from '../models/site';
 import Util from '../utils/util';
+
+
+const DEFAULT_CHART_COLORS = [
+  '#7cb5ec',
+  '#434348',
+  '#90ed7d',
+  '#f7a35c',
+  '#8085e9',
+  '#f15c80',
+  '#e4d354',
+  '#2b908f',
+  '#f45b5b',
+  '#91e8e1'
+];
 
 
 const chartService = {
@@ -47,7 +60,7 @@ const chartService = {
     }));
 
     return {
-      color: Highcharts.getOptions().colors[0],
+      color: DEFAULT_CHART_COLORS[0],
       data: altitudePoints,
       name: 'Altitude',
       type: 'line'
@@ -132,7 +145,7 @@ const chartService = {
     });
 
     return {
-      color: Highcharts.getOptions().colors[2],
+      color: DEFAULT_CHART_COLORS[2],
       data: distancePoints,
       name: 'Distance to launch',
       type: 'line'
@@ -160,7 +173,7 @@ const chartService = {
     });
 
     return {
-      color: Highcharts.getOptions().colors[3],
+      color: DEFAULT_CHART_COLORS[3],
       data: glideRatioPoints,
       name: 'Glide Ratio',
       type: 'line'

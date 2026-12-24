@@ -3,7 +3,7 @@ import MapProviderService from '../services/map-provider-service';
 import { createTerrariumTerrainProvider } from './terrarium-terrain-provider';
 
 
-const CESIUM_BASE_PATH = '/static/cesium/';
+const CESIUM_BASE_PATH = `/static/cesium/${require('cesium/package.json').version}/`;
 const DEFAULT_TRACK_COLOR = '#2aa7ff';
 const ARROW_COLOR = '#e11d2e';
 const ARROW_ICON_SVG = [

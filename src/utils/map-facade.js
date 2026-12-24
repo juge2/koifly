@@ -1,12 +1,10 @@
 import dataService from '../services/data-service';
-import GoogleMapFacade from './google-map-facade';
-import LeafletMapFacade from './leaflet-map-facade';
 import MapProviderService from '../services/map-provider-service';
 
 
 const FACADES = {
-  [MapProviderService.keys.google]: GoogleMapFacade,
-  [MapProviderService.keys.osm]: LeafletMapFacade
+  [MapProviderService.keys.google]: () => import('./google-map-facade').then(module => module.default),
+  [MapProviderService.keys.osm]: () => import('./leaflet-map-facade').then(module => module.default)
 };
 
 /**
@@ -25,9 +23,9 @@ const MapFacade = {
       ? pilot
       : (dataService.store && dataService.store.pilot);
     const providerKey = MapProviderService.get2DProviderKey(effectivePilot);
-    const Facade = FACADES[providerKey] || FACADES[MapProviderService.getDefault2DProviderKey()];
+    const loadFacade = FACADES[providerKey] || FACADES[MapProviderService.getDefault2DProviderKey()];
 
-    return Facade.createPromise();
+    return loadFacade().then(Facade => Facade.createPromise());
   }
 };
 

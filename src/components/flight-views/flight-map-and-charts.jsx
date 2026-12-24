@@ -2,6 +2,7 @@ import React from 'react';
 import { arrayOf, bool, func, number, object, oneOfType, string } from 'prop-types';
 import CesiumFlightMap from '../common/maps/cesium-flight-map';
 import dataService from '../../services/data-service';
+import ErrorBoundary from '../common/error-boundary';
 import FlightSynchronizedCharts from './flight-synchronized-charts';
 import igcService from '../../services/igc-service';
 import mapConstants from '../../constants/map-constants';
@@ -88,6 +89,9 @@ export default class FightMapAndCharts extends React.Component {
     // Leaving the chart keeps the last hovered point in place. Only a real
     // point replaces it.
     if (index === null || index === undefined) {
+      return;
+    }
+    if (this.state.highlightedIndex === index && this.state.mapHoveredIndex === null) {
       return;
     }
     this.setState({ highlightedIndex: index, mapHoveredIndex: null });
@@ -198,6 +202,7 @@ export default class FightMapAndCharts extends React.Component {
     const site = SiteModel.getItemOutput(this.props.siteId);
     return (
       <StaticMap
+        key={`site-${this.props.siteId}`}
         center={siteCoordinates}
         zoomLevel={mapConstants.ZOOM_LEVEL.site}
         sites={[ site ]}
@@ -302,44 +307,58 @@ export default class FightMapAndCharts extends React.Component {
   }
 
   renderMap(highlightedIndex, highlightedCoords, selectedThermal) {
+    const mapKey = `${this.props.siteId || ''}:${this.state.mapProvider}:` +
+      `${this.props.igc ? this.props.igc.length : 0}`;
     if (this.state.mapProvider === MapProviderService.keys.cesium) {
       return (
-        <CesiumFlightMap
-          flightPoints={this.state.trackDetails.flightPoints}
-          flightTime={this.props.flightTime}
-          highlightedIndex={highlightedIndex}
-          notePoints={this.getNotePoints()}
-          areNotePointsVisible={this.props.areNotePointsVisible}
-          onNoteClick={this.props.onNoteClick}
-          mediaPoints={this.props.mediaPoints || []}
-          areMediaPointsVisible={this.props.areMediaPointsVisible}
-          onMediaClick={this.props.onMediaClick}
-          onToggleMediaPointsVisibility={this.props.onToggleMediaPointsVisibility}
-          onToggleNotePointsVisibility={this.props.onToggleNotePointsVisibility}
-          onUnavailable={this.handleShow2dMap}
-          onShow2dMap={this.handleShow2dMap}
-          terrainProfile={this.props.terrainProfile}
-        />
+        <ErrorBoundary
+          resetKey={mapKey}
+          title='Map unavailable'
+          message='The 3D map could not be displayed. Please try again.'
+        >
+          <CesiumFlightMap
+            flightPoints={this.state.trackDetails.flightPoints}
+            flightTime={this.props.flightTime}
+            highlightedIndex={highlightedIndex}
+            notePoints={this.getNotePoints()}
+            areNotePointsVisible={this.props.areNotePointsVisible}
+            onNoteClick={this.props.onNoteClick}
+            mediaPoints={this.props.mediaPoints || []}
+            areMediaPointsVisible={this.props.areMediaPointsVisible}
+            onMediaClick={this.props.onMediaClick}
+            onToggleMediaPointsVisibility={this.props.onToggleMediaPointsVisibility}
+            onToggleNotePointsVisibility={this.props.onToggleNotePointsVisibility}
+            onUnavailable={this.handleShow2dMap}
+            onShow2dMap={this.handleShow2dMap}
+            terrainProfile={this.props.terrainProfile}
+          />
+        </ErrorBoundary>
       );
     }
 
     return (
-      <TrackMap
-        trackCoords={this.trackCoords}
-        markerCoords={highlightedCoords}
-        circles={this.props.circleAnalysis ? this.props.circleAnalysis.circles : null}
-        onTrackHover={this.handleMapTrackHover}
-        onTrackClick={this.props.onTrackClick}
-        onNoteClick={this.props.onNoteClick}
-        focusPoint={this.props.focusPoint}
-        notePoints={this.getNotePoints()}
-        areNotePointsVisible={this.props.areNotePointsVisible}
-        onMediaClick={this.props.onMediaClick}
-        mediaPoints={this.props.mediaPoints || []}
-        areMediaPointsVisible={this.props.areMediaPointsVisible}
-        selectedThermal={selectedThermal}
-        xcProfile={this.props.xcProfile}
-      />
+      <ErrorBoundary
+        resetKey={mapKey}
+        title='Map unavailable'
+        message='The map could not be displayed. Please try again.'
+      >
+        <TrackMap
+          trackCoords={this.trackCoords}
+          markerCoords={highlightedCoords}
+          circles={this.props.circleAnalysis ? this.props.circleAnalysis.circles : null}
+          onTrackHover={this.handleMapTrackHover}
+          onTrackClick={this.props.onTrackClick}
+          onNoteClick={this.props.onNoteClick}
+          focusPoint={this.props.focusPoint}
+          notePoints={this.getNotePoints()}
+          areNotePointsVisible={this.props.areNotePointsVisible}
+          onMediaClick={this.props.onMediaClick}
+          mediaPoints={this.props.mediaPoints || []}
+          areMediaPointsVisible={this.props.areMediaPointsVisible}
+          selectedThermal={selectedThermal}
+          xcProfile={this.props.xcProfile}
+        />
+      </ErrorBoundary>
     );
   }
 
@@ -361,20 +380,26 @@ export default class FightMapAndCharts extends React.Component {
 
   renderCharts(highlightedIndex) {
     return (
-      <FlightSynchronizedCharts
-        key={this.props.chartRevision}
-        chartTypes={this.props.chartTypes}
-        flightPoints={this.state.trackDetails.flightPoints}
-        highlightedIndex={highlightedIndex}
-        minAltitude={this.state.trackDetails.minAltitude}
-        onPointClick={this.props.onPointClick}
-        onPointHover={this.handleChartPointHover}
-        selectedThermalIndex={this.props.selectedThermalIndex}
-        terrainProfile={this.props.terrainProfile}
-        thermals={this.props.circleAnalysis ? this.props.circleAnalysis.thermals : []}
-        towTime={this.props.towTime}
-        xcRoute={this.props.xcProfile ? this.props.xcProfile.route : null}
-      />
+      <ErrorBoundary
+        resetKey={`${this.props.igc ? this.props.igc.length : 0}:${this.props.chartRevision || 0}`}
+        title='Charts unavailable'
+        message='The flight charts could not be displayed. Please try again.'
+      >
+        <FlightSynchronizedCharts
+          key={this.props.chartRevision}
+          chartTypes={this.props.chartTypes}
+          flightPoints={this.state.trackDetails.flightPoints}
+          highlightedIndex={highlightedIndex}
+          minAltitude={this.state.trackDetails.minAltitude}
+          onPointClick={this.props.onPointClick}
+          onPointHover={this.handleChartPointHover}
+          selectedThermalIndex={this.props.selectedThermalIndex}
+          terrainProfile={this.props.terrainProfile}
+          thermals={this.props.circleAnalysis ? this.props.circleAnalysis.thermals : []}
+          towTime={this.props.towTime}
+          xcRoute={this.props.xcProfile ? this.props.xcProfile.route : null}
+        />
+      </ErrorBoundary>
     );
   }
 
