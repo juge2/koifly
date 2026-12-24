@@ -24,7 +24,13 @@
       {
         "loose": true
       }
-    ],
-    "react-hot-loader/babel"
-  ]
+    ]
+  ],
+  "env": {
+    "development": {
+      "plugins": [
+        "react-hot-loader/babel"
+      ]
+    }
+  }
 }

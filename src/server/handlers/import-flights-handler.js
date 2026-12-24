@@ -14,6 +14,11 @@ import Flight from '../../orm/models/flights';
 import Pilot from '../../orm/models/pilots';
 import Site from '../../orm/models/sites';
 
+// Cap the number of rows and concurrent imports per pilot so a CSV can't hold
+// a long-running transaction or exhaust the DB connection pool.
+export const MAX_IMPORT_ROWS = 5000;
+const activeImports = new Set();
+
 // Can't switch to csvtojson version ^2 because they introduced Promise syntax but they don't use real Promises.
 // Their updated "fromString" method returns a then-able object – an object with "then" method on it,
 // so I can't chain promises or catch errors.
@@ -51,8 +56,41 @@ const Converter = require('csvtojson').Converter;
 function importFlightsHandler(request) {
   const pilotId = request.auth.credentials.userId;
 
+  if (activeImports.has(pilotId)) {
+    return Promise.resolve({
+      error: new KoiflyError(
+        errorTypes.VALIDATION_ERROR,
+        'Another import is already in progress. Please wait for it to finish.'
+      )
+    });
+  }
+
+  activeImports.add(pilotId);
+  return performImport(request, pilotId)
+    .then(result => {
+      activeImports.delete(pilotId);
+      return result;
+    })
+    .catch(error => {
+      activeImports.delete(pilotId);
+      throw error;
+    });
+}
+
+
+/**
+ * @param {Object} request
+ * @param {number|string} pilotId
+ * @returns {Promise}
+ */
+function performImport(request, pilotId) {
+  const payload = request.payload || {};
+  if (typeof payload.encodedContent !== 'string') {
+    return Promise.resolve({ error: new KoiflyError(errorTypes.BAD_REQUEST) });
+  }
+
   // Parse base64 encoded csv file content into utf8 string
-  const encodedCsvString = request.payload.encodedContent.replace('data:text/csv;base64,', '');
+  const encodedCsvString = payload.encodedContent.replace('data:text/csv;base64,', '');
   const csvString = Buffer.from(encodedCsvString, 'base64').toString('utf8');
 
   // When import succeeds we reply with numbers of added records to the DB.
@@ -82,6 +120,13 @@ function importFlightsHandler(request) {
       const sitesHashMap = result[2];
       const glidersHashMap = result[3];
 
+      if (rows.length > MAX_IMPORT_ROWS) {
+        throw new KoiflyError(
+          errorTypes.VALIDATION_ERROR,
+          `A CSV import can contain at most ${MAX_IMPORT_ROWS} flights.`
+        );
+      }
+
       // For each csv file row save new flight, glider, and site (if they didn't exist) in one transaction.
       return db.transaction(transactionId => {
         // We need to save each row data sequentially in order to correctly add new sites and gliders to the DB.
@@ -108,9 +153,10 @@ function importFlightsHandler(request) {
     .catch(error => {
       const normalisedError = normalizeError(error);
 
-      // If we encountered validation error, reply with list of validation errors.
+      // If we encountered validation error, reply with the row list when
+      // present, otherwise return the validation error (e.g. row limit).
       if (normalisedError.type === errorTypes.VALIDATION_ERROR) {
-        return { error: validationErrors };
+        return { error: validationErrors.length ? validationErrors : normalisedError };
       }
       // if we encountered csv file parsing error and know lines with errors, reply with list of these errors.
       if (normalisedError.type === errorTypes.FILE_IMPORT_ERROR && normalisedError.errors.length) {

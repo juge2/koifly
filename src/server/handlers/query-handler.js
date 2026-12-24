@@ -18,7 +18,7 @@ import GliderInspection from '../../orm/models/glider-inspections';
 import Pilot from '../../orm/models/pilots';
 import Site from '../../orm/models/sites';
 import xcScoringService from '../../services/xc-scoring-service';
-import { normalizeTags } from '../../utils/tags';
+import { normalizeTags, validateTags } from '../../utils/tags';
 import { serializeNotes, validateNotes } from '../../utils/flight-notes';
 
 /**
@@ -106,6 +106,20 @@ function saveData(dataType, data, pilot) {
 
 
 /**
+ * Validates and normalizes tags for saved records.
+ * @param {*} value
+ * @returns {Array<string>}
+ */
+function normalizeValidatedTags(value) {
+  const tagsError = validateTags(value);
+  if (tagsError) {
+    throw new KoiflyError(errorTypes.VALIDATION_ERROR, tagsError);
+  }
+  return normalizeTags(value);
+}
+
+
+/**
  * @param {object} data
  * @param {object} pilot - sequelize pilot instance
  * @returns {Promise.<flight>} - sequelize flight instance
@@ -144,7 +158,7 @@ function saveFlight(data, pilot) {
     remarks: data.remarks,
     notes,
     // Undefined tags mean a partial save (e.g. notes only); keep existing tags.
-    tags: data.tags === undefined ? undefined : normalizeTags(data.tags),
+    tags: data.tags === undefined ? undefined : normalizeValidatedTags(data.tags),
     igc: data.igc,
     igcFileName: data.igcFileName
   };
@@ -288,7 +302,7 @@ function saveSite(data, pilotId) {
       lat: data.lat,
       lng: data.lng,
       remarks: data.remarks,
-      tags: normalizeTags(data.tags),
+      tags: normalizeValidatedTags(data.tags),
       launchType: data.launchType
     };
   }
@@ -366,7 +380,7 @@ function saveGlider(data, pilotId) {
       manufactureDate: data.manufactureDate,
       serialNumber: data.serialNumber,
       remarks: data.remarks,
-      tags: normalizeTags(data.tags)
+      tags: normalizeValidatedTags(data.tags)
     };
   }
 

@@ -72,6 +72,14 @@ const secrets = {
   // your google analytics tracking id
   googleTrackingId: 'UI-*******-**', // empty string to disable tracking script
 
+  // HTTPS/proxy hardening settings.
+  // In production behind nginx (TLS terminated by the proxy), set secureCookies
+  // to true and list only the proxy IP address(es)/CIDR(s) allowed to supply
+  // X-Forwarded-For. X-Forwarded-For is ignored from all other connections.
+  // Leave both disabled for plain HTTP development.
+  secureCookies: false,
+  trustedProxies: [], // IPs or CIDRs, e.g. [ '127.0.0.1', '::1' ] for local nginx
+
   // SSL assets
   shouldUseSSL: false, // true for production server with SSL certificate
   sslKeyFileName: 'absolute-path-to-your-private-key',

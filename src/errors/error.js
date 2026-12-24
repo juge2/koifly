@@ -25,6 +25,8 @@ function getDefaultMessage(errorType) {
       return 'Not enough media storage quota left for this file.';
     case errorTypes.MEDIA_STORAGE_ERROR:
       return 'Media storage is not available.';
+    case errorTypes.RATE_LIMITED:
+      return 'Too many requests. Please try again later.';
     case errorTypes.UNSUPPORTED_MEDIA_TYPE:
       return 'This media file type is not supported.';
     case errorTypes.NEED_EMAIL_VERIFICATION:

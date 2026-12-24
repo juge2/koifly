@@ -23,6 +23,8 @@ const checkAuthCookie = require('./server/auth-handlers/check-auth-cookie').defa
 const checkCsrfToken = require('./server/auth-handlers/check-csrf-token').default;
 
 const changePasswordHandler = require('./server/handlers/change-password-handler').default;
+const { createRateLimits } = require('./server/rate-limits');
+const { createSecurityHeadersExtension, getSecurityConfig } = require('./server/helpers/security-headers');
 const flightHandler = require('./server/handlers/flight-handler').default;
 const flightTerrainHandler = require('./server/handlers/flight-handler').flightTerrainHandler;
 const flightXcHandler = require('./server/handlers/flight-xc-handler').default;
@@ -45,6 +47,12 @@ const verifyAuthToken = require('./server/helpers/verify-auth-token').default;
 
 
 async function createServer(options = {}) {
+  const securityConfig = getSecurityConfig(secrets);
+  const rateLimits = createRateLimits({
+    trustedProxies: securityConfig.trustedProxies,
+    policies: options.rateLimitPolicies
+  });
+
   // all connections
   const serverOptions = {
     host: config.server.host,
@@ -92,8 +100,9 @@ async function createServer(options = {}) {
       domain: process.env.NODE_ENV === 'development' ? null : config.server.host,
       path: '/',
       clearInvalid: true,
-      isSecure: false, // cookie allows to be transmitted over insecure connection
-      isHttpOnly: true // auth cookie is unavailable to js
+      isSecure: securityConfig.secureCookies,
+      isHttpOnly: true, // auth cookie is unavailable to js
+      isSameSite: 'Strict'
     },
     redirectTo: false,
     keepAlive: true, // reset expiry date every time
@@ -107,13 +116,21 @@ async function createServer(options = {}) {
     // domain: null - the domain that cookie was created
     domain: process.env.NODE_ENV === 'development' ? null : config.server.host,
     path: '/',
-    isSecure: false, // cookie allows to be transmitted over insecure connection
+    isSecure: securityConfig.secureCookies,
     isHttpOnly: false, // scrf cookie is available to js
+    isSameSite: 'Strict',
     strictHeader: true, // don't allow violations of RFC 6265
     encoding: 'none',
     ignoreErrors: false, // if true – errors are ignored and treated as missing cookie TODO check incorrect csrf behaviour
     clearInvalid: false
   });
+
+
+  server.ext({
+    type: 'onPreAuth',
+    method: rateLimits.apiPre
+  });
+  server.ext(createSecurityHeadersExtension(securityConfig));
 
 
   // redirect bare-hostname to www-hostname, http to https
@@ -284,7 +301,10 @@ async function createServer(options = {}) {
     path: '/api/flights/{flightId}/media',
     options: {
       auth: 'session',
-      pre: [ checkCsrfToken ],
+      pre: [
+        rateLimits.mediaUploadUser,
+        checkCsrfToken
+      ],
       payload: {
         output: 'stream',
         parse: false,
@@ -313,7 +333,10 @@ async function createServer(options = {}) {
     path: '/api/media/external/metadata',
     options: {
       auth: 'session',
-      pre: [ checkCsrfToken ],
+      pre: [
+        rateLimits.externalMetadataUser,
+        checkCsrfToken
+      ],
       payload: {
         maxBytes: 262144
       }
@@ -370,7 +393,10 @@ async function createServer(options = {}) {
     path: '/api/data',
     options: {
       auth: 'session',
-      pre: [ checkCsrfToken ],
+      pre: [
+        rateLimits.dataSaveUser,
+        checkCsrfToken
+      ],
       payload: {
         maxBytes: 2097152 // 2MB
       }
@@ -383,7 +409,10 @@ async function createServer(options = {}) {
     path: '/api/flights/{flightId}/xc',
     options: {
       auth: 'session',
-      pre: [ checkCsrfToken ]
+      pre: [
+        rateLimits.xcUser,
+        checkCsrfToken
+      ]
     },
     handler: flightXcHandler
   });
@@ -393,7 +422,10 @@ async function createServer(options = {}) {
     path: '/api/flights/{flightId}/terrain',
     options: {
       auth: 'session',
-      pre: [ checkCsrfToken ]
+      pre: [
+        rateLimits.terrainUser,
+        checkCsrfToken
+      ]
     },
     handler: flightTerrainHandler
   });
@@ -413,7 +445,11 @@ async function createServer(options = {}) {
     path: '/api/timezone',
     options: {
       auth: 'session',
-      pre: [ checkCsrfToken ]
+      pre: [
+        rateLimits.thirdPartyIp,
+        rateLimits.thirdPartyUser,
+        checkCsrfToken
+      ]
     },
     handler: timeZoneHandler
   });
@@ -423,7 +459,11 @@ async function createServer(options = {}) {
     path: '/api/location',
     options: {
       auth: 'session',
-      pre: [ checkCsrfToken ]
+      pre: [
+        rateLimits.thirdPartyIp,
+        rateLimits.thirdPartyUser,
+        checkCsrfToken
+      ]
     },
     handler: locationHandler
   });
@@ -433,7 +473,11 @@ async function createServer(options = {}) {
     path: '/api/site-proposal',
     options: {
       auth: 'session',
-      pre: [ checkCsrfToken ]
+      pre: [
+        rateLimits.thirdPartyIp,
+        rateLimits.thirdPartyUser,
+        checkCsrfToken
+      ]
     },
     handler: siteProposalHandler
   });
@@ -443,7 +487,10 @@ async function createServer(options = {}) {
     path: '/api/import-flights',
     options: {
       auth: 'session',
-      pre: [ checkCsrfToken ],
+      pre: [
+        rateLimits.importUser,
+        checkCsrfToken
+      ],
       payload: {
         maxBytes: 2097152 // 2MB
       }
@@ -474,6 +521,9 @@ async function createServer(options = {}) {
   server.route({
     method: 'POST',
     path: '/api/signup',
+    options: {
+      pre: [ rateLimits.signupIp ]
+    },
     handler: signupHandler
   });
 
@@ -488,6 +538,12 @@ async function createServer(options = {}) {
   server.route({
     method: 'POST',
     path: '/api/login',
+    options: {
+      pre: [
+        rateLimits.loginIp,
+        rateLimits.loginAccount
+      ]
+    },
     handler: loginHandler
   });
 
@@ -505,7 +561,10 @@ async function createServer(options = {}) {
     path: '/api/change-password',
     options: {
       auth: 'session',
-      pre: [ checkCsrfToken ]
+      pre: [
+        rateLimits.changePasswordUser,
+        checkCsrfToken
+      ]
     },
     handler: changePasswordHandler
   });
@@ -513,6 +572,12 @@ async function createServer(options = {}) {
   server.route({
     method: 'GET',
     path: '/email-verification/{pilotId}/{authToken}',
+    options: {
+      pre: [
+        rateLimits.verifyEmailIp,
+        rateLimits.verifyEmailAccount
+      ]
+    },
     handler: function(request, h) {
       return verifyAuthToken(request.params.pilotId, request.params.authToken)
         .then(user => {
@@ -532,7 +597,11 @@ async function createServer(options = {}) {
     path: '/api/resend-auth-token',
     options: {
       auth: 'session',
-      pre: [ checkCsrfToken ]
+      pre: [
+        rateLimits.resendAuthTokenUser,
+        rateLimits.authMailIp,
+        checkCsrfToken
+      ]
     },
     handler: resendAuthTokenHandler
   });
@@ -540,18 +609,36 @@ async function createServer(options = {}) {
   server.route({
     method: 'POST',
     path: '/api/one-time-login',
+    options: {
+      pre: [
+        rateLimits.authMailIp,
+        rateLimits.authMailCooldown
+      ]
+    },
     handler: sendAuthTokenHandler
   });
 
   server.route({
     method: 'POST',
     path: '/api/initiate-reset-password',
+    options: {
+      pre: [
+        rateLimits.authMailIp,
+        rateLimits.authMailCooldown
+      ]
+    },
     handler: sendAuthTokenHandler
   });
 
   server.route({
     method: 'POST',
     path: '/api/reset-password',
+    options: {
+      pre: [
+        rateLimits.resetPasswordIp,
+        rateLimits.resetPasswordAccount
+      ]
+    },
     handler: resetPasswordHandler
   });
 

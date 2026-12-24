@@ -10,6 +10,7 @@ const errorTypes = {
   FILE_TOO_LARGE: 'fileTooLarge',
   MEDIA_QUOTA_EXCEEDED: 'mediaQuotaExceeded',
   MEDIA_STORAGE_ERROR: 'mediaStorageError',
+  RATE_LIMITED: 'rateLimited',
   UNSUPPORTED_MEDIA_TYPE: 'unsupportedMediaType',
   NEED_EMAIL_VERIFICATION: 'needEmailVerification',
   RECORD_NOT_FOUND: 'recordNotFound',
