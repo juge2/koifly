@@ -22,7 +22,8 @@ import {
   getAccessibleMedia,
   getOwnedFlight,
   getOwnedMedia,
-  removeMediaFromFlightNotes
+  removeMediaFromFlightNotes,
+  touchFlight
 } from '../helpers/media-access';
 import { getMediaConfig, isAllowedMediaMimeType } from '../helpers/media-config';
 import { getMediaQuota, withPilotMediaLock } from '../helpers/media-quota';
@@ -257,6 +258,7 @@ async function uploadFlightMedia(request) {
         throw error;
       }
 
+      await touchFlight(flight);
       const updatedQuota = await getMediaQuota(pilot);
       return {
         media: formatMediaForClient(record),
@@ -326,6 +328,7 @@ async function createExternalMedia(request) {
       see: true
     });
 
+    await touchFlight(flight);
     const pilot = await getPilotForQuota(pilotId);
     const quota = await getMediaQuota(pilot);
     return {
@@ -395,6 +398,7 @@ async function updateMedia(request) {
     }
 
     const updated = await media.update(changes);
+    await touchFlight(media.flightId);
     const pilot = await getPilotForQuota(pilotId);
     const quota = await getMediaQuota(pilot);
     return {
@@ -422,6 +426,7 @@ async function deleteMedia(request) {
 
     const deleted = await media.update({ see: false });
     const flightNotes = await removeMediaFromFlightNotes(media.flightId, media.id);
+    await touchFlight(media.flightId);
     const pilot = await getPilotForQuota(pilotId);
     const quota = await getMediaQuota(pilot);
 

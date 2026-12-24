@@ -35,6 +35,15 @@ export function getFilteredRows(rows, columns, columnFilters) {
       filtered = filtered.filter(row => {
         return normalizeTags(row[dataKey]).some(tag => selected.includes(tag.toLowerCase()));
       });
+    } else if (column.filter.type === 'text') {
+      const needle = String(filterValue).trim().toLowerCase();
+      if (!needle) return;
+      const dataKey = column.sortingKey || column.key;
+      filtered = filtered.filter(row => {
+        const rawValue = row[dataKey];
+        if (rawValue === null || rawValue === undefined) return false;
+        return String(rawValue).toLowerCase().includes(needle);
+      });
     } else if (column.filter.type === 'range') {
       const dataKey = column.sortingKey || column.key;
       filtered = filtered.filter(row => {

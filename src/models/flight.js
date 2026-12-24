@@ -125,6 +125,15 @@ let FlightModel = {
         thermalGainMax: (flight.thermalGainMax !== null && flight.thermalGainMax !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainMax) : null,
         pilotName: flight.pilotName,
         tags: normalizeTags(flight.tags),
+        mediaCount: flight.mediaCount || 0,
+        mediaSize: flight.mediaSize || 0,
+        mediaCaptions: flight.mediaCaptions || '',
+        mediaCaptionsList: flight.mediaCaptionsList || [],
+        noteCount: flight.noteCount || 0,
+        noteTitles: flight.noteTitles || '',
+        notesText: flight.notesText || '',
+        noteTitlesList: flight.noteTitlesList || [],
+        noteTextsList: flight.noteTextsList || [],
         createdAt: flight.createdAt
       };
     });

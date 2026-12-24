@@ -1,5 +1,18 @@
 @import (reference) '../constants';
 
+.site-list-top-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+
+  .site-view-switch {
+    width: 95px;
+    height: @row-height;
+    flex-shrink: 0;
+  }
+}
+
 .site-view-switch {
   position: relative;
   cursor: pointer;

@@ -45,23 +45,23 @@ export default class FlightListColumnsMenu extends React.Component {
     }
   }
 
-  handleDragStart(e, index) {
-    this.dragIndex = index;
+  handleDragStart(e, visibleIndex) {
+    this.dragIndex = visibleIndex;
     if (e.dataTransfer) {
       e.dataTransfer.effectAllowed = 'move';
       // Firefox needs data to be set for dragging to start.
-      e.dataTransfer.setData('text/plain', String(index));
+      e.dataTransfer.setData('text/plain', String(visibleIndex));
     }
-    this.setState({ dragIndex: index, overIndex: null });
+    this.setState({ dragIndex: visibleIndex, overIndex: null });
   }
 
-  handleDragOver(e, index) {
+  handleDragOver(e, visibleIndex) {
     e.preventDefault();
     if (e.dataTransfer) {
       e.dataTransfer.dropEffect = 'move';
     }
-    if (this.state.overIndex !== index) {
-      this.setState({ overIndex: index });
+    if (this.state.overIndex !== visibleIndex) {
+      this.setState({ overIndex: visibleIndex });
     }
   }
 
@@ -71,19 +71,33 @@ export default class FlightListColumnsMenu extends React.Component {
     }
   }
 
-  handleDrop(e, index) {
+  handleDrop(e, visibleIndex) {
     e.preventDefault();
     const from = this.dragIndex;
     this.dragIndex = null;
     this.setState({ dragIndex: null, overIndex: null });
 
-    if (from === null || from === undefined || from === index) {
+    if (from === null || from === undefined || from === visibleIndex) {
       return;
     }
 
-    const columnKeys = this.props.columns.map(column => column.key);
-    const movedKey = columnKeys.splice(from, 1)[0];
-    columnKeys.splice(index, 0, movedKey);
+    // Only visible columns can be dragged. Reorder them among their existing
+    // table slots so hidden columns keep their place and relative order.
+    const visibleKeys = this.props.columns
+      .filter(column => this.isVisible(column.key))
+      .map(column => column.key);
+    const movedKey = visibleKeys.splice(from, 1)[0];
+    visibleKeys.splice(visibleIndex, 0, movedKey);
+
+    let nextVisibleIndex = 0;
+    const columnKeys = this.props.columns.map(column => {
+      if (!this.isVisible(column.key)) {
+        return column.key;
+      }
+      const key = visibleKeys[nextVisibleIndex];
+      nextVisibleIndex += 1;
+      return key;
+    });
     this.props.onReorder(columnKeys);
   }
 
@@ -112,6 +126,9 @@ export default class FlightListColumnsMenu extends React.Component {
     if (typeof value === 'object') {
       return !(value.from === '' && value.to === '');
     }
+    if (typeof value === 'string') {
+      return value.trim() !== '';
+    }
     return true;
   }
 
@@ -129,13 +146,95 @@ export default class FlightListColumnsMenu extends React.Component {
     }
   }
 
-  render() {
-    const { columns } = this.props;
-    const filteredColumns = filterBySearch(
-      columns.map((column, index) => ({ column, index })),
-      this.state.search,
-      entry => entry.column.label
+  renderHeader(label, className) {
+    return (
+      <div className={`flight-list-columns-header ${className}`}>
+        {label}
+      </div>
     );
+  }
+
+  renderOption(column, options = {}) {
+    const { visible = false, visibleIndex = null, grouped = false } = options;
+    const { columns } = this.props;
+    const isVisible = this.isVisible(column.key);
+    const isDragging = visible && this.state.dragIndex === visibleIndex;
+    const isDropTarget = visible && this.state.overIndex === visibleIndex && this.state.dragIndex !== visibleIndex;
+
+    const optionClassName = [
+      'flight-list-columns-option',
+      grouped ? 'flight-list-columns-option-grouped' : '',
+      isDragging ? 'x-dragging' : '',
+      isDropTarget ? 'x-drop-target' : ''
+    ].filter(Boolean).join(' ');
+
+    const dragProps = visible ? {
+      onDragOver: e => this.handleDragOver(e, visibleIndex),
+      onDragLeave: this.handleDragLeave,
+      onDrop: e => this.handleDrop(e, visibleIndex)
+    } : {};
+
+    return (
+      <div key={column.key} className={optionClassName} {...dragProps}>
+        {visible && (
+          <span
+            className='flight-list-columns-handle'
+            draggable='true'
+            title='Drag to reorder column'
+            onDragStart={e => this.handleDragStart(e, visibleIndex)}
+            onDragEnd={this.handleDragEnd}
+          >
+            &#8801;
+          </span>
+        )}
+        <label className='flight-list-columns-toggle'>
+          <input
+            type='checkbox'
+            checked={isVisible}
+            disabled={isVisible && columns.length - (this.props.hiddenColumns || []).length <= 1}
+            onChange={() => this.toggleColumn(column.key)}
+          />
+          <span className='flight-list-columns-label'>{column.label}</span>
+          {!isVisible && this.isFilterActive(column.key) && (
+            <span
+              className='flight-list-columns-filter-dot'
+              title='A filter is still applied to this hidden column'
+            >
+              •
+            </span>
+          )}
+        </label>
+        <ColumnFilter
+          column={column}
+          rows={this.props.rows}
+          value={(this.props.columnFilters || {})[column.key]}
+          onChange={this.props.onFilterChange}
+          currentPilotName={this.props.currentPilotName}
+        />
+      </div>
+    );
+  }
+
+  render() {
+    const { columns, groups = [] } = this.props;
+    const matchingColumns = filterBySearch(columns, this.state.search, column => column.label);
+    const visibleOrder = columns.filter(column => this.isVisible(column.key));
+    const visibleEntries = matchingColumns
+      .filter(column => this.isVisible(column.key))
+      .map(column => ({
+        column,
+        visibleIndex: visibleOrder.findIndex(ordered => ordered.key === column.key)
+      }));
+    const hiddenColumns = matchingColumns.filter(column => !this.isVisible(column.key));
+    const groupKeys = groups.map(group => group.key);
+    const groupedSections = groups
+      .map(group => ({
+        group,
+        columns: hiddenColumns.filter(column => column.group === group.key)
+      }))
+      .filter(section => section.columns.length > 0);
+    const uncategorizedColumns = hiddenColumns
+      .filter(column => !column.group || groupKeys.indexOf(column.group) === -1);
 
     return (
       <span className='flight-list-columns' ref={this.wrapperRef}>
@@ -161,56 +260,25 @@ export default class FlightListColumnsMenu extends React.Component {
                 onChange={e => this.setState({ search: e.target.value })}
               />
             </div>
-            {filteredColumns.length === 0 && (
+            {matchingColumns.length === 0 && (
               <div className='flight-list-columns-no-results'>No matching columns</div>
             )}
-            {filteredColumns.map(({ column, index }) => (
-              <div
-                key={column.key}
-                className={[
-                  'flight-list-columns-option',
-                  this.state.dragIndex === index ? 'x-dragging' : '',
-                  this.state.overIndex === index && this.state.dragIndex !== index ? 'x-drop-target' : ''
-                ].filter(Boolean).join(' ')}
-                onDragOver={e => this.handleDragOver(e, index)}
-                onDragLeave={this.handleDragLeave}
-                onDrop={e => this.handleDrop(e, index)}
-              >
-                <span
-                  className='flight-list-columns-handle'
-                  draggable='true'
-                  title='Drag to reorder column'
-                  onDragStart={e => this.handleDragStart(e, index)}
-                  onDragEnd={this.handleDragEnd}
-                >
-                  &#8801;
-                </span>
-                <label className='flight-list-columns-toggle'>
-                  <input
-                    type='checkbox'
-                    checked={this.isVisible(column.key)}
-                    disabled={this.isVisible(column.key) && columns.length - (this.props.hiddenColumns || []).length <= 1}
-                    onChange={() => this.toggleColumn(column.key)}
-                  />
-                  <span className='flight-list-columns-label'>{column.label}</span>
-                  {!this.isVisible(column.key) && this.isFilterActive(column.key) && (
-                    <span
-                      className='flight-list-columns-filter-dot'
-                      title='A filter is still applied to this hidden column'
-                    >
-                      •
-                    </span>
-                  )}
-                </label>
-                <ColumnFilter
-                  column={column}
-                  rows={this.props.rows}
-                  value={(this.props.columnFilters || {})[column.key]}
-                  onChange={this.props.onFilterChange}
-                  currentPilotName={this.props.currentPilotName}
-                />
-              </div>
+            {visibleEntries.length > 0 && (
+              <React.Fragment>
+                {this.renderHeader('Visible', 'flight-list-columns-visible-header')}
+                {visibleEntries.map(entry => this.renderOption(entry.column, {
+                  visible: true,
+                  visibleIndex: entry.visibleIndex
+                }))}
+              </React.Fragment>
+            )}
+            {groupedSections.map(section => (
+              <React.Fragment key={section.group.key}>
+                {this.renderHeader(section.group.label, 'flight-list-columns-group-header')}
+                {section.columns.map(column => this.renderOption(column, { grouped: true }))}
+              </React.Fragment>
             ))}
+            {uncategorizedColumns.map(column => this.renderOption(column))}
           </div>
         )}
       </span>
@@ -222,8 +290,13 @@ export default class FlightListColumnsMenu extends React.Component {
 FlightListColumnsMenu.propTypes = {
   columns: arrayOf(shape({
     key: string.isRequired,
-    label: string.isRequired
+    label: string.isRequired,
+    group: string
   })).isRequired,
+  groups: arrayOf(shape({
+    key: string.isRequired,
+    label: string.isRequired
+  })),
   hiddenColumns: arrayOf(string),
   columnFilters: object,
   rows: arrayOf(object),
@@ -234,6 +307,7 @@ FlightListColumnsMenu.propTypes = {
 };
 
 FlightListColumnsMenu.defaultProps = {
+  groups: [],
   rows: [],
   onFilterChange: () => {}
 };

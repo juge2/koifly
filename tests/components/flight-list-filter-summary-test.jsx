@@ -38,6 +38,17 @@ describe('FlightListFilterSummary component', () => {
       label: 'DHV-XC score',
       sortingKey: 'xcScoreDhvxc',
       filter: { type: 'range' }
+    },
+    {
+      key: 'formattedMediaSize',
+      label: 'Media size',
+      sortingKey: 'mediaSize',
+      filter: { type: 'range' }
+    },
+    {
+      key: 'notesText',
+      label: 'Full notes',
+      filter: { type: 'text' }
     }
   ];
 
@@ -214,17 +225,40 @@ describe('FlightListFilterSummary component', () => {
     expect(onChange).to.have.been.calledWith('formattedCircleCount', 'All');
   });
 
-  it('formats select and date values for display', () => {
+  it('formats select, date, media size and text values for display', () => {
     expect(formatFilterValue(columns[1], ['Alpha', 'Beta'])).to.equal('Alpha, Beta');
     expect(formatFilterValue(columns[0], { from: '20260101', to: '20260615' }))
       .to.equal('Jan 1, 2026 – Jun 15, 2026');
+    expect(formatFilterValue(columns[4], { from: '1024', to: '2048' }))
+      .to.equal('1 KB – 2 KB');
+    expect(formatFilterValue(columns[5], '  cloud street  ')).to.equal('cloud street');
   });
 
   it('detects active filter values', () => {
     expect(isFilterActive('All')).to.be.false;
+    expect(isFilterActive('   ')).to.be.false;
     expect(isFilterActive({ from: '', to: '' })).to.be.false;
     expect(isFilterActive([])).to.be.false;
     expect(isFilterActive([ 'Alpha' ])).to.be.true;
     expect(isFilterActive({ from: '1', to: '' })).to.be.true;
+    expect(isFilterActive('cloud')).to.be.true;
+  });
+
+  it('shows and edits a text filter chip', () => {
+    const { container } = renderSummary({
+      columnFilters: { notesText: 'cloud street' }
+    });
+
+    const chip = container.querySelector('.flight-filter-chip');
+    expect(chip.textContent).to.contain('Full notes');
+    expect(chip.textContent).to.contain('cloud street');
+
+    fireEvent.click(chip.querySelector('.flight-filter-chip-main'));
+
+    const input = container.querySelector('.column-filter-inline .filter-text-input');
+    expect(input.value).to.equal('cloud street');
+
+    fireEvent.change(input, { target: { value: 'ridge' } });
+    expect(onChange).to.have.been.calledWith('notesText', 'ridge');
   });
 });

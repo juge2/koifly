@@ -263,6 +263,7 @@ export default class ColumnFilter extends React.Component {
       return true;
     }
     if (Array.isArray(value)) return value.length > 0;
+    if (typeof value === 'string') return value.trim() !== '';
     return true;
   }
 
@@ -378,6 +379,29 @@ export default class ColumnFilter extends React.Component {
           autoFocus={!this.props.isInline}
           onClick={e => e.stopPropagation()}
           onChange={e => this.setState({ search: e.target.value })}
+        />
+      </div>
+    );
+  }
+
+  renderText() {
+    const { value } = this.props;
+    const textValue = value && value !== 'All' ? String(value) : '';
+
+    return (
+      <div className='filter-text'>
+        <input
+          type='search'
+          className='filter-search-input filter-text-input'
+          value={textValue}
+          placeholder='Contains…'
+          aria-label='Filter by text'
+          autoFocus={!this.props.isInline}
+          onClick={e => e.stopPropagation()}
+          onChange={e => {
+            const next = e.target.value;
+            this.emitChange(next.trim() ? next : 'All');
+          }}
         />
       </div>
     );
@@ -668,6 +692,7 @@ export default class ColumnFilter extends React.Component {
           {column.filter.type === 'select' && this.renderSelect()}
           {column.filter.type === 'tags' && this.renderTags()}
           {column.filter.type === 'range' && (this.isDateRange() ? this.renderRangeDate() : this.renderRange())}
+          {column.filter.type === 'text' && this.renderText()}
         </div>
       );
     }
@@ -712,6 +737,7 @@ export default class ColumnFilter extends React.Component {
             {column.filter.type === 'select' && this.renderSelect()}
             {column.filter.type === 'tags' && this.renderTags()}
             {column.filter.type === 'range' && (this.isDateRange() ? this.renderRangeDate() : this.renderRange())}
+            {column.filter.type === 'text' && this.renderText()}
           </div>
         )}
       </span>

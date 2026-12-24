@@ -80,9 +80,14 @@ describe('FlightListColumnsMenu component', () => {
 
     openMenu(container);
 
-    expect(checkboxes(container)[1].checked).to.be.false;
+    const options = container.querySelectorAll('.flight-list-columns-option');
+    const circleOption = Array.from(options)
+      .find(option => option.querySelector('.flight-list-columns-label').textContent.trim() === 'Circles');
+    const circleCheckbox = circleOption.querySelector('input');
 
-    fireEvent.click(checkboxes(container)[1]);
+    expect(circleCheckbox.checked).to.be.false;
+
+    fireEvent.click(circleCheckbox);
 
     expect(onChange).to.have.been.calledWith([]);
   });
@@ -302,5 +307,107 @@ describe('FlightListColumnsMenu component', () => {
     fireEvent.change(search, { target: { value: 'zzzz' } });
     expect(container.querySelector('.flight-list-columns-no-results')).to.be.ok;
     expect(container.querySelectorAll('.flight-list-columns-option')).to.have.lengthOf(0);
+  });
+
+  describe('grouped columns', () => {
+    const groupedColumns = [
+      { key: 'date', label: 'Date', group: 'base' },
+      { key: 'altitude', label: 'Altitude', group: 'base' },
+      { key: 'glider', label: 'Glider', group: 'glider' },
+      { key: 'thermals', label: 'Thermals', group: 'thermals' },
+      { key: 'xc', label: 'XC distance', group: 'xc' },
+      { key: 'loose', label: 'Loose column' }
+    ];
+    const groups = [
+      { key: 'base', label: 'Base' },
+      { key: 'glider', label: 'Glider' },
+      { key: 'thermals', label: 'Thermals' },
+      { key: 'xc', label: 'XC' }
+    ];
+    const hiddenColumns = ['altitude', 'glider', 'thermals', 'loose'];
+
+    const labels = container => Array.from(container.querySelectorAll('.flight-list-columns-label'))
+      .map(label => label.textContent.trim());
+    const headers = container => Array.from(container.querySelectorAll('.flight-list-columns-header'))
+      .map(header => header.textContent.trim());
+
+    const renderGrouped = () => render(
+      <FlightListColumnsMenu
+        columns={groupedColumns}
+        groups={groups}
+        hiddenColumns={hiddenColumns}
+        onChange={onChange}
+        onReorder={onReorder}
+      />
+    );
+
+    it('shows visible columns first, then non-empty groups, then uncategorized columns', () => {
+      const { container } = renderGrouped();
+
+      openMenu(container);
+
+      expect(headers(container)).to.deep.equal(['Visible', 'Base', 'Glider', 'Thermals']);
+      expect(labels(container)).to.deep.equal([
+        'Date',
+        'XC distance',
+        'Altitude',
+        'Glider',
+        'Thermals',
+        'Loose column'
+      ]);
+
+      const options = Array.from(container.querySelectorAll('.flight-list-columns-option'));
+      expect(options[0].querySelector('.flight-list-columns-handle')).to.be.ok;
+      expect(options[1].querySelector('.flight-list-columns-handle')).to.be.ok;
+      expect(options[2].classList.contains('flight-list-columns-option-grouped')).to.be.true;
+      expect(options[3].classList.contains('flight-list-columns-option-grouped')).to.be.true;
+      expect(options[4].classList.contains('flight-list-columns-option-grouped')).to.be.true;
+      expect(options[5].classList.contains('flight-list-columns-option-grouped')).to.be.false;
+      expect(options[2].querySelector('.flight-list-columns-handle')).to.not.be.ok;
+      expect(options[3].querySelector('.flight-list-columns-handle')).to.not.be.ok;
+      expect(options[4].querySelector('.flight-list-columns-handle')).to.not.be.ok;
+      expect(options[5].querySelector('.flight-list-columns-handle')).to.not.be.ok;
+      expect(container.querySelectorAll('.flight-list-columns-handle')).to.have.lengthOf(2);
+    });
+
+    it('keeps the structure while searching and hides empty groups', () => {
+      const { container } = renderGrouped();
+
+      openMenu(container);
+      const search = container.querySelector('.flight-list-columns-search input');
+      fireEvent.change(search, { target: { value: 'therm' } });
+
+      expect(headers(container)).to.deep.equal([ 'Thermals' ]);
+      expect(labels(container)).to.deep.equal([ 'Thermals' ]);
+    });
+
+    it('only reorders visible columns and leaves hidden columns in place', () => {
+      const { container } = render(
+        <FlightListColumnsMenu
+          columns={groupedColumns}
+          groups={groups}
+          hiddenColumns={['altitude', 'thermals', 'loose']}
+          onChange={onChange}
+          onReorder={onReorder}
+        />
+      );
+
+      openMenu(container);
+
+      const options = container.querySelectorAll('.flight-list-columns-option');
+      fireEvent.dragStart(options[0].querySelector('.flight-list-columns-handle'));
+      fireEvent.dragOver(options[2]);
+      fireEvent.drop(options[2]);
+
+      // Visible: Date, Glider, XC distance -> Glider, XC distance, Date.
+      expect(onReorder).to.have.been.calledWith([
+        'glider',
+        'altitude',
+        'xc',
+        'thermals',
+        'date',
+        'loose'
+      ]);
+    });
   });
 });

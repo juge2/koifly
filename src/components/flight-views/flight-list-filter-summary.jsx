@@ -3,6 +3,7 @@ import { arrayOf, func, object, shape, string } from 'prop-types';
 import Altitude from '../../utils/altitude';
 import ColumnFilter from '../common/column-filter';
 import Distance from '../../utils/distance';
+import { formatByteSize } from '../../utils/media';
 import Util from '../../utils/util';
 import uiStateService from '../../services/ui-state-service';
 
@@ -32,7 +33,8 @@ const RANGE_FORMATTERS = {
   thermalGainMax: formatAltitude,
   xcDistance: value => Distance.formatDistance(value),
   groundDistance: value => Distance.formatDistance(value),
-  averageGroundSpeed: value => Distance.formatSpeed(value)
+  averageGroundSpeed: value => Distance.formatSpeed(value),
+  mediaSize: value => formatByteSize(value)
 };
 
 
@@ -50,6 +52,9 @@ export function isFilterActive(value) {
   }
   if (typeof value === 'object') {
     return !(value.from === '' && value.to === '');
+  }
+  if (typeof value === 'string') {
+    return value.trim() !== '';
   }
   return true;
 }
@@ -88,6 +93,10 @@ export function formatFilterValue(column, value) {
   if (filter.type === 'select') {
     const values = Array.isArray(value) ? value : [ value ];
     return values.join(', ');
+  }
+
+  if (filter.type === 'text') {
+    return String(value).trim();
   }
 
   if (filter.type === 'range' && value && typeof value === 'object') {

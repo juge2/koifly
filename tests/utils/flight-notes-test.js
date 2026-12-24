@@ -10,6 +10,7 @@ import {
   createNoteSection,
   getNoteAttachmentMediaIds,
   getNotesForMedia,
+  getNotesListSummary,
   parseNotes,
   removeMediaFromNoteAttachments,
   removeNoteSection,
@@ -70,6 +71,34 @@ describe('flight notes helpers', () => {
     expect(parsed.sections[0].pointIndex).to.equal(null);
     expect(parsed.sections[1].pointIndex).to.equal(null);
     expect(parsed.sections[2].attachments).to.deep.equal([]);
+  });
+
+  it('builds list summary fields from note sections', () => {
+    expect(getNotesListSummary(null)).to.deep.equal({
+      noteCount: 0,
+      noteTitles: '',
+      notesText: '',
+      noteTitlesList: [],
+      noteTextsList: []
+    });
+
+    const notes = {
+      version: 1,
+      sections: [
+        { id: 'n1', title: ' Cloud street ', text: ' **smooth** ' },
+        { id: 'n2', title: 'Landing', text: '' },
+        { id: 'n3', title: '', text: 'Only text' },
+        { id: 'n4', title: '  ', text: '  ' }
+      ]
+    };
+
+    expect(getNotesListSummary(notes)).to.deep.equal({
+      noteCount: 4,
+      noteTitles: 'Cloud street\nLanding',
+      notesText: 'Cloud street\n**smooth**\n\nLanding\n\nOnly text',
+      noteTitlesList: ['Cloud street', 'Landing'],
+      noteTextsList: ['Cloud street\n**smooth**', 'Landing', 'Only text']
+    });
   });
 
   it('creates, appends and serializes note sections, dropping empty ones', () => {

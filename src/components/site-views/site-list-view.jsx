@@ -5,6 +5,7 @@ import dataService from '../../services/data-service';
 import DesktopTopGrid from '../common/grids/desktop-top-grid';
 import EmptyList from '../common/empty-list';
 import ErrorBox from '../common/notice/error-box';
+import FlightListColumnsMenu from '../flight-views/flight-list-columns-menu';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
 import navigationService from '../../services/navigation-service';
@@ -18,19 +19,37 @@ import uiStateService from '../../services/ui-state-service';
 
 require('./site-list-view.less');
 
+const DEFAULT_VISIBLE_COLUMN_KEYS = [
+  'name',
+  'location',
+  'formattedAltitude',
+  'launchType',
+  'tags'
+];
+
+const COLUMN_GROUPS = [
+  { key: 'base', label: 'Base' }
+];
+
 
 export default class SiteListView extends React.Component {
   constructor() {
     super();
     const saved = uiStateService.getSetting('siteListFilters', {});
+    const storedHiddenColumns = uiStateService.getSetting('siteListHiddenColumns', null);
+    const storedColumnOrder = uiStateService.getSetting('siteListColumnOrder', []);
     this.state = {
       items: null,
       loadingError: null,
-      columnFilters: saved || {}
+      columnFilters: saved || {},
+      hiddenColumns: Array.isArray(storedHiddenColumns) ? storedHiddenColumns : null,
+      columnOrder: Array.isArray(storedColumnOrder) ? storedColumnOrder : []
     };
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.handleColumnFilterChange = this.handleColumnFilterChange.bind(this);
+    this.handleHiddenColumnsChange = this.handleHiddenColumnsChange.bind(this);
+    this.handleColumnOrderChange = this.handleColumnOrderChange.bind(this);
   }
 
   handleColumnFilterChange(columnKey, filterValue) {
@@ -39,6 +58,16 @@ export default class SiteListView extends React.Component {
       uiStateService.setSetting('siteListFilters', columnFilters);
       return { columnFilters };
     });
+  }
+
+  handleHiddenColumnsChange(hiddenColumns) {
+    uiStateService.setSetting('siteListHiddenColumns', hiddenColumns);
+    this.setState({ hiddenColumns });
+  }
+
+  handleColumnOrderChange(columnOrder) {
+    uiStateService.setSetting('siteListColumnOrder', columnOrder);
+    this.setState({ columnOrder });
   }
 
   /**
@@ -64,6 +93,91 @@ export default class SiteListView extends React.Component {
 
   handleRowClick(itemId) {
     navigationService.goToItemView(SiteModel.keys.single, itemId);
+  }
+
+  getColumns() {
+    return [
+      {
+        key: 'name',
+        label: 'Name',
+        group: 'base',
+        defaultSortingDirection: true,
+        filter: { type: 'select' }
+      },
+      {
+        key: 'location',
+        label: 'Location',
+        group: 'base',
+        defaultSortingDirection: true,
+        filter: { type: 'select' }
+      },
+      {
+        key: 'formattedAltitude',
+        label: 'Altitude',
+        group: 'base',
+        defaultSortingDirection: false,
+        sortingKey: 'launchAltitude',
+        filter: { type: 'range' }
+      },
+      {
+        key: 'launchType',
+        label: 'Launch',
+        group: 'base',
+        defaultSortingDirection: true,
+        filter: { type: 'select' }
+      },
+      {
+        key: 'tags',
+        label: 'Tags',
+        group: 'base',
+        defaultSortingDirection: true,
+        filter: { type: 'tags' },
+        renderCell: row => <TagsValue tags={row.tags}/>
+      }
+    ];
+  }
+
+  getHiddenColumns() {
+    if (this.state.hiddenColumns !== null) {
+      return this.state.hiddenColumns;
+    }
+
+    return this.getColumns()
+      .map(column => column.key)
+      .filter(key => DEFAULT_VISIBLE_COLUMN_KEYS.indexOf(key) === -1);
+  }
+
+  getOrderedColumns() {
+    const columns = this.getColumns();
+    const columnsByKey = {};
+    columns.forEach(column => {
+      columnsByKey[column.key] = column;
+    });
+
+    const orderedColumns = [];
+    (this.state.columnOrder || []).forEach(key => {
+      if (columnsByKey[key]) {
+        orderedColumns.push(columnsByKey[key]);
+        delete columnsByKey[key];
+      }
+    });
+
+    columns.forEach(column => {
+      if (columnsByKey[column.key]) {
+        orderedColumns.push(column);
+      }
+    });
+
+    return orderedColumns;
+  }
+
+  getRows() {
+    return (this.state.items || []).map(site => (
+      Object.assign({}, site, {
+        formattedAltitude: Altitude.formatAltitudeShort(site.launchAltitude),
+        launchType: site.launchType === 'winch' ? 'Winch' : 'Foot'
+      })
+    ));
   }
 
   renderMobileTopMenu() {
@@ -119,55 +233,34 @@ export default class SiteListView extends React.Component {
     return <Button caption='Add Site' onClick={this.handleAddItem}/>;
   }
 
+  renderColumnsMenu() {
+    const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
+
+    return (
+      <FlightListColumnsMenu
+        columns={this.getOrderedColumns()}
+        groups={COLUMN_GROUPS}
+        hiddenColumns={this.getHiddenColumns()}
+        columnFilters={this.state.columnFilters}
+        rows={this.getRows()}
+        currentPilotName={currentPilotName}
+        onChange={this.handleHiddenColumnsChange}
+        onReorder={this.handleColumnOrderChange}
+        onFilterChange={this.handleColumnFilterChange}
+      />
+    );
+  }
+
   renderTable() {
-    const columnsConfig = [
-      {
-        key: 'name',
-        label: 'Name',
-        defaultSortingDirection: true,
-        filter: { type: 'select' }
-      },
-      {
-        key: 'location',
-        label: 'Location',
-        defaultSortingDirection: true,
-        filter: { type: 'select' }
-      },
-      {
-        key: 'formattedAltitude',
-        label: 'Altitude',
-        defaultSortingDirection: false,
-        sortingKey: 'launchAltitude',
-        filter: { type: 'range' }
-      },
-      {
-        key: 'launchType',
-        label: 'Launch',
-        defaultSortingDirection: true,
-        filter: { type: 'select' }
-      },
-      {
-        key: 'tags',
-        label: 'Tags',
-        defaultSortingDirection: true,
-        filter: { type: 'tags' },
-        renderCell: row => <TagsValue tags={row.tags}/>
-      }
-    ];
-
-    const rows = (this.state.items || []).map(site => (
-      Object.assign({}, site, {
-        formattedAltitude: Altitude.formatAltitudeShort(site.launchAltitude),
-        launchType: site.launchType === 'winch' ? 'Winch' : 'Foot'
-      })
-    ));
-
+    const columns = this.getOrderedColumns();
+    const rows = this.getRows();
     const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
 
     return (
       <Table
-        columns={columnsConfig}
+        columns={columns}
         rows={rows}
+        hiddenColumns={this.getHiddenColumns()}
         columnFilters={this.state.columnFilters}
         onColumnFilterChange={this.handleColumnFilterChange}
         currentPilotName={currentPilotName}
@@ -196,8 +289,16 @@ export default class SiteListView extends React.Component {
         <Section>
           <DesktopTopGrid
             leftElement={this.renderAddItemButton()}
-            rightElement={this.renderSwitch()}
+            rightElement={(
+              <div className='site-list-top-right'>
+                {this.renderColumnsMenu()}
+                {this.renderSwitch()}
+              </div>
+            )}
           />
+          <div className='flight-count-row'>
+            {this.renderColumnsMenu()}
+          </div>
           {content}
           {this.renderLoader()}
         </Section>

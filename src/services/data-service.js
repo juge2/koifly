@@ -148,6 +148,43 @@ DataService.prototype.updateFlightNotes = function(flightId, notes) {
 
 
 /**
+ * Merges flight list summary fields (media/notes columns) into the in-memory
+ * store record so list views update without a full reload.
+ * @param {string|number} flightId
+ * @param {object} summary
+ */
+DataService.prototype.updateFlightListSummary = function(flightId, summary) {
+  if (!this.store.flights || !this.store.flights[flightId] || !summary) {
+    return;
+  }
+
+  // FlightModel caches the list output by the latest updatedAt, so make sure a
+  // local summary change invalidates that cache even if the client clock is
+  // behind the server's timestamps.
+  let latestUpdatedAt = '';
+  Object.keys(this.store.flights).forEach(key => {
+    const updatedAt = this.store.flights[key] && this.store.flights[key].updatedAt;
+    if (updatedAt && updatedAt > latestUpdatedAt) {
+      latestUpdatedAt = updatedAt;
+    }
+  });
+  const now = new Date().toISOString();
+  const latestTime = Date.parse(latestUpdatedAt);
+  const updatedAt = now > latestUpdatedAt
+    ? now
+    : new Date((isNaN(latestTime) ? Date.now() : latestTime) + 1).toISOString();
+
+  this.store.flights[flightId] = Object.assign(
+    {},
+    this.store.flights[flightId],
+    summary,
+    { updatedAt }
+  );
+  this.emit();
+};
+
+
+/**
  * Fetches XC scores and optimized routes for a flight. Results are cached per
  * flight so switching profiles does not trigger another request.
  * @param {string|number} flightId

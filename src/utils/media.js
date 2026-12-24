@@ -218,6 +218,38 @@ export function normalizeMediaDate(value) {
 
 
 /**
+ * Builds the media fields shown and filtered in the flight list columns.
+ * @param {Array<object>|null|undefined} mediaList
+ * @returns {{mediaCount: number, mediaSize: number, mediaCaptions: string}}
+ */
+export function getMediaListSummary(mediaList) {
+  const entries = Array.isArray(mediaList)
+    ? mediaList.filter(media => media && media.see !== false)
+    : [];
+  let mediaSize = 0;
+  const captions = [];
+
+  entries.forEach(media => {
+    const size = Number(media.sizeBytes);
+    if (Number.isFinite(size) && size > 0) {
+      mediaSize += size;
+    }
+    const caption = typeof media.caption === 'string' ? media.caption.trim() : '';
+    if (caption) {
+      captions.push(caption);
+    }
+  });
+
+  return {
+    mediaCount: entries.length,
+    mediaSize,
+    mediaCaptions: captions.join('\n'),
+    mediaCaptionsList: captions
+  };
+}
+
+
+/**
  * Serializes a DB media record for API responses.
  * @param {object} record
  * @returns {object}

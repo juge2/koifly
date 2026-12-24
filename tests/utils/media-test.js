@@ -7,6 +7,7 @@ import {
   getExternalDownloadUrl,
   getMediaDownloadName,
   getMediaDownloadUrl,
+  getMediaListSummary,
   getMediaMarkerPoints,
   getMimeTypeForFile,
   inferMediaType,
@@ -28,6 +29,30 @@ describe('media helpers', () => {
     expect(() => parseByteSize('2XB')).to.throw(/unit/);
     expect(() => parseByteSize('size')).to.throw(/Invalid/);
     expect(() => parseByteSize(-1)).to.throw(/Invalid/);
+  });
+
+  it('builds list summary fields from media records', () => {
+    expect(getMediaListSummary(null)).to.deep.equal({
+      mediaCount: 0,
+      mediaSize: 0,
+      mediaCaptions: '',
+      mediaCaptionsList: []
+    });
+
+    const summary = getMediaListSummary([
+      { id: 1, caption: ' Landing ', sizeBytes: 1024 },
+      { id: 2, caption: '', sizeBytes: '2048' },
+      { id: 3, caption: 'Deleted', sizeBytes: 4096, see: false },
+      { id: 4, caption: null, sizeBytes: 'not-a-number' },
+      null
+    ]);
+
+    expect(summary).to.deep.equal({
+      mediaCount: 3,
+      mediaSize: 3072,
+      mediaCaptions: 'Landing',
+      mediaCaptionsList: [ 'Landing' ]
+    });
   });
 
   it('formats byte sizes with binary units', () => {

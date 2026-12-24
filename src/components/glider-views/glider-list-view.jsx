@@ -27,6 +27,12 @@ const DEFAULT_VISIBLE_COLUMN_KEYS = [
   'formattedAirtime'
 ];
 
+const COLUMN_GROUPS = [
+  { key: 'base', label: 'Base' },
+  { key: 'glider', label: 'Glider' },
+  { key: 'inspection', label: 'Inspection' }
+];
+
 const dateToNumber = date => date ? Number(date.replace(/-/g, '')) : null;
 
 
@@ -98,6 +104,7 @@ export default class GliderListView extends React.Component {
       {
         key: 'name',
         label: 'Name',
+        group: 'glider',
         defaultSortingDirection: true,
         filter: { type: 'select' },
         icon: <MetricIcon name='glider' size='small'/>
@@ -105,6 +112,7 @@ export default class GliderListView extends React.Component {
       {
         key: 'pilotName',
         label: 'Pilot',
+        group: 'base',
         defaultSortingDirection: true,
         filter: { type: 'select' },
         icon: <MetricIcon name='pilot' size='small'/>
@@ -112,6 +120,7 @@ export default class GliderListView extends React.Component {
       {
         key: 'trueFlightNum',
         label: 'Flights',
+        group: 'base',
         defaultSortingDirection: false,
         filter: { type: 'range' },
         icon: <MetricIcon name='flightNumber' size='small'/>
@@ -119,6 +128,7 @@ export default class GliderListView extends React.Component {
       {
         key: 'formattedAirtime',
         label: 'Airtime',
+        group: 'base',
         defaultSortingDirection: false,
         sortingKey: 'trueAirtime',
         filter: { type: 'range' },
@@ -127,30 +137,35 @@ export default class GliderListView extends React.Component {
       {
         key: 'size',
         label: 'Size',
+        group: 'glider',
         defaultSortingDirection: true,
         filter: { type: 'select' }
       },
       {
         key: 'enClass',
         label: 'EN Class',
+        group: 'glider',
         defaultSortingDirection: true,
         filter: { type: 'select' }
       },
       {
         key: 'gliderType',
         label: 'Type',
+        group: 'glider',
         defaultSortingDirection: true,
         filter: { type: 'select' }
       },
       {
         key: 'serialNumber',
         label: 'Serial number',
+        group: 'glider',
         defaultSortingDirection: true,
         filter: { type: 'select' }
       },
       {
         key: 'tags',
         label: 'Tags',
+        group: 'base',
         defaultSortingDirection: true,
         filter: { type: 'tags' },
         renderCell: row => <TagsValue tags={row.tags}/>
@@ -158,6 +173,7 @@ export default class GliderListView extends React.Component {
       {
         key: 'formattedManufactureDate',
         label: 'Manufacture date',
+        group: 'glider',
         defaultSortingDirection: false,
         sortingKey: 'manufactureDateNum',
         filter: { type: 'range', format: 'date' },
@@ -166,6 +182,7 @@ export default class GliderListView extends React.Component {
       {
         key: 'formattedBuyDate',
         label: 'Buy date',
+        group: 'glider',
         defaultSortingDirection: false,
         sortingKey: 'buyDateNum',
         filter: { type: 'range', format: 'date' },
@@ -174,6 +191,7 @@ export default class GliderListView extends React.Component {
       {
         key: 'formattedInspectionDue',
         label: 'Inspection due',
+        group: 'inspection',
         defaultSortingDirection: false,
         sortingKey: 'inspectionDue',
         filter: { type: 'select' }
@@ -181,6 +199,7 @@ export default class GliderListView extends React.Component {
       {
         key: 'formattedLastInspectionDate',
         label: 'Last inspection',
+        group: 'inspection',
         defaultSortingDirection: false,
         sortingKey: 'lastInspectionDateNum',
         filter: { type: 'range', format: 'date' },
@@ -189,6 +208,7 @@ export default class GliderListView extends React.Component {
       {
         key: 'formattedNextInspectionDate',
         label: 'Next inspection',
+        group: 'inspection',
         defaultSortingDirection: false,
         sortingKey: 'nextInspectionDateNum',
         filter: { type: 'range', format: 'date' },
@@ -197,6 +217,7 @@ export default class GliderListView extends React.Component {
       {
         key: 'formattedAirtimeSinceInspection',
         label: 'Airtime since inspection',
+        group: 'inspection',
         defaultSortingDirection: false,
         sortingKey: 'airtimeSinceInspection',
         filter: { type: 'range' },
@@ -205,6 +226,7 @@ export default class GliderListView extends React.Component {
       {
         key: 'formattedInspectionInterval',
         label: 'Inspection interval',
+        group: 'inspection',
         defaultSortingDirection: true,
         sortingKey: 'inspectionIntervalMonths',
         filter: { type: 'range' }
@@ -304,13 +326,19 @@ export default class GliderListView extends React.Component {
   }
 
   renderColumnsMenu() {
+    const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
+
     return (
       <FlightListColumnsMenu
         columns={this.getOrderedColumns()}
+        groups={COLUMN_GROUPS}
         hiddenColumns={this.getHiddenColumns()}
         columnFilters={this.state.columnFilters}
+        rows={this.getRows()}
+        currentPilotName={currentPilotName}
         onChange={this.handleHiddenColumnsChange}
         onReorder={this.handleColumnOrderChange}
+        onFilterChange={this.handleColumnFilterChange}
       />
     );
   }

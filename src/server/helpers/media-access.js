@@ -6,6 +6,31 @@ import KoiflyError from '../../errors/error';
 
 
 /**
+ * Forces a flight's updatedAt to change so incremental client loads include
+ * its recomputed media/notes list summary.
+ * @param {number|object} flightOrId - flight id or sequelize instance
+ * @returns {Promise}
+ */
+export function touchFlight(flightOrId) {
+  const findFlight = flightOrId && typeof flightOrId === 'object'
+    ? Promise.resolve(flightOrId)
+    : Flight.findByPk(flightOrId);
+
+  return findFlight.then(flight => {
+    if (!flight) {
+      return null;
+    }
+    // Sequelize ignores an explicit updatedAt value, so write an existing
+    // field to force the timestamp to change.
+    return Flight.update(
+      { date: flight.date },
+      { where: { id: flight.id }, validate: false }
+    );
+  });
+}
+
+
+/**
  * Returns a flight only when the requesting pilot owns it (for mutations).
  * @param {number} pilotId
  * @param {number|string} flightId

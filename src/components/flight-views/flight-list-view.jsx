@@ -10,6 +10,7 @@ import ErrorBox from '../common/notice/error-box';
 import FlightModel from '../../models/flight';
 import FlightListColumnsMenu from './flight-list-columns-menu';
 import FlightListFilterSummary from './flight-list-filter-summary';
+import { formatByteSize } from '../../utils/media';
 import MetricIcon from './metric-icon';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
@@ -19,6 +20,7 @@ import SectionLoader from '../common/section/section-loader';
 import Table, { getFilteredRows } from '../common/table';
 import Util from '../../utils/util';
 import TagsValue from '../common/section/tags-value';
+import TextEntriesValue from '../common/text-entries-value';
 import View from '../common/view';
 import uiStateService from '../../services/ui-state-service';
 
@@ -33,6 +35,15 @@ const DEFAULT_VISIBLE_COLUMN_KEYS = [
   'formattedAltitude',
   'formattedAirtime',
   'formattedXcDistance'
+];
+
+const COLUMN_GROUPS = [
+  { key: 'base', label: 'Base' },
+  { key: 'glider', label: 'Glider' },
+  { key: 'thermals', label: 'Thermals' },
+  { key: 'xc', label: 'XC' },
+  { key: 'media', label: 'Media' },
+  { key: 'notes', label: 'Notes' }
 ];
 
 const formatCount = value => (value !== null && value !== undefined) ? String(value) : null;
@@ -193,11 +204,17 @@ export default class FlightListView extends React.Component {
     });
   }
 
+  getTextFilterValue(columnKey) {
+    const value = (this.state.columnFilters || {})[columnKey];
+    return typeof value === 'string' && value !== 'All' ? value : '';
+  }
+
   getColumns() {
     return [
       {
         key: 'formattedDate',
         label: 'Date',
+        group: 'base',
         defaultSortingDirection: false,
         sortingKey: 'dateNum',
         secondarySortingKey: 'time',
@@ -207,6 +224,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'siteName',
         label: 'Site',
+        group: 'base',
         defaultSortingDirection: true,
         filter: { type: 'select' },
         icon: <MetricIcon name='site' size='small'/>
@@ -214,6 +232,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'pilotName',
         label: 'Pilot',
+        group: 'base',
         defaultSortingDirection: true,
         filter: { type: 'select' },
         icon: <MetricIcon name='pilot' size='small'/>
@@ -221,6 +240,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedGliderName',
         label: 'Glider',
+        group: 'glider',
         defaultSortingDirection: true,
         sortingKey: 'gliderName',
         filter: { type: 'select' },
@@ -229,6 +249,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedAirtime',
         label: 'Airtime',
+        group: 'base',
         defaultSortingDirection: false,
         sortingKey: 'airtime',
         filter: { type: 'range' },
@@ -237,6 +258,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedAltitude',
         label: 'Altitude',
+        group: 'base',
         defaultSortingDirection: false,
         sortingKey: 'altitude',
         filter: { type: 'range' },
@@ -245,6 +267,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedAltitudeAboveGround',
         label: 'Altitude above ground',
+        group: 'base',
         defaultSortingDirection: false,
         sortingKey: 'altitudeAboveGround',
         filter: { type: 'range' },
@@ -253,6 +276,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedAltitudeAboveLaunch',
         label: 'Altitude above launch',
+        group: 'base',
         defaultSortingDirection: false,
         sortingKey: 'altitudeAboveLaunch',
         filter: { type: 'range' },
@@ -261,6 +285,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedAltitudeGain',
         label: 'Altitude gain',
+        group: 'base',
         defaultSortingDirection: false,
         sortingKey: 'altitudeGain',
         filter: { type: 'range' },
@@ -269,6 +294,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedTowClimb',
         label: 'Tow climb',
+        group: 'base',
         defaultSortingDirection: false,
         sortingKey: 'towClimb',
         filter: { type: 'range' },
@@ -277,6 +303,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedTowTime',
         label: 'Tow time',
+        group: 'base',
         defaultSortingDirection: false,
         sortingKey: 'towTime',
         filter: { type: 'range' },
@@ -285,6 +312,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedXcDistance',
         label: 'XC distance',
+        group: 'xc',
         defaultSortingDirection: false,
         sortingKey: 'xcDistance',
         filter: { type: 'range' },
@@ -293,6 +321,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'tags',
         label: 'Tags',
+        group: 'base',
         defaultSortingDirection: true,
         filter: { type: 'tags' },
         renderCell: row => <TagsValue tags={row.tags}/>
@@ -300,6 +329,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'xcCategory',
         label: 'XC category',
+        group: 'xc',
         defaultSortingDirection: true,
         filter: { type: 'select' },
         icon: <MetricIcon name='xcCategory' size='small'/>
@@ -307,6 +337,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedXcScoreXcontest',
         label: 'XContest score',
+        group: 'xc',
         defaultSortingDirection: false,
         sortingKey: 'xcScoreXcontest',
         filter: { type: 'range' },
@@ -315,6 +346,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedXcScoreDhvxc',
         label: 'DHV-XC score',
+        group: 'xc',
         defaultSortingDirection: false,
         sortingKey: 'xcScoreDhvxc',
         filter: { type: 'range' },
@@ -323,6 +355,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedXcScoreOlcphg',
         label: 'OLC-PHG score',
+        group: 'xc',
         defaultSortingDirection: false,
         sortingKey: 'xcScoreOlcphg',
         filter: { type: 'range' },
@@ -331,6 +364,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedXcScoreFfvl',
         label: 'FFVL score',
+        group: 'xc',
         defaultSortingDirection: false,
         sortingKey: 'xcScoreFfvl',
         filter: { type: 'range' },
@@ -339,6 +373,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedGroundDistance',
         label: 'Ground distance',
+        group: 'xc',
         defaultSortingDirection: false,
         sortingKey: 'groundDistance',
         filter: { type: 'range' },
@@ -347,6 +382,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedAverageGroundSpeed',
         label: 'Avg ground speed',
+        group: 'xc',
         defaultSortingDirection: false,
         sortingKey: 'averageGroundSpeed',
         filter: { type: 'range' },
@@ -355,6 +391,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedCircleCount',
         label: 'Circles',
+        group: 'thermals',
         defaultSortingDirection: false,
         sortingKey: 'circleCount',
         filter: { type: 'range' },
@@ -363,6 +400,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedLeftCircleCount',
         label: 'Left circles',
+        group: 'thermals',
         defaultSortingDirection: false,
         sortingKey: 'leftCircleCount',
         filter: { type: 'range' },
@@ -371,6 +409,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedRightCircleCount',
         label: 'Right circles',
+        group: 'thermals',
         defaultSortingDirection: false,
         sortingKey: 'rightCircleCount',
         filter: { type: 'range' },
@@ -379,6 +418,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedFlatCircleCount',
         label: 'Flat circles',
+        group: 'thermals',
         defaultSortingDirection: false,
         sortingKey: 'flatCircleCount',
         filter: { type: 'range' },
@@ -387,6 +427,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedThermalCircleCount',
         label: 'Thermal circles',
+        group: 'thermals',
         defaultSortingDirection: false,
         sortingKey: 'thermalCircleCount',
         filter: { type: 'range' },
@@ -395,6 +436,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedDownCircleCount',
         label: 'Down circles',
+        group: 'thermals',
         defaultSortingDirection: false,
         sortingKey: 'downCircleCount',
         filter: { type: 'range' },
@@ -403,6 +445,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedSpiralCircleCount',
         label: 'Spiral circles',
+        group: 'thermals',
         defaultSortingDirection: false,
         sortingKey: 'spiralCircleCount',
         filter: { type: 'range' },
@@ -411,6 +454,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedThermalEventCount',
         label: 'Thermals',
+        group: 'thermals',
         defaultSortingDirection: false,
         sortingKey: 'thermalEventCount',
         filter: { type: 'range' },
@@ -419,6 +463,7 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedThermalGainAvg',
         label: 'Avg thermal gain',
+        group: 'thermals',
         defaultSortingDirection: false,
         sortingKey: 'thermalGainAvg',
         filter: { type: 'range' },
@@ -427,10 +472,74 @@ export default class FlightListView extends React.Component {
       {
         key: 'formattedThermalGainMax',
         label: 'Max thermal gain',
+        group: 'thermals',
         defaultSortingDirection: false,
         sortingKey: 'thermalGainMax',
         filter: { type: 'range' },
         icon: <MetricIcon name='maxThermalGain' tone='thermal' size='small'/>
+      },
+      {
+        key: 'formattedMediaCount',
+        label: 'Media count',
+        group: 'media',
+        defaultSortingDirection: false,
+        sortingKey: 'mediaCount',
+        filter: { type: 'range' }
+      },
+      {
+        key: 'formattedMediaSize',
+        label: 'Media size',
+        group: 'media',
+        defaultSortingDirection: false,
+        sortingKey: 'mediaSize',
+        filter: { type: 'range' }
+      },
+      {
+        key: 'mediaCaptions',
+        label: 'Media captions',
+        group: 'media',
+        defaultSortingDirection: true,
+        filter: { type: 'text' },
+        renderCell: row => (
+          <TextEntriesValue
+            entries={row.mediaCaptionsList}
+            filterValue={this.getTextFilterValue('mediaCaptions')}
+          />
+        )
+      },
+      {
+        key: 'formattedNoteCount',
+        label: 'Notes count',
+        group: 'notes',
+        defaultSortingDirection: false,
+        sortingKey: 'noteCount',
+        filter: { type: 'range' }
+      },
+      {
+        key: 'noteTitles',
+        label: 'Note titles',
+        group: 'notes',
+        defaultSortingDirection: true,
+        filter: { type: 'text' },
+        renderCell: row => (
+          <TextEntriesValue
+            entries={row.noteTitlesList}
+            filterValue={this.getTextFilterValue('noteTitles')}
+          />
+        )
+      },
+      {
+        key: 'notesText',
+        label: 'Full notes',
+        group: 'notes',
+        defaultSortingDirection: true,
+        filter: { type: 'text' },
+        renderCell: row => (
+          <TextEntriesValue
+            entries={row.noteTextsList}
+            filterValue={this.getTextFilterValue('notesText')}
+          />
+        )
       }
     ];
   }
@@ -500,7 +609,18 @@ export default class FlightListView extends React.Component {
         formattedSpiralCircleCount: formatCount(flight.spiralCircleCount),
         formattedThermalEventCount: formatCount(flight.thermalEventCount),
         formattedThermalGainAvg: Altitude.formatAltitudeShort(flight.thermalGainAvg),
-        formattedThermalGainMax: Altitude.formatAltitudeShort(flight.thermalGainMax)
+        formattedThermalGainMax: Altitude.formatAltitudeShort(flight.thermalGainMax),
+        formattedMediaCount: formatCount(flight.mediaCount),
+        formattedMediaSize: flight.mediaSize !== null && flight.mediaSize !== undefined
+          ? formatByteSize(flight.mediaSize)
+          : null,
+        mediaCaptions: flight.mediaCaptions || '',
+        mediaCaptionsList: flight.mediaCaptionsList || [],
+        formattedNoteCount: formatCount(flight.noteCount),
+        noteTitles: flight.noteTitles || '',
+        noteTitlesList: flight.noteTitlesList || [],
+        notesText: flight.notesText || '',
+        noteTextsList: flight.noteTextsList || []
       })
     ));
   }
@@ -568,6 +688,7 @@ export default class FlightListView extends React.Component {
     return (
       <FlightListColumnsMenu
         columns={this.getOrderedColumns()}
+        groups={COLUMN_GROUPS}
         hiddenColumns={this.getHiddenColumns()}
         columnFilters={this.state.columnFilters}
         rows={this.getRows()}

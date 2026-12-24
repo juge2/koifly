@@ -1,0 +1,48 @@
+@import (reference) '../constants';
+
+.text-entries-value {
+  display: block;
+  width: fit-content;
+  max-width: 85ch;
+  text-align: left;
+  line-height: 1.35;
+
+  .text-entries-entry {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+
+    & + & {
+      margin-top: 4px;
+    }
+  }
+
+  .text-entries-number {
+    color: @dark-base;
+    opacity: 0.7;
+  }
+
+  .text-entries-cut {
+    color: @dark-base;
+    opacity: 0.6;
+  }
+
+  .text-entries-toggle {
+    display: inline;
+    margin-left: 2px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: @main-blue;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .text-entries-less {
+    font-size: 0.85em;
+    opacity: 0.8;
+  }
+}

@@ -134,6 +134,41 @@ export function parseNotes(value) {
 
 
 /**
+ * Builds the flat text fields shown and filtered in the flight list columns.
+ * @param {*} notes
+ * @returns {{noteCount: number, noteTitles: string, notesText: string}}
+ */
+export function getNotesListSummary(notes) {
+  const parsed = parseNotes(notes);
+  const titles = [];
+  const blocks = [];
+
+  parsed.sections.forEach(section => {
+    const title = section.title.trim();
+    const text = section.text.trim();
+    if (title) {
+      titles.push(title);
+    }
+    if (title && text) {
+      blocks.push(`${title}\n${text}`);
+    } else if (title) {
+      blocks.push(title);
+    } else if (text) {
+      blocks.push(text);
+    }
+  });
+
+  return {
+    noteCount: parsed.sections.length,
+    noteTitles: titles.join('\n'),
+    notesText: blocks.join('\n\n'),
+    noteTitlesList: titles,
+    noteTextsList: blocks
+  };
+}
+
+
+/**
  * Checks the raw notes value for structural problems and size limits.
  * @param {*} value
  * @returns {string|null} - validation error or null when valid

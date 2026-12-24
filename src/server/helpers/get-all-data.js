@@ -1,6 +1,7 @@
 import errorTypes from '../../errors/error-types';
 import getPilotValuesForFrontend from './get-pilot-values';
 import getTagSuggestions from './tag-suggestions';
+import attachFlightListSummaries from './flight-list-summaries';
 import KoiflyError from '../../errors/error';
 import ormConstants from '../../constants/orm-constants';
 import Sequelize from 'sequelize';
@@ -317,8 +318,11 @@ function getAllData(pilot, dateFrom) {
             const pilotId = buddy.otherPilot.id;
 
             (flightsByPilot[pilotId] || []).forEach(f => {
-              if (f.see !== false) f.pilotName = buddyName;
-              result.flights.push(f);
+              if (f.see !== false) {
+                const flight = f.get({ plain: true });
+                flight.pilotName = buddyName;
+                result.flights.push(flight);
+              }
             });
             (glidersByPilot[pilotId] || []).forEach(g => {
               if (g.see !== false) g.pilotName = buddyName;
@@ -326,12 +330,14 @@ function getAllData(pilot, dateFrom) {
             });
           });
 
-          return addGliderInspections(result)
+          return attachFlightListSummaries(result.flights)
+            .then(() => addGliderInspections(result))
             .then(() => finalizeResult(result, maxLastModified, pilot, ownFlights));
         });
       }
 
-      return addGliderInspections(result)
+      return attachFlightListSummaries(result.flights)
+        .then(() => addGliderInspections(result))
         .then(() => finalizeResult(result, maxLastModified, pilot, ownFlights));
     })
     .catch(err => {

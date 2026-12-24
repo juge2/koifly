@@ -27,7 +27,10 @@ import RemarksRow from '../common/section/remarks-row';
 import RowContent from '../common/section/row-content';
 import TagsValue from '../common/section/tags-value';
 import mediaService from '../../services/media-service';
-import { getMediaMarkerPoints } from '../../utils/media';
+import {
+  getMediaListSummary,
+  getMediaMarkerPoints
+} from '../../utils/media';
 import { saveAs } from 'file-saver';
 import CollapsibleSection from '../common/section/collapsible-section';
 import Section from '../common/section/section';
@@ -41,6 +44,7 @@ import {
   addNoteSection,
   createNoteSection,
   getNotesForMedia,
+  getNotesListSummary,
   parseNotes,
   removeNoteSection,
   removeMediaFromNoteAttachments,
@@ -332,7 +336,12 @@ export default class FlightView extends React.Component {
       media: (prevState.media || []).concat(media),
       mediaQuota: quota || prevState.mediaQuota,
       mediaError: null
-    }));
+    }), () => {
+      const item = this.state.item;
+      if (item) {
+        dataService.updateFlightListSummary(item.id, getMediaListSummary(this.state.media));
+      }
+    });
   }
 
   handleMediaUpdated(media, quota) {
@@ -344,7 +353,12 @@ export default class FlightView extends React.Component {
         String(item.id) === String(media.id) ? media : item
       )),
       mediaQuota: quota || prevState.mediaQuota
-    }));
+    }), () => {
+      const item = this.state.item;
+      if (item) {
+        dataService.updateFlightListSummary(item.id, getMediaListSummary(this.state.media));
+      }
+    });
   }
 
   handleMediaDeleted(response) {
@@ -367,7 +381,16 @@ export default class FlightView extends React.Component {
       item: prevState.item && response.flightNotes
         ? Object.assign({}, prevState.item, { notes: response.flightNotes })
         : prevState.item
-    }));
+    }), () => {
+      const currentItem = this.state.item;
+      if (currentItem) {
+        const summary = getMediaListSummary(this.state.media);
+        if (response.flightNotes) {
+          Object.assign(summary, getNotesListSummary(nextNotes));
+        }
+        dataService.updateFlightListSummary(currentItem.id, summary);
+      }
+    });
 
     if (item && response.flightNotes) {
       dataService.updateFlightNotes(item.id, nextNotes);
