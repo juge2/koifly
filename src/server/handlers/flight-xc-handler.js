@@ -13,7 +13,9 @@ function flightXcHandler(request) {
   const pilotId = request.auth.credentials.userId;
   const flightId = request.params.flightId;
 
-  return getAccessibleFlight(pilotId, flightId)
+  return getAccessibleFlight(pilotId, flightId, {
+    attributes: ['id', 'pilotId', 'siteId', 'igc', 'xcResults']
+  })
     .then(flight => {
       if (flight.xcResults) {
         try {

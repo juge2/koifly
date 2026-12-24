@@ -3,6 +3,7 @@ import Flight from '../../orm/models/flights';
 import getAccessibleFlight from './get-accessible-flight';
 import errorTypes from '../../errors/error-types';
 import KoiflyError from '../../errors/error';
+import { getMediaStorage } from '../media/storage-manager';
 
 
 /**
@@ -12,9 +13,15 @@ import KoiflyError from '../../errors/error';
  * @returns {Promise}
  */
 export function touchFlight(flightOrId) {
-  const findFlight = flightOrId && typeof flightOrId === 'object'
-    ? Promise.resolve(flightOrId)
-    : Flight.findByPk(flightOrId);
+  const flightId = flightOrId && typeof flightOrId === 'object'
+    ? flightOrId.id
+    : flightOrId;
+  const knownDate = flightOrId && typeof flightOrId === 'object'
+    ? flightOrId.date
+    : undefined;
+  const findFlight = knownDate !== undefined
+    ? Promise.resolve({ id: flightId, date: knownDate })
+    : Flight.findByPk(flightId, { attributes: ['id', 'date'] });
 
   return findFlight.then(flight => {
     if (!flight) {
@@ -34,10 +41,12 @@ export function touchFlight(flightOrId) {
  * Returns a flight only when the requesting pilot owns it (for mutations).
  * @param {number} pilotId
  * @param {number|string} flightId
+ * @param {object} [options]
  * @returns {Promise.<object>}
  */
-export function getOwnedFlight(pilotId, flightId) {
-  return getAccessibleFlight(pilotId, flightId).then(flight => {
+export function getOwnedFlight(pilotId, flightId, options = {}) {
+  const attributes = options.attributes || ['id', 'pilotId'];
+  return getAccessibleFlight(pilotId, flightId, { attributes }).then(flight => {
     if (Number(flight.pilotId) !== Number(pilotId)) {
       throw new KoiflyError(errorTypes.RECORD_NOT_FOUND);
     }
@@ -65,7 +74,9 @@ export function getAccessibleMedia(pilotId, mediaId) {
       if (!media) {
         throw new KoiflyError(errorTypes.RECORD_NOT_FOUND);
       }
-      return getAccessibleFlight(pilotId, media.flightId).then(() => media);
+      return getAccessibleFlight(pilotId, media.flightId, {
+        attributes: ['id', 'pilotId']
+      }).then(() => media);
     });
 }
 
@@ -77,7 +88,7 @@ export function getAccessibleMedia(pilotId, mediaId) {
  * @returns {Promise.<object|null>} - updated plain flight notes when changed
  */
 export function removeMediaFromFlightNotes(flightId, mediaId) {
-  return Flight.findByPk(flightId).then(flight => {
+  return Flight.findByPk(flightId, { attributes: ['id', 'notes'] }).then(flight => {
     if (!flight) {
       return null;
     }
@@ -129,6 +140,68 @@ export function removeMediaFromFlightNotes(flightId, mediaId) {
       version: notes && notes.version ? notes.version : 1,
       sections: nextSections
     };
-    return flight.update({ notes: nextNotes }).then(() => nextNotes);
+    return Flight
+      .update(
+        { notes: nextNotes },
+        { where: { id: flight.id }, validate: false }
+      )
+      .then(() => nextNotes);
   });
+}
+
+/**
+ * Soft-deletes all media attached to a deleted flight inside an optional
+ * transaction and returns the uploaded records so files can be removed after
+ * the database transaction commits.
+ * @param {number|string} flightId
+ * @param {object} [options]
+ * @param {object} [options.transaction]
+ * @returns {Promise.<Array<object>>}
+ */
+export function deleteMediaForFlight(flightId, { transaction } = {}) {
+  return Media
+    .findAll({
+      where: { flightId, see: true },
+      attributes: ['id', 'source', 'storageId', 'storageKey'],
+      transaction
+    })
+    .then(records => {
+      if (!records.length) {
+        return records;
+      }
+      return Media
+        .update({ see: false }, {
+          where: { flightId, see: true },
+          transaction,
+          validate: false
+        })
+        .then(() => records);
+    });
+}
+
+
+/**
+ * Removes stored files for soft-deleted media records. Failures are left for
+ * the orphan-media cleanup tool to retry.
+ * @param {Array<object>} records
+ * @returns {Promise}
+ */
+export function deleteMediaFiles(records) {
+  const uploaded = (records || []).filter(record => (
+    record &&
+    record.source === 'upload' &&
+    record.storageId &&
+    record.storageKey
+  ));
+
+  return uploaded.reduce((promise, record) => {
+    return promise
+      .then(() => getMediaStorage(record.storageId))
+      .then(storage => storage.delete(record.storageKey))
+      .then(() => Media.update(
+        { storageId: null, storageKey: null },
+        { where: { id: record.id }, validate: false, silent: true }
+      ))
+      .catch(() => {});
+  }, Promise.resolve());
 }

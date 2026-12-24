@@ -29,12 +29,19 @@ function getAcceptedBuddy(pilotId, otherPilotId) {
  * accepted buddy relation.
  * @param {number} pilotId
  * @param {number|string} flightId
+ * @param {object} [options]
+ * @param {Array<string>} [options.attributes] - columns to load (id/pilotId always added)
  * @returns {Promise.<Object>} - the sequelize flight record
  * @throws {KoiflyError} - when the flight does not exist or is not visible to the pilot
  */
-export default function getAccessibleFlight(pilotId, flightId) {
+export default function getAccessibleFlight(pilotId, flightId, options = {}) {
+  const findOptions = { where: { id: flightId, see: true } };
+  if (options.attributes) {
+    findOptions.attributes = [ ...new Set(['id', 'pilotId', ...options.attributes]) ];
+  }
+
   return Flight
-    .findOne({ where: { id: flightId, see: true } })
+    .findOne(findOptions)
     .then(flight => {
       if (!flight) {
         throw new KoiflyError(errorTypes.RECORD_NOT_FOUND);

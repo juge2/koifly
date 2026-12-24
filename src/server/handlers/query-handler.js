@@ -5,6 +5,7 @@ import { ensureTerrainProfile } from '../helpers/terrain-profile';
 import { invalidateTagSuggestions } from '../helpers/tag-suggestions';
 import errorTypes from '../../errors/error-types';
 import getAllData from '../helpers/get-all-data';
+import { deleteMediaFiles, deleteMediaForFlight } from '../helpers/media-access';
 import getFlightMetrics from '../helpers/get-flight-metrics';
 import KoiflyError from '../../errors/error';
 import normalizeError from '../../errors/normalize-error';
@@ -127,10 +128,18 @@ function normalizeValidatedTags(value) {
 function saveFlight(data, pilot) {
   // if new data have property see and it's false
   if (data.see === false) {
-    return upsertFlight({
-      id: data.id,
-      see: false
-    }, pilot.id);
+    let mediaRecords = [];
+    return db.transaction(t => (
+      upsertFlight({ id: data.id, see: false }, pilot.id, { transaction: t })
+        .then(flight => deleteMediaForFlight(flight.id, { transaction: t })
+          .then(records => {
+            mediaRecords = records;
+            return flight;
+          }))
+    )).then(flight => {
+      deleteMediaFiles(mediaRecords).catch(() => {});
+      return flight;
+    });
   }
 
   let notes;
@@ -179,14 +188,17 @@ function saveFlight(data, pilot) {
  * @param {number} pilotId
  * @returns {Promise.<flight>} - sequelize flight instance
  */
-function upsertFlight(data, pilotId) {
+function upsertFlight(data, pilotId, options = {}) {
   if (!data.id) {
     data.pilotId = pilotId;
-    return Flight.create(data);
+    return Flight.create(data, options);
   }
 
   return Flight
-    .findOne({ where: { id: data.id, pilotId: pilotId } })
+    .findOne({
+      where: { id: data.id, pilotId: pilotId },
+      transaction: options.transaction
+    })
     .then(flight => {
       if (!flight || flight.id.toString() !== data.id.toString()) {
         throw new KoiflyError(errorTypes.RECORD_NOT_FOUND);
@@ -195,9 +207,10 @@ function upsertFlight(data, pilotId) {
       // A changed track invalidates the cached terrain profile.
       if (data.igc !== undefined && data.igc !== flight.igc) {
         data.terrainProfile = null;
+        data.altitudeAboveGround = null;
       }
 
-      return flight.update(data);
+      return flight.update(data, options);
     });
 }
 
@@ -235,6 +248,7 @@ function addFlightMetrics(data, pilot) {
     data.xcScoreFfvl = null;
     data.xcResults = null;
     data.terrainProfile = null;
+    data.altitudeAboveGround = null;
     return Promise.resolve();
   }
 

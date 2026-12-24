@@ -131,7 +131,9 @@ async function getPilotForQuota(pilotId) {
 async function listFlightMedia(request) {
   const pilotId = request.auth.credentials.userId;
   try {
-    const flight = await getAccessibleFlight(pilotId, request.params.flightId);
+    const flight = await getAccessibleFlight(pilotId, request.params.flightId, {
+      attributes: ['id', 'pilotId']
+    });
     const [records, pilot] = await Promise.all([
       Media.findAll({
         where: { flightId: flight.id, see: true },
@@ -418,15 +420,27 @@ async function deleteMedia(request) {
   const pilotId = request.auth.credentials.userId;
   try {
     const media = await getOwnedMedia(pilotId, request.params.mediaId);
-
-    if (media.source === 'upload' && media.storageKey) {
-      const storage = await getMediaStorage(media.storageId);
-      await storage.delete(media.storageKey);
-    }
+    const hasStoredFile = media.source === 'upload' && media.storageKey && media.storageId;
 
     const deleted = await media.update({ see: false });
     const flightNotes = await removeMediaFromFlightNotes(media.flightId, media.id);
     await touchFlight(media.flightId);
+
+    if (hasStoredFile) {
+      try {
+        const storage = await getMediaStorage(media.storageId);
+        await storage.delete(media.storageKey);
+        await media.update(
+          { storageId: null, storageKey: null },
+          { silent: true }
+        );
+      } catch (error) {
+        // The row is already hidden; the orphan cleanup tool retries the file.
+        // eslint-disable-next-line no-console
+        console.error('Unable to delete media file:', error);
+      }
+    }
+
     const pilot = await getPilotForQuota(pilotId);
     const quota = await getMediaQuota(pilot);
 

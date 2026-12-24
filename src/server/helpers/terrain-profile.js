@@ -278,6 +278,28 @@ function startCoarseProfile(flight, options) {
 
 
 /**
+ * @param {number} flightId
+ * @returns {boolean} - whether a coarse profile or refinement is running
+ */
+export function isTerrainLookupPending(flightId) {
+  return pendingProfiles.has(flightId) || pendingRefinements.has(flightId);
+}
+
+
+/**
+ * @param {object} flight
+ * @returns {boolean} - whether the stored profile is missing/too coarse
+ */
+export function shouldRefineTerrainProfile(flight) {
+  if (!flight || !flight.terrainProfile) {
+    return true;
+  }
+  const config = getRefinementConfig();
+  return terrainProfileService.needsRefinement(flight.terrainProfile, config);
+}
+
+
+/**
  * Makes sure a flight has a terrain profile and starts the background
  * refinement when the profile is missing, incomplete or too coarse for the
  * current configuration. Rejects only on unexpected programming errors;

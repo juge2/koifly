@@ -124,7 +124,7 @@ describe('getAllData', () => {
     Sinon.stub(Pilot, 'findAll').resolves([]);
 
     const flightFindAll = Sinon.stub(Flight, 'findAll').callsFake(options => {
-      if (options.attributes && options.attributes.indexOf('notes') !== -1) {
+      if (Array.isArray(options.attributes) && options.attributes.indexOf('notes') !== -1) {
         return Promise.resolve([]);
       }
       const pilotIdWhere = options.where && options.where.pilotId;
@@ -166,6 +166,9 @@ describe('getAllData', () => {
     expect(ownQuery).to.be.ok;
     expect(ownQuery.args[0].where.updatedAt[Sequelize.Op.gt].toISOString())
       .to.equal('2026-03-01T10:00:00.000Z');
+    expect(ownQuery.args[0].attributes.exclude).to.include('igc');
+    expect(ownQuery.args[0].attributes.exclude).to.include('terrainProfile');
+    expect(ownQuery.args[0].attributes.exclude).to.include('xcResults');
 
     expect(result.flights.map(flight => flight.id)).to.deep.equal([10, 11, 20, 21]);
     expect(result.flights.find(flight => flight.id === 10).pilotName).to.equal('Alice');

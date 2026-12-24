@@ -1,47 +1,74 @@
 import BcryptPromise from '../../utils/bcrypt-promise';
-import errorTypes from '../../errors/error-types';
-import KoiflyError from '../../errors/error';
-import Pilot from '../../orm/models/pilots';
+import {
+  SESSION_VERSION,
+  shouldRenewSession,
+  verifySessionToken
+} from '../helpers/session-token';
 import setAuthCookie from '../helpers/set-auth-cookie';
 import { parseUiState } from '../../utils/ui-state';
+import Pilot from '../../orm/models/pilots';
+
+
+function finalizeAuth(request, pilot, renew) {
+  const result = {
+    isValid: true,
+    credentials: {
+      userId: pilot.id,
+      uiState: parseUiState(pilot.get('uiState'))
+    }
+  };
+
+  if (!renew) {
+    return result;
+  }
+  return setAuthCookie(request, pilot.id, pilot.password).then(() => result);
+}
+
 
 /**
+ * Validates a session cookie against the pilot's current password hash.
+ * Legacy bcrypt cookies are accepted once and upgraded to the fast HMAC
+ * format. Database errors reject so the auth scheme can return 503 instead of
+ * logging the pilot out.
  * @param {object} request
  * @param {object} session
+ * @returns {Promise.<object>}
  */
 export default function checkAuthCookie(request, session) {
-  if (!session.userId || session.expiryDate < Date.now()) {
-    return { isValid: false };
+  const now = Date.now();
+  if (!session ||
+    !session.userId ||
+    !session.expiryDate ||
+    Number(session.expiryDate) < now
+  ) {
+    return Promise.resolve({ isValid: false, clearCookie: true });
   }
 
-  let pilot; // so we have reference to current pilot from several then callbacks
+  const isLegacy = session.version !== SESSION_VERSION ||
+    typeof session.token !== 'string';
 
   return Pilot
-    .findByPk(session.userId)
-    .then(pilotRecord => {
-      pilot = pilotRecord;
-
+    .findByPk(session.userId, { attributes: ['id', 'password', 'uiState'] })
+    .then(pilot => {
       if (!pilot || pilot.id !== session.userId) {
-        throw new KoiflyError(errorTypes.AUTHENTICATION_ERROR);
+        return { isValid: false, clearCookie: true };
       }
 
-      const secret = session.expiryDate.toString() + pilot.password;
-      return BcryptPromise.compare(secret, session.hash);
-    })
-    .then(() => {
-      // Reset cookie so as to have new expiry date
-      return setAuthCookie(request, pilot.id, pilot.password);
-    })
-    .then(() => {
-      return {
-        isValid: true,
-        credentials: {
-          userId: pilot.id,
-          uiState: parseUiState(pilot.get('uiState'))
+      if (isLegacy) {
+        if (typeof session.hash !== 'string') {
+          return { isValid: false, clearCookie: true };
         }
-      };
-    })
-    .catch(() => {
-      return { isValid: false };
+        const secret = session.expiryDate.toString() + pilot.password;
+        return BcryptPromise
+          .compare(secret, session.hash)
+          .then(() => finalizeAuth(request, pilot, true))
+          .catch(() => ({ isValid: false, clearCookie: true }));
+      }
+
+      if (!verifySessionToken(session, pilot.password)) {
+        return { isValid: false, clearCookie: true };
+      }
+
+      return finalizeAuth(request, pilot, shouldRenewSession(session, now));
     });
 }

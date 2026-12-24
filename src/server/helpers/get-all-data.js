@@ -16,6 +16,7 @@ import Pilot from '../../orm/models/pilots';
 
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const FLIGHT_LIST_EXCLUDED_ATTRIBUTES = ['igc', 'igcFileName', 'xcResults', 'terrainProfile', 'notes'];
 const EMPTY_FLIGHT_STATS = {
   totalCount: 0,
   totalAirtime: 0,
@@ -287,7 +288,11 @@ function getAllData(pilot, dateFromInput) {
   }
 
   const ownFlightsPromise = isIncremental
-    ? Flight.findAll({ where: whereQuery, order: [ ['updatedAt', 'DESC'] ] })
+    ? Flight.findAll({
+      where: whereQuery,
+      attributes: { exclude: FLIGHT_LIST_EXCLUDED_ATTRIBUTES },
+      order: [ ['updatedAt', 'DESC'] ]
+    })
     : Flight.scope(ormConstants.SCOPES.list).findAll({
       where: whereQuery,
       order: [ ['updatedAt', 'DESC'] ]
@@ -340,7 +345,11 @@ function getAllData(pilot, dateFromInput) {
         const buddyLimit = isIncremental ? null : 100;
 
         const buddyFlightsPromise = isIncremental
-          ? Flight.findAll({ where: buddyWhere, order: [ ['updatedAt', 'DESC'] ] })
+          ? Flight.findAll({
+            where: buddyWhere,
+            attributes: { exclude: FLIGHT_LIST_EXCLUDED_ATTRIBUTES },
+            order: [ ['updatedAt', 'DESC'] ]
+          })
           : Flight.scope(ormConstants.SCOPES.list).findAll({
             where: buddyWhere,
             limit: buddyLimit,

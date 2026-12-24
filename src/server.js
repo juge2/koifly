@@ -16,11 +16,10 @@ const secrets = require('./secrets');
 const Vision = require('@hapi/vision');
 const Url = require('url');
 
-const AuthCookie = require('@hapi/cookie');
 const buddyHandler = require('./server/handlers/buddy-handler').default;
 const setAuthCookie = require('./server/helpers/set-auth-cookie').default;
-const checkAuthCookie = require('./server/auth-handlers/check-auth-cookie').default;
 const checkCsrfToken = require('./server/auth-handlers/check-csrf-token').default;
+const { CookieAuth, SESSION_COOKIE_NAME, createSessionScheme } = require('./server/auth-handlers/session-auth');
 
 const changePasswordHandler = require('./server/handlers/change-password-handler').default;
 const { createRateLimits } = require('./server/rate-limits');
@@ -78,8 +77,7 @@ async function createServer(options = {}) {
 
   const plugins = [
     Inert, // enables serving static files (file and directory handlers)
-    Vision, // enables rendering views with custom engines (view handler)
-    AuthCookie // cookie authentication scheme
+    Vision // enables rendering views with custom engines (view handler)
   ];
   // Enable proxying requests to webpack dev server (proxy handler)
   if (process.env.NODE_ENV === 'development') {
@@ -90,23 +88,46 @@ async function createServer(options = {}) {
   await server.register(plugins);
 
 
-  // Register cookie authentication scheme
-  server.auth.strategy('session', 'cookie', {
-    cookie: {
-      name: 'koifly',
-      password: secrets.cookiePassword,
-      ttl: secrets.cookieLifeTime,
-      // domain: null - the domain that cookie was created
-      domain: process.env.NODE_ENV === 'development' ? null : config.server.host,
-      path: '/',
-      clearInvalid: true,
-      isSecure: securityConfig.secureCookies,
-      isHttpOnly: true, // auth cookie is unavailable to js
-      isSameSite: 'Strict'
-    },
-    redirectTo: false,
-    keepAlive: true, // reset expiry date every time
-    validate: checkAuthCookie
+  // Register session cookie state and authentication scheme. The session
+  // token is HMAC-verified against the current password hash without bcrypt.
+  server.state(SESSION_COOKIE_NAME, {
+    ttl: secrets.cookieLifeTime,
+    // domain: null - the domain that cookie was created
+    domain: process.env.NODE_ENV === 'development' ? null : config.server.host,
+    path: '/',
+    isSecure: securityConfig.secureCookies,
+    isHttpOnly: true, // auth cookie is unavailable to js
+    isSameSite: 'Strict',
+    encoding: 'iron',
+    password: secrets.cookiePassword,
+    ignoreErrors: true,
+    strictHeader: true,
+    clearInvalid: true
+  });
+
+  server.decorate('request', 'cookieAuth', () => new CookieAuth(), { apply: true });
+  server.auth.scheme('session-cookie', createSessionScheme);
+  server.auth.strategy('session', 'session-cookie');
+  server.ext({
+    type: 'onPreAuth',
+    method: (request, h) => {
+      request.cookieAuth.setToolkit(h);
+      return h.continue;
+    }
+  });
+  server.ext({
+    type: 'onPostAuth',
+    method: (request, h) => {
+      if (request.auth &&
+        request.auth.error &&
+        request.auth.error.isBoom &&
+        request.auth.error.output &&
+        request.auth.error.output.statusCode >= 500
+      ) {
+        throw request.auth.error;
+      }
+      return h.continue;
+    }
   });
 
 

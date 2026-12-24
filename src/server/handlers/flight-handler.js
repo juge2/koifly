@@ -1,4 +1,8 @@
-import { ensureTerrainProfile } from '../helpers/terrain-profile';
+import {
+  ensureTerrainProfile,
+  isTerrainLookupPending,
+  shouldRefineTerrainProfile
+} from '../helpers/terrain-profile';
 import getAccessibleFlight from '../helpers/get-accessible-flight';
 import normalizeError from '../../errors/normalize-error';
 import terrainProfileService from '../../services/terrain-profile-service';
@@ -49,9 +53,25 @@ export function flightTerrainHandler(request) {
   const pilotId = request.auth.credentials.userId;
   const flightId = request.params.flightId;
 
-  return getAccessibleFlight(pilotId, flightId)
+  return getAccessibleFlight(pilotId, flightId, {
+    attributes: ['id', 'pilotId', 'siteId', 'terrainProfile', 'altitudeAboveGround']
+  })
     .then(flight => {
-      startTerrainLookup(flight);
+      const shouldLoadIgc = !isTerrainLookupPending(flight.id) &&
+        shouldRefineTerrainProfile(flight);
+
+      if (!shouldLoadIgc) {
+        return flight;
+      }
+
+      return getAccessibleFlight(pilotId, flightId, {
+        attributes: ['id', 'pilotId', 'siteId', 'igc', 'terrainProfile', 'altitudeAboveGround']
+      }).then(fullFlight => {
+        startTerrainLookup(fullFlight);
+        return fullFlight;
+      });
+    })
+    .then(flight => {
       const profile = flight.terrainProfile || null;
       let altitudeAboveGround = null;
 

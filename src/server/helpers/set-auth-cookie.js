@@ -1,24 +1,16 @@
-import BcryptPromise from '../../utils/bcrypt-promise';
+import { createSessionCookie } from './session-token';
 
-const COOKIE_LIFETIME = require('../../secrets').cookieLifeTime;
 
 /**
+ * Creates a fast HMAC-signed session cookie tied to the current password hash
+ * and stores it on the request.
  * @param {object} request
  * @param {number} userId
  * @param {string} passwordHash
- * @returns {Promise} - whether cookie was set
+ * @returns {Promise.<object>} - session cookie payload
  */
 export default function setAuthCookie(request, userId, passwordHash) {
-  const expiryDate = Date.now() + COOKIE_LIFETIME;
-  const secret = expiryDate.toString() + passwordHash;
-  return BcryptPromise
-    .hash(secret)
-    .then(hash => {
-      const cookie = {
-        userId: userId,
-        expiryDate: expiryDate,
-        hash: hash
-      };
-      request.cookieAuth.set(cookie);
-    });
+  const cookie = createSessionCookie(userId, passwordHash);
+  request.cookieAuth.set(cookie);
+  return Promise.resolve(cookie);
 }
