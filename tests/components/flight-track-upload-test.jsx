@@ -18,6 +18,7 @@ describe('FightTrackUpload component', () => {
   beforeEach(() => {
     dataService.store.pilot = { altitudeUnit: 'meters', distanceUnit: 'kilometers' };
     dataService.store.sites = {};
+    Sinon.stub(window, 'focus');
   });
 
   afterEach(() => {
@@ -75,6 +76,7 @@ describe('FightTrackUpload component', () => {
     selectFile(container, { name: 'new-flight.igc', size: 10 }, 'new igc');
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(onLoad.calledOnce).to.be.true;
+    expect(window.focus.calledOnce).to.be.true;
     expect(container.querySelector('.file-name').textContent).to.equal('new-flight.igc');
 
     rerender(

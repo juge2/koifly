@@ -171,7 +171,9 @@ export default class GliderEditView extends React.Component {
    *   @param {string} [error.errors]
    */
   updateProcessingError(error) {
-    if (error.type === errorTypes.VALIDATION_ERROR) {
+    if (error.type === errorTypes.VALIDATION_ERROR &&
+      error.errors && Object.keys(error.errors).length
+    ) {
       this.updateValidationErrors(error.errors);
       error = null;
     }

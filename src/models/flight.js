@@ -9,6 +9,19 @@ import { normalizeTags } from '../utils/tags';
 import { parseNotes, serializeNotes } from '../utils/flight-notes';
 
 
+/**
+ * Empty/zero dropdown placeholders mean "no site/glider", not id 0.
+ * @param {*} value
+ * @returns {number|null}
+ */
+function parseOptionalId(value) {
+  if (Util.isEmptyString(value) || Number(value) === 0) {
+    return null;
+  }
+  return parseInt(value);
+}
+
+
 let FlightModel = {
   keys: {
     single: 'flight',
@@ -321,8 +334,8 @@ let FlightModel = {
       id: newFlight.id,
       date: newFlight.date,
       time: newFlight.time,
-      siteId: (newFlight.siteId === null) ? null : parseInt(newFlight.siteId),
-      gliderId: (newFlight.gliderId === null) ? null : parseInt(newFlight.gliderId),
+      siteId: parseOptionalId(newFlight.siteId),
+      gliderId: parseOptionalId(newFlight.gliderId),
       airtime: parseInt(newFlight.hours) * 60 + parseInt(newFlight.minutes),
       remarks: newFlight.remarks,
       tags: normalizeTags(newFlight.tags),

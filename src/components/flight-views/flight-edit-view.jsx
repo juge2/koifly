@@ -246,7 +246,7 @@ export default class FlightEditView extends React.Component {
           stagedMedia: [],
           mediaUploadErrors: []
         });
-        if (isNewFlight && stagedMedia.length > 0 && result.savedId) {
+        if (isNewFlight && result.savedId) {
           FlightDraftService.clear();
           navigationService.goToItemView(FlightModel.keys.single, result.savedId);
         } else {
@@ -490,7 +490,9 @@ export default class FlightEditView extends React.Component {
    *   @param {string} [error.errors]
    */
   updateProcessingError(error) {
-    if (error.type === errorTypes.VALIDATION_ERROR) {
+    if (error.type === errorTypes.VALIDATION_ERROR &&
+      error.errors && Object.keys(error.errors).length
+    ) {
       this.updateValidationErrors(error.errors);
       error = null;
     }
@@ -656,6 +658,7 @@ export default class FlightEditView extends React.Component {
       return (
         <Notice
           isPadded={true}
+          isScrollToTopEnabled={false}
           text={'No site near takeoff coordinates (' + coords.lat.toFixed(6) + ', ' + coords.lng.toFixed(6) + ') found. Create new site?'}
           buttonText={'Create new'}
           onClick={this.handleAddNewSite}

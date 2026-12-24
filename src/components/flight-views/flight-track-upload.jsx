@@ -74,6 +74,9 @@ export default class FightTrackUpload extends React.Component {
 
   handleFile(file) {
     this.hasLocalSelection = true;
+    // The native file picker can leave the browser window unfocused after it
+    // closes. Give focus back before the user continues with the form.
+    this.restoreWindowFocus();
     const fileName = file.name;
     this.setState({
       fileName,
@@ -124,6 +127,12 @@ export default class FightTrackUpload extends React.Component {
       isLoading: false
     });
     this.props.onLoad();
+  }
+
+  restoreWindowFocus() {
+    if (typeof window !== 'undefined' && typeof window.focus === 'function') {
+      window.focus();
+    }
   }
 
   parseIgc(igc) {
