@@ -8,6 +8,7 @@ import getAllData from '../helpers/get-all-data';
 import getFlightMetrics from '../helpers/get-flight-metrics';
 import KoiflyError from '../../errors/error';
 import normalizeError from '../../errors/normalize-error';
+import { normalizeLastModified, parseLastModifiedQuery } from '../helpers/last-modified';
 import recalculatePilotMetrics from '../helpers/recalculate-pilot-metrics';
 import recalculateSiteFlights from '../helpers/recalculate-site-flights';
 import Sequelize from 'sequelize';
@@ -30,13 +31,9 @@ function queryHandler(request) {
     .findByPk(request.auth.credentials.userId)
     .then(pilot => {
       if (request.method === 'get') {
-        // Get all data from the DB since lastModified
-        let lastModified;
-        try {
-          lastModified = JSON.parse(request.query.lastModified);
-        } catch (e) {
-          lastModified = null;
-        }
+        // Get all data from the DB since lastModified. Malformed values fall
+        // back to a full reload.
+        const lastModified = parseLastModifiedQuery(request.query.lastModified);
         return getAllData(pilot, lastModified);
       }
 
@@ -69,7 +66,7 @@ function queryHandler(request) {
             // Saved tags or the tag scope may have changed the shared pools.
             invalidateTagSuggestions();
             // Get all data from the DB since lastModified
-            return getAllData(pilot, requestPayload.lastModified);
+            return getAllData(pilot, normalizeLastModified(requestPayload.lastModified));
           })
           .then(result => {
             if (savedRecord && savedRecord.id) {

@@ -48,6 +48,12 @@ export default class FlightNoteModal extends React.Component {
     this.handleAttachExisting = this.handleAttachExisting.bind(this);
   }
 
+  componentDidUpdate(prevProps) {
+    if (this.getNoteIdentity(prevProps) !== this.getNoteIdentity(this.props)) {
+      this.setState(this.getInitialDraftState(this.props));
+    }
+  }
+
   handleTitleChange(event) {
     this.setState({ title: event.target.value });
   }
@@ -109,9 +115,16 @@ export default class FlightNoteModal extends React.Component {
       });
   }
 
-  handleUploaded(media, quota) {
+  handleUploaded(media, quota, uploadedFlightId) {
+    if (uploadedFlightId !== undefined && uploadedFlightId !== null) {
+      if (this.props.flightId === undefined || this.props.flightId === null ||
+        String(uploadedFlightId) !== String(this.props.flightId)
+      ) {
+        return;
+      }
+    }
     if (this.props.onMediaAdded) {
-      this.props.onMediaAdded(media, quota);
+      this.props.onMediaAdded(media, quota, uploadedFlightId);
     }
     if (!media) {
       return;
@@ -166,21 +179,25 @@ export default class FlightNoteModal extends React.Component {
       this.setState({ linkError: 'External link is required.' });
       return;
     }
-    if (!this.props.flightId) {
+    const flightId = this.props.flightId;
+    if (!flightId) {
       this.setState({ linkError: 'Flight is not saved yet.' });
       return;
     }
 
     this.setState({ isAddingLink: true, linkError: null });
     mediaService
-      .addExternalMedia(this.props.flightId, {
+      .addExternalMedia(flightId, {
         externalUrl: linkUrl.trim(),
         title: linkTitle.trim(),
         type: linkType
       })
       .then(response => {
+        if (!this.props.flightId || String(this.props.flightId) !== String(flightId)) {
+          return;
+        }
         if (this.props.onMediaAdded) {
-          this.props.onMediaAdded(response.media, response.quota);
+          this.props.onMediaAdded(response.media, response.quota, flightId);
         }
         const id = String(response.media.id);
         this.setState(prevState => ({
@@ -196,11 +213,46 @@ export default class FlightNoteModal extends React.Component {
         }));
       })
       .catch(error => {
+        if (!this.props.flightId || String(this.props.flightId) !== String(flightId)) {
+          return;
+        }
         this.setState({
           isAddingLink: false,
           linkError: error && error.message ? error.message : 'Couldn\'t add the link.'
         });
       });
+  }
+
+  getNoteIdentity(props) {
+    return JSON.stringify({
+      flightId: props.flightId === undefined ? null : props.flightId,
+      pointIndex: props.pointIndex === undefined ? null : props.pointIndex,
+      isEditing: Boolean(props.isEditing),
+      initialTitle: props.initialTitle || '',
+      initialText: props.initialText || '',
+      initialTime: props.initialTime || null,
+      initialAttachments: Array.isArray(props.initialAttachments)
+        ? props.initialAttachments
+        : []
+    });
+  }
+
+  getInitialDraftState(props) {
+    return {
+      title: props.initialTitle || '',
+      text: props.initialText || '',
+      attachments: Array.isArray(props.initialAttachments)
+        ? props.initialAttachments.slice()
+        : [],
+      isSaving: false,
+      saveError: null,
+      showLinkForm: false,
+      linkUrl: '',
+      linkTitle: '',
+      linkType: 'photo',
+      isAddingLink: false,
+      linkError: null
+    };
   }
 
   getFlightPoints() {

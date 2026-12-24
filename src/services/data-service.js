@@ -9,6 +9,7 @@ const DataService = function() {
   this.isRequestPending = false;
   this.lastModified = null;
   this.loadingError = null;
+  this.storeRevision = 0;
   this.pendingFlightDetailFetches = new Set();
   this.xcScoreCache = {};
   this.pendingXcFetches = {};
@@ -33,6 +34,7 @@ DataService.prototype.getLoadingError = function() {
 };
 
 DataService.prototype.emit = function() {
+  this.storeRevision += 1;
   setTimeout(() => PubSub.emit(dataServiceConstants.STORE_MODIFIED_EVENT), 0);
 };
 
@@ -493,6 +495,7 @@ DataService.prototype.clearStore = function() {
   Object.keys(this.store).forEach(key => {
     this.store[key] = null;
   });
+  this.storeRevision += 1;
   this.lastModified = null;
   this.loadingError = null;
   this.pendingFlightDetailFetches = new Set();

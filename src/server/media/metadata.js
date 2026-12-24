@@ -11,6 +11,9 @@ const EXIF_OPTIONS = {
   mergeOutput: true
 };
 
+const MAX_WEBP_CHUNK_SIZE = 10 * 1024 * 1024;
+const MAX_WEBP_CHUNKS = 64;
+
 
 function finiteNumber(value) {
   if (value && typeof value === 'object' && typeof value.length === 'number' && value.length > 0) {
@@ -75,17 +78,17 @@ async function readWebpExifChunk(filePath) {
 
     const chunkHeader = Buffer.alloc(8);
     let offset = 12;
-    for (;;) {
+    for (let chunkIndex = 0; chunkIndex < MAX_WEBP_CHUNKS; chunkIndex++) {
       const readResult = await handle.read(chunkHeader, 0, 8, offset);
       if (readResult.bytesRead < 8) {
         return null;
       }
       const chunkId = chunkHeader.toString('latin1', 0, 4);
       const chunkSize = chunkHeader.readUInt32LE(4);
+      if (chunkSize <= 0 || chunkSize > MAX_WEBP_CHUNK_SIZE) {
+        return null;
+      }
       if (chunkId === 'EXIF') {
-        if (chunkSize <= 0 || chunkSize > 10 * 1024 * 1024) {
-          return null;
-        }
         const data = Buffer.alloc(chunkSize);
         const dataRead = await handle.read(data, 0, chunkSize, offset + 8);
         let payload = data.slice(0, dataRead.bytesRead);
@@ -96,6 +99,7 @@ async function readWebpExifChunk(filePath) {
       }
       offset += 8 + chunkSize + (chunkSize % 2);
     }
+    return null;
   } catch (error) {
     return null;
   } finally {
@@ -169,9 +173,15 @@ function readWebpExifChunkFromBuffer(buffer) {
   }
 
   let offset = 12;
-  while (offset + 8 <= buffer.length) {
+  for (let chunkIndex = 0;
+    chunkIndex < MAX_WEBP_CHUNKS && offset + 8 <= buffer.length;
+    chunkIndex++
+  ) {
     const chunkId = buffer.toString('latin1', offset, offset + 4);
     const chunkSize = buffer.readUInt32LE(offset + 4);
+    if (chunkSize <= 0 || chunkSize > MAX_WEBP_CHUNK_SIZE) {
+      return null;
+    }
     if (chunkId === 'EXIF') {
       const start = offset + 8;
       const end = Math.min(start + chunkSize, buffer.length);
@@ -183,9 +193,6 @@ function readWebpExifChunkFromBuffer(buffer) {
         payload = payload.slice(6);
       }
       return payload.length ? payload : null;
-    }
-    if (chunkSize <= 0 || chunkSize > 10 * 1024 * 1024) {
-      return null;
     }
     offset += 8 + chunkSize + (chunkSize % 2);
   }

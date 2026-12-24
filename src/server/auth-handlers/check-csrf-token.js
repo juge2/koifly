@@ -37,7 +37,9 @@ export default function checkCsrfToken(request, h) {
     const response = h.response({ error: new KoiflyError(errorTypes.INVALID_CSRF_TOKEN) });
     response.state('csrf', csrfToken);
 
-    return response;
+    // A prerequisite value is normally passed on to the route handler, so the
+    // error response must take over the lifecycle to stop the request here.
+    return response.takeover();
   }
 
   return h.continue;

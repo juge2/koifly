@@ -67,7 +67,7 @@ const config = {
 };
 
 
-if (process.env.NODE_ENV === 'development') {
+if (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'testing') {
   Object.assign(config.server, {
     host: DEV_SERVER_HOST,
     httpPort: DEV_SERVER_PORT,

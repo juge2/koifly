@@ -44,7 +44,7 @@ const uiStateHandler = require('./server/handlers/ui-state-handler').default;
 const verifyAuthToken = require('./server/helpers/verify-auth-token').default;
 
 
-async function start() {
+async function createServer(options = {}) {
   // all connections
   const serverOptions = {
     host: config.server.host,
@@ -587,19 +587,34 @@ async function start() {
   }
 
 
-  await initMediaStorages();
+  if (options.initMedia !== false) {
+    await initMediaStorages();
+  }
 
+  return server;
+}
+
+
+async function start() {
+  const server = await createServer();
   await server.start();
   console.log('Hapi server is running on %s', server.info.uri);
 }
 
 
-process.on('unhandledRejection', err => {
-  console.error(err);
+if (require.main === module) {
+  process.on('unhandledRejection', err => {
+    console.error(err);
 
-  const failureExitCode = 1;
-  process.exit(failureExitCode);
-});
+    const failureExitCode = 1;
+    process.exit(failureExitCode);
+  });
+
+  start();
+}
 
 
-start();
+module.exports = {
+  createServer,
+  start
+};

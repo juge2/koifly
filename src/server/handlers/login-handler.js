@@ -3,6 +3,7 @@ import getAllData from '../helpers/get-all-data';
 import errorTypes from '../../errors/error-types';
 import KoiflyError from '../../errors/error';
 import normalizeError from '../../errors/normalize-error';
+import { normalizeLastModified } from '../helpers/last-modified';
 import Pilot from '../../orm/models/pilots';
 import setAuthCookie from '../helpers/set-auth-cookie';
 
@@ -47,7 +48,7 @@ export default function loginHandler(request) {
       // Reply with all user's data starting from the latest date user has on the front end
       // e.g. if user was logged out due to expiring cookie but still has data in js
       // this saves amount of data sending between server and client
-      return getAllData(pilot, payload.lastModified);
+      return getAllData(pilot, normalizeLastModified(payload.lastModified));
     })
     .catch(error => {
       return { error: normalizeError(error) };

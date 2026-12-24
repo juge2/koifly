@@ -42,8 +42,18 @@ export default function signupHandler(request) {
       return setAuthCookie(request, pilot.id, pilot.password);
     })
     .then(() => {
-      // Send user email with auth verification token
-      sendAuthTokenToPilot(pilot, emailMessageTemplates.EMAIL_VERIFICATION, '/email-verification');
+      // Send user email with auth verification token. The account has already
+      // been created, so a mail failure must not crash the request/process.
+      return sendAuthTokenToPilot(
+        pilot,
+        emailMessageTemplates.EMAIL_VERIFICATION,
+        '/email-verification'
+      ).catch(error => {
+        // eslint-disable-next-line no-console
+        console.error('Failed to send signup verification email:', error);
+      });
+    })
+    .then(() => {
       // Reply with pilot info since it's the only user's data yet
       return getPilotValuesForFrontend(pilot);
     })

@@ -3,6 +3,7 @@ import getPilotValuesForFrontend from './get-pilot-values';
 import getTagSuggestions from './tag-suggestions';
 import attachFlightListSummaries from './flight-list-summaries';
 import KoiflyError from '../../errors/error';
+import { normalizeLastModified } from './last-modified';
 import ormConstants from '../../constants/orm-constants';
 import Sequelize from 'sequelize';
 
@@ -12,6 +13,29 @@ import Site from '../../orm/models/sites';
 import Glider from '../../orm/models/gliders';
 import GliderInspection from '../../orm/models/glider-inspections';
 import Pilot from '../../orm/models/pilots';
+
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const EMPTY_FLIGHT_STATS = {
+  totalCount: 0,
+  totalAirtime: 0,
+  thisYearCount: 0,
+  siteCount: 0,
+  gliderCount: 0,
+  lastFlightDate: null
+};
+
+
+function toDate(value) {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+  if (typeof value === 'string' || typeof value === 'number') {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  return null;
+}
 
 
 /**
@@ -24,9 +48,18 @@ import Pilot from '../../orm/models/pilots';
  */
 function getRecordsValues(sequelizeRecordInstances) {
   return sequelizeRecordInstances.map(record => {
+    const values = record && typeof record.get === 'function'
+      ? record.get({ plain: true })
+      : record;
+    let see;
+    if (values && values.see !== undefined) {
+      see = values.see;
+    } else if (record) {
+      see = record.see;
+    }
     // If instance was deleted
     // user doesn't need its content
-    if (!record.see) {
+    if (see === false || see === 0) {
       return {
         id: record.id,
         see: false,
@@ -35,7 +68,7 @@ function getRecordsValues(sequelizeRecordInstances) {
     }
     // {plain = true} will only return the values of sequelize record instance
     // (omits sequelize methods and additional stuff)
-    return record.get({ plain: true });
+    return values;
   });
 }
 
@@ -57,49 +90,50 @@ function addPilotName(records, name) {
 /**
  * Calculates maxLastModified, sets lastModified and pilot, and returns result.
  * @param {Object} result
- * @param {string} maxLastModified
+ * @param {Date|null} maxLastModified
  * @param {Object} pilot
- * @param {Array} ownFlights - User's own flights (excludes buddy flights) for stats computation
  * @returns {Object}
  */
-function finalizeResult(result, maxLastModified, pilot, ownFlights) {
+function finalizeResult(result, maxLastModified, pilot) {
+  let latest = toDate(maxLastModified);
+
   // Only iterate over known array fields, not flightStats object
   ['flights', 'sites', 'gliders', 'buddies', 'gliderInspections'].forEach(key => {
     (result[key] || []).forEach(record => {
-      maxLastModified = (record.updatedAt > maxLastModified) ? record.updatedAt : maxLastModified;
+      const updatedAt = record ? toDate(record.updatedAt) : null;
+      if (updatedAt && (!latest || updatedAt > latest)) {
+        latest = updatedAt;
+      }
     });
   });
 
   const pilotValues = getPilotValuesForFrontend(pilot);
-  
-  // Use pre-computed stats from flightStats (computed from ALL flights, not just loaded page)
-  const flightStats = result.flightStats || { totalCount: 0, totalAirtime: 0, thisYearCount: 0, siteCount: 0, gliderCount: 0 };
-  
-  // Get last flight date from ownFlights for daysSinceLastFlight
-  let lastFlightDate = null;
-  ownFlights.forEach(f => {
-    if (!lastFlightDate || f.date > lastFlightDate) {
-      lastFlightDate = f.date;
-    }
-  });
+
+  // Stats are always computed from ALL flights, including incremental loads.
+  const flightStats = result.flightStats || EMPTY_FLIGHT_STATS;
+
   let daysSinceLastFlight = null;
-  if (lastFlightDate) {
-    const millisecondsSince = Date.now() - Date.parse(lastFlightDate);
-    daysSinceLastFlight = Math.floor(millisecondsSince / (24 * 60 * 60 * 1000));
+  if (flightStats.lastFlightDate) {
+    const lastFlightTime = flightStats.lastFlightDate instanceof Date
+      ? flightStats.lastFlightDate.getTime()
+      : Date.parse(flightStats.lastFlightDate);
+    if (Number.isFinite(lastFlightTime)) {
+      daysSinceLastFlight = Math.floor((Date.now() - lastFlightTime) / DAY_MS);
+    }
   }
 
   const pilotStats = {
-    flightNumTotal: pilot.initialFlightNum + flightStats.totalCount,
+    flightNumTotal: (pilot.initialFlightNum || 0) + flightStats.totalCount,
     flightNumThisYear: flightStats.thisYearCount,
-    airtimeTotal: pilot.initialAirtime + flightStats.totalAirtime,
+    airtimeTotal: (pilot.initialAirtime || 0) + flightStats.totalAirtime,
     siteNum: flightStats.siteCount,
     gliderNum: flightStats.gliderCount,
     daysSinceLastFlight
   };
-  
+
   return getTagSuggestions().then(tagSuggestions => {
     result.tagSuggestions = tagSuggestions;
-    result.lastModified = maxLastModified;
+    result.lastModified = latest;
     result.pilot = { ...pilotValues, ...pilotStats };
     return result;
   });
@@ -147,21 +181,18 @@ function getBuddyRecords(pilotId) {
         };
       });
     });
-  }
+}
 
 
 /**
- * Computes flight statistics from ALL flights (using COUNT/SUM queries, not loading all records)
+ * Computes flight statistics from ALL flights (using COUNT/SUM/MAX queries, not
+ * loading all records). Used for both initial and incremental loads so pilot
+ * totals never reset.
  * @param {number} pilotId
- * @param {string|null} dateFrom - If provided, only count changes since that date (for incremental loads)
- * @returns {Promise<Object>} - { totalCount, totalAirtime, thisYearCount, siteCount, gliderCount }
+ * @returns {Promise<Object>} - { totalCount, totalAirtime, thisYearCount, siteCount, gliderCount, lastFlightDate }
  */
-function computeFlightStats(pilotId, dateFrom) {
+function computeFlightStats(pilotId) {
   const whereQuery = { pilotId, see: true };
-  if (dateFrom) {
-    whereQuery.updatedAt = { [Sequelize.Op.gt]: dateFrom };
-  }
-
   const currentYear = new Date().getFullYear();
 
   return Promise.all([
@@ -187,13 +218,16 @@ function computeFlightStats(pilotId, dateFrom) {
       where: whereQuery,
       distinct: true,
       col: 'gliderId'
-    })
-  ]).then(([totalCount, totalAirtime, thisYearCount, siteCount, gliderCount]) => ({
+    }),
+    // Last flight date for daysSinceLastFlight
+    Flight.max('date', { where: whereQuery })
+  ]).then(([totalCount, totalAirtime, thisYearCount, siteCount, gliderCount, lastFlightDate]) => ({
     totalCount,
     totalAirtime: totalAirtime || 0,
     thisYearCount,
     siteCount,
-    gliderCount
+    gliderCount,
+    lastFlightDate: lastFlightDate || null
   }));
 }
 
@@ -228,45 +262,51 @@ function addGliderInspections(result) {
 
 /**
  * @param {object} pilot - sequelize pilot instance
- * @param {string|null} dateFrom - If provided, only changes since that date are returned
- * @returns {Promise.<{pilot: Object[], flights: Object[], sites: Object[], gliders: Object[], lastModified: string, flightStats: Object}>}
+ * @param {string|Date|null} dateFromInput - If provided, only changes since that date are returned
+ * @returns {Promise.<{pilot: Object[], flights: Object[], sites: Object[], gliders: Object[], lastModified: Date, flightStats: Object}>}
  * lastModified - is the date of last modification in DB
- * flightStats - computed from ALL flights (totalCount, totalAirtime, thisYearCount, siteCount, gliderCount)
+ * flightStats - computed from ALL flights (totalCount, totalAirtime, thisYearCount, siteCount, gliderCount, lastFlightDate)
  */
-function getAllData(pilot, dateFrom) {
+function getAllData(pilot, dateFromInput) {
   const result = {};
+  const dateFrom = normalizeLastModified(dateFromInput);
+  const isIncremental = Boolean(dateFrom);
 
-  // If no dateFrom => it's first request from the user, so retrieve all data
-  // Use 'list' scope (excludes IGC blobs) for initial load, 'visible' for incremental
-  const scope = dateFrom ? ormConstants.SCOPES.visible : ormConstants.SCOPES.list;
-
-  // We are sending all the data to the browser along with the latest date at which DB records were modified
-  // So front-end can compare it with the latest date it has in its store
-  // And update data if needed
-  let maxLastModified = pilot.updatedAt;
+  // If no dateFrom => it's first request from the user, so retrieve all visible data
+  // without IGC blobs. Incremental loads must include deleted tombstones (see:false).
+  let maxLastModified = toDate(pilot.updatedAt);
+  if (dateFrom && (!maxLastModified || dateFrom > maxLastModified)) {
+    maxLastModified = dateFrom;
+  }
 
   const whereQuery = { pilotId: pilot.id };
   const siteWhereQuery = {};
-  if (dateFrom) {
+  if (isIncremental) {
     whereQuery.updatedAt = { [Sequelize.Op.gt]: dateFrom };
     siteWhereQuery.updatedAt = { [Sequelize.Op.gt]: dateFrom };
-    maxLastModified = dateFrom > maxLastModified ? dateFrom : maxLastModified;
   }
 
-  const includeStats = !dateFrom; // Only include stats on initial full load
+  const ownFlightsPromise = isIncremental
+    ? Flight.findAll({ where: whereQuery, order: [ ['updatedAt', 'DESC'] ] })
+    : Flight.scope(ormConstants.SCOPES.list).findAll({
+      where: whereQuery,
+      order: [ ['updatedAt', 'DESC'] ]
+    });
+  const sitesPromise = isIncremental
+    ? Site.findAll({ where: siteWhereQuery })
+    : Site.scope(ormConstants.SCOPES.visible).findAll({ where: siteWhereQuery });
+  const glidersPromise = isIncremental
+    ? Glider.findAll({ where: whereQuery })
+    : Glider.scope(ormConstants.SCOPES.visible).findAll({ where: whereQuery });
 
-  // Build promises array - always include flights, sites, gliders, buddies
+  // Build promises array - always include flights, sites, gliders, buddies, stats
   const promises = [
-    Flight.scope(scope).findAll({ where: whereQuery, order: [ ['updatedAt', 'DESC'] ] }),
-    Site.scope(scope).findAll({ where: siteWhereQuery }),
-    Glider.scope(scope).findAll({ where: whereQuery }),
-    getBuddyRecords(pilot.id)
+    ownFlightsPromise,
+    sitesPromise,
+    glidersPromise,
+    getBuddyRecords(pilot.id),
+    computeFlightStats(pilot.id)
   ];
-
-  // Add stats computation only on initial load (not incremental)
-  if (includeStats) {
-    promises.push(computeFlightStats(pilot.id, dateFrom));
-  }
 
   // Promise.all resolves only if every promises in the given list resolves
   return Promise
@@ -278,7 +318,7 @@ function getAllData(pilot, dateFrom) {
       result.sites = getRecordsValues(recordsSet[1]);
       result.gliders = getRecordsValues(recordsSet[2]);
       result.buddies = recordsSet[3];
-      result.flightStats = includeStats ? recordsSet[4] : { totalCount: 0, totalAirtime: 0, thisYearCount: 0, siteCount: 0, gliderCount: 0 };
+      result.flightStats = recordsSet[4];
 
       // Add pilotName to own items
       const ownName = pilot.userName || pilot.email;
@@ -292,16 +332,27 @@ function getAllData(pilot, dateFrom) {
         // Batch fetch all buddy flights/gliders in single query using IN clause
         const buddyPilotIds = acceptedBuddies.map(b => b.otherPilot.id);
         const buddyWhere = { pilotId: { [Sequelize.Op.in]: buddyPilotIds } };
-        if (dateFrom) {
+        if (isIncremental) {
           buddyWhere.updatedAt = { [Sequelize.Op.gt]: dateFrom };
         }
 
         // Limit initial buddy data load to prevent timeout (incremental loads use updatedAt filter)
-        const buddyLimit = dateFrom ? null : 100;
+        const buddyLimit = isIncremental ? null : 100;
+
+        const buddyFlightsPromise = isIncremental
+          ? Flight.findAll({ where: buddyWhere, order: [ ['updatedAt', 'DESC'] ] })
+          : Flight.scope(ormConstants.SCOPES.list).findAll({
+            where: buddyWhere,
+            limit: buddyLimit,
+            order: [ ['updatedAt', 'DESC'] ]
+          });
+        const buddyGlidersPromise = isIncremental
+          ? Glider.findAll({ where: buddyWhere })
+          : Glider.scope(ormConstants.SCOPES.visible).findAll({ where: buddyWhere });
 
         return Promise.all([
-          Flight.scope(scope).findAll({ where: buddyWhere, limit: buddyLimit, order: [ ['updatedAt', 'DESC'] ] }),
-          Glider.scope(scope).findAll({ where: buddyWhere })
+          buddyFlightsPromise,
+          buddyGlidersPromise
         ]).then(([buddyFlights, buddyGliders]) => {
           // Group by pilotId for efficient merging
           const flightsByPilot = {};
@@ -318,27 +369,30 @@ function getAllData(pilot, dateFrom) {
             const pilotId = buddy.otherPilot.id;
 
             (flightsByPilot[pilotId] || []).forEach(f => {
-              if (f.see !== false) {
-                const flight = f.get({ plain: true });
-                flight.pilotName = buddyName;
-                result.flights.push(flight);
+              const record = getRecordsValues([ f ])[0];
+              if (record.see !== false) {
+                record.pilotName = buddyName;
               }
+              result.flights.push(record);
             });
             (glidersByPilot[pilotId] || []).forEach(g => {
-              if (g.see !== false) g.pilotName = buddyName;
-              result.gliders.push(g);
+              const record = getRecordsValues([ g ])[0];
+              if (record.see !== false) {
+                record.pilotName = buddyName;
+              }
+              result.gliders.push(record);
             });
           });
 
           return attachFlightListSummaries(result.flights)
             .then(() => addGliderInspections(result))
-            .then(() => finalizeResult(result, maxLastModified, pilot, ownFlights));
+            .then(() => finalizeResult(result, maxLastModified, pilot));
         });
       }
 
       return attachFlightListSummaries(result.flights)
         .then(() => addGliderInspections(result))
-        .then(() => finalizeResult(result, maxLastModified, pilot, ownFlights));
+        .then(() => finalizeResult(result, maxLastModified, pilot));
     })
     .catch(err => {
       // eslint-disable-next-line no-console

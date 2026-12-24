@@ -35,9 +35,14 @@ export default class FlightMediaSection extends React.Component {
     this.handleDelete = this.handleDelete.bind(this);
   }
 
-  handleUploaded(media, quota) {
+  handleUploaded(media, quota, uploadFlightId) {
+    if (uploadFlightId !== undefined && uploadFlightId !== null &&
+      String(uploadFlightId) !== String(this.props.flightId)
+    ) {
+      return;
+    }
     if (this.props.onMediaAdded) {
-      this.props.onMediaAdded(media, quota);
+      this.props.onMediaAdded(media, quota, uploadFlightId);
     }
   }
 
@@ -65,11 +70,12 @@ export default class FlightMediaSection extends React.Component {
       return Promise.resolve();
     }
     if (modal.mode === 'external') {
+      const flightId = this.props.flightId;
       return mediaService
-        .addExternalMedia(this.props.flightId, data)
+        .addExternalMedia(flightId, data)
         .then(response => {
-          if (this.props.onMediaAdded) {
-            this.props.onMediaAdded(response.media, response.quota);
+          if (String(this.props.flightId) === String(flightId) && this.props.onMediaAdded) {
+            this.props.onMediaAdded(response.media, response.quota, flightId);
           }
           return response;
         });

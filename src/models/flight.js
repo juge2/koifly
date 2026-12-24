@@ -613,8 +613,13 @@ let FlightModel = {
       return storeContent;
     }
 
-    // Check if store content has changed (by comparing reference or version)
-    const currentStoreVersion = this._getStoreVersion(storeContent);
+    // Check if store content or any dependency used by getListOutput changed
+    const currentStoreVersion = this._getStoreVersion(storeContent, {
+      revision: dataService.storeRevision,
+      pilot: dataService.getStoreContent('pilot'),
+      sites: dataService.getStoreContent('sites'),
+      gliders: dataService.getStoreContent('gliders')
+    });
     if (this._listOutputCache && this._listOutputCacheVersion === currentStoreVersion) {
       return this._listOutputCache.output;
     }
@@ -626,7 +631,7 @@ let FlightModel = {
     return output;
   },
 
-  _getStoreVersion(storeContent) {
+  _getStoreVersion(storeContent, context) {
     // Use the latest update across all records, not just the last key: editing
     // an old flight must also invalidate the cached list.
     const keys = Object.keys(storeContent);
@@ -640,7 +645,33 @@ let FlightModel = {
       }
     });
 
-    return `${keys.length}:${latestUpdatedAt}`;
+    const baseVersion = `${keys.length}:${latestUpdatedAt}`;
+    if (!context) {
+      return baseVersion;
+    }
+
+    const pilot = context.pilot || {};
+    const pilotVersion = `${pilot.altitudeUnit || ''}:${pilot.distanceUnit || ''}`;
+    return `${baseVersion}|pilot:${pilotVersion}|sites:${this._getNamedRecordsVersion(context.sites)}` +
+      `|gliders:${this._getNamedRecordsVersion(context.gliders)}|revision:${context.revision}`;
+  },
+
+  _getNamedRecordsVersion(records) {
+    if (!records || records.error) {
+      return 'none';
+    }
+    const keys = Object.keys(records);
+    if (keys.length === 0) {
+      return 'empty';
+    }
+    const signature = keys.map(key => {
+      const record = records[key];
+      if (!record) {
+        return `${key}:missing`;
+      }
+      return `${key}:${record.updatedAt || ''}:${record.name || ''}`;
+    }).join(';');
+    return `${keys.length}:${signature}`;
   }
 };
 

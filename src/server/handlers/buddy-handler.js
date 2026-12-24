@@ -171,18 +171,25 @@ function buddyHandler(request) {
   const pilotId = request.auth.credentials.userId;
   const action = request.params.action;
 
+  let result;
   switch (action) {
     case 'list':
-      return listBuddies(pilotId);
+      result = listBuddies(pilotId);
+      break;
     case 'invite':
-      return inviteBuddy(pilotId, request.payload.email);
+      result = inviteBuddy(pilotId, request.payload.email);
+      break;
     case 'respond':
-      return respondToInvite(pilotId, request.payload.buddyId, request.payload.status);
+      result = respondToInvite(pilotId, request.payload.buddyId, request.payload.status);
+      break;
     case 'remove':
-      return removeBuddy(pilotId, request.payload.buddyId);
+      result = removeBuddy(pilotId, request.payload.buddyId);
+      break;
     default:
-      throw new KoiflyError(errorTypes.BAD_REQUEST);
+      result = Promise.reject(new KoiflyError(errorTypes.BAD_REQUEST));
   }
+
+  return Promise.resolve(result).catch(error => ({ error: normalizeError(error) }));
 }
 
 

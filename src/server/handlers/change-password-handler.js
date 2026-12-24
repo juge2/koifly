@@ -58,8 +58,18 @@ export default function changePasswordHandler(request) {
     .then(() => {
       // Send email notification to user
       // so he has opportunity to reset password
-      // if it wasn't he who change the pass at the first place
-      sendAuthTokenToPilot(pilot, emailMessageTemplates.PASSWORD_CHANGE, '/reset-password');
+      // if it wasn't he who change the pass at the first place.
+      // Password was already changed, so mail failures must not fail the request.
+      return sendAuthTokenToPilot(
+        pilot,
+        emailMessageTemplates.PASSWORD_CHANGE,
+        '/reset-password'
+      ).catch(error => {
+        // eslint-disable-next-line no-console
+        console.error('Failed to send password change email:', error);
+      });
+    })
+    .then(() => {
       return setAuthCookie(request, pilot.id, pilot.password);
     })
     .then(() => {

@@ -328,17 +328,32 @@ export default class FlightView extends React.Component {
     this.loadMedia(item.id);
   }
 
-  handleMediaAdded(media, quota) {
+  handleMediaAdded(media, quota, uploadFlightId) {
     if (!media) {
       return;
     }
-    this.setState(prevState => ({
-      media: (prevState.media || []).concat(media),
-      mediaQuota: quota || prevState.mediaQuota,
-      mediaError: null
-    }), () => {
+    const currentItem = this.state.item;
+    if (uploadFlightId !== undefined && uploadFlightId !== null &&
+      (!currentItem || String(currentItem.id) !== String(uploadFlightId))
+    ) {
+      return;
+    }
+    this.setState(prevState => {
+      if (uploadFlightId !== undefined && uploadFlightId !== null &&
+        (!prevState.item || String(prevState.item.id) !== String(uploadFlightId))
+      ) {
+        return null;
+      }
+      return {
+        media: (prevState.media || []).concat(media),
+        mediaQuota: quota || prevState.mediaQuota,
+        mediaError: null
+      };
+    }, () => {
       const item = this.state.item;
-      if (item) {
+      if (item && (uploadFlightId === undefined || uploadFlightId === null ||
+        String(item.id) === String(uploadFlightId))
+      ) {
         dataService.updateFlightListSummary(item.id, getMediaListSummary(this.state.media));
       }
     });
@@ -617,7 +632,10 @@ export default class FlightView extends React.Component {
     dataService
       .fetchFlightTerrain(this.props.match.params.id)
       .then(response => {
-        if (!response || !response.terrainProfile || response.complete) {
+        // The server starts the lookup in the background, so the first
+        // response may not have a profile yet. Keep polling until refinement
+        // is complete (the max duration check above bounds the polling).
+        if (!response || response.error || response.complete) {
           this.stopTerrainPolling();
         }
       })
@@ -1304,6 +1322,12 @@ export default class FlightView extends React.Component {
 
         {this.state.noteModal && (
           <FlightNoteModal
+            key={`${this.state.item.id}:${this.state.noteModal.note
+              ? `note-${this.state.noteModal.note.id}`
+              : `point-${this.state.noteModal.pointIndex === null ||
+                this.state.noteModal.pointIndex === undefined
+                ? 'new'
+                : this.state.noteModal.pointIndex}`}`}
             flightId={this.state.item.id}
             pointIndex={this.state.noteModal.pointIndex}
             igc={this.state.item.igc}

@@ -20,9 +20,12 @@ export default class FightTrackUpload extends React.Component {
       fileName: this.props.igc ? 'previously loaded IGC file' : null,
       fileReadError: null,
       parsedIgc: null,
-      validationError: null
+      validationError: null,
+      isLoading: false
     };
     this.__isMounted__ = true;
+    this.hasLocalSelection = false;
+    this.lastPropagatedIgc = null;
 
     this.handleFile = this.handleFile.bind(this);
     this.handleRemoveFile = this.handleRemoveFile.bind(this);
@@ -35,13 +38,45 @@ export default class FightTrackUpload extends React.Component {
     this.parseIgc(this.props.igc);
   }
 
+  componentDidUpdate(prevProps) {
+    const previousIgc = prevProps.igc || null;
+    const nextIgc = this.props.igc || null;
+    if (previousIgc === nextIgc) {
+      return;
+    }
+    if (nextIgc && nextIgc === this.lastPropagatedIgc) {
+      return;
+    }
+    if (this.hasLocalSelection) {
+      return;
+    }
+    if (nextIgc) {
+      this.setState({
+        fileName: 'previously loaded IGC file',
+        fileReadError: null,
+        validationError: null
+      });
+      this.parseIgc(nextIgc);
+      return;
+    }
+    this.setState({
+      fileName: null,
+      fileReadError: null,
+      parsedIgc: null,
+      validationError: null,
+      isLoading: false
+    });
+  }
+
   componentWillUnmount() {
     this.__isMounted__ = false;
   }
 
   handleFile(file) {
+    this.hasLocalSelection = true;
+    const fileName = file.name;
     this.setState({
-      fileName: file.name,
+      fileName,
       fileReadError: null,
       validationError: null
     });
@@ -61,13 +96,17 @@ export default class FightTrackUpload extends React.Component {
 
       this.parseIgc(igc)
         .then(parsedFile => {
-          if (!this.__isMounted__) return;
-          this.props.onLoad(parsedFile, igc, this.state.fileName);
+          if (!this.__isMounted__ || !parsedFile) return;
+          this.lastPropagatedIgc = igc;
+          this.props.onLoad(parsedFile, igc, fileName);
         });
     };
     reader.onerror = error => {
       const errorMessage = `Couldn't read file "file.name". Error type: ${error.type}`;
-      this.setState({ fileReadError: { message: errorMessage } });
+      this.setState({
+        fileReadError: { message: errorMessage },
+        isLoading: false
+      });
     };
 
     this.setState({ isLoading: true });
@@ -75,11 +114,14 @@ export default class FightTrackUpload extends React.Component {
   }
 
   handleRemoveFile() {
+    this.hasLocalSelection = false;
+    this.lastPropagatedIgc = null;
     this.setState({
       fileName: null,
       fileReadError: null,
       parsedIgc: null,
-      validationError: null
+      validationError: null,
+      isLoading: false
     });
     this.props.onLoad();
   }
@@ -89,7 +131,7 @@ export default class FightTrackUpload extends React.Component {
     return igcService
       .parseIgc(igc)
       .then(parsedIgc => {
-        if (!this.__isMounted__) return;
+        if (!this.__isMounted__) return null;
         this.setState({
           parsedIgc,
           validationError: null,
@@ -98,7 +140,7 @@ export default class FightTrackUpload extends React.Component {
         return parsedIgc;
       })
       .catch(err => {
-        if (!this.__isMounted__) return;
+        if (!this.__isMounted__) return null;
         const validationError = err instanceof KoiflyError
           ? err
           : new Error('Couldn\'t parse your IGC file.');
@@ -107,6 +149,7 @@ export default class FightTrackUpload extends React.Component {
           validationError,
           isLoading: false
         });
+        return null;
       });
   }
 

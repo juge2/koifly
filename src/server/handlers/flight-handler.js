@@ -5,9 +5,21 @@ import terrainProfileService from '../../services/terrain-profile-service';
 
 
 /**
+ * Starts terrain profile computation/refinement without making the request
+ * wait for external elevation lookups.
+ * @param {object} flight - sequelize flight record
+ */
+function startTerrainLookup(flight) {
+  Promise.resolve()
+    .then(() => ensureTerrainProfile(flight))
+    .catch(() => {});
+}
+
+
+/**
  * Replies with the full record of a single flight (including igc and igcFileName)
  * which the requesting pilot owns or for which there is an accepted buddy relation.
- * Computes and caches the terrain profile on first access.
+ * Computes and caches the terrain profile in the background on first access.
  * @param {Object} request
  * @returns {Promise.<Object>} - the flight record or an error object
  */
@@ -16,8 +28,10 @@ function flightHandler(request) {
   const flightId = request.params.flightId;
 
   return getAccessibleFlight(pilotId, flightId)
-    .then(flight => ensureTerrainProfile(flight))
-    .then(flight => flight.get({ plain: true }))
+    .then(flight => {
+      startTerrainLookup(flight);
+      return flight.get({ plain: true });
+    })
     .catch(error => {
       return { error: normalizeError(error) };
     });
@@ -36,8 +50,8 @@ export function flightTerrainHandler(request) {
   const flightId = request.params.flightId;
 
   return getAccessibleFlight(pilotId, flightId)
-    .then(flight => ensureTerrainProfile(flight))
     .then(flight => {
+      startTerrainLookup(flight);
       const profile = flight.terrainProfile || null;
       let altitudeAboveGround = null;
 

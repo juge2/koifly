@@ -121,6 +121,45 @@ describe('FlightMediaSection component', () => {
     expect(container.querySelector('[data-testid=media-quota]')).to.equal(null);
   });
 
+  it('ignores an upload that completes after switching to another flight', async () => {
+    let resolveUpload;
+    const uploadStub = Sinon.stub(mediaService, 'uploadFile').returns(new Promise(resolve => {
+      resolveUpload = resolve;
+    }));
+    const added = [];
+    const handleMediaAdded = (item, quota, uploadFlightId) => {
+      added.push([item.id, quota.usedBytes, uploadFlightId]);
+    };
+    const { container, rerender } = render(
+      <FlightMediaSection
+        flightId={5}
+        canEdit={true}
+        media={media}
+        onMediaAdded={handleMediaAdded}
+      />
+    );
+
+    selectFiles(container, [ { name: 'new-photo.jpg', size: 1024, type: 'image/jpeg' } ]);
+    expect(uploadStub.calledOnce).to.be.true;
+    expect(uploadStub.firstCall.args[0]).to.equal(5);
+
+    rerender(
+      <FlightMediaSection
+        flightId={7}
+        canEdit={true}
+        media={media}
+        onMediaAdded={handleMediaAdded}
+      />
+    );
+    resolveUpload({
+      media: { id: 9, title: 'new-photo.jpg', type: 'photo' },
+      quota: { usedBytes: 2048 }
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(added).to.deep.equal([]);
+  });
+
   it('hides editing actions and upload controls for read-only flights', () => {
     const { container } = render(
       <FlightMediaSection flightId={5} canEdit={false} media={media}/>
@@ -227,6 +266,42 @@ describe('MediaUploader component', () => {
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(uploadStub.callCount).to.equal(2);
     expect(uploaded).to.deep.equal([ 9 ]);
+  });
+
+  it('uses the flight id captured when each file was queued', async () => {
+    const resolvers = [];
+    const uploadStub = Sinon.stub(mediaService, 'uploadFile').callsFake((flightId, file) => (
+      new Promise(resolve => {
+        resolvers.push(() => resolve({
+          media: { id: file.name, title: file.name },
+          quota: { usedBytes: 10 }
+        }));
+      })
+    ));
+    const uploaded = [];
+    const onUploaded = (item, quota, uploadFlightId) => {
+      uploaded.push([item.id, uploadFlightId]);
+    };
+    const { container, rerender } = render(
+      <MediaUploader flightId={5} onUploaded={onUploaded}/>
+    );
+
+    selectFiles(container, [ { name: 'a.jpg', size: 10, type: 'image/jpeg' } ]);
+    expect(uploadStub.callCount).to.equal(1);
+    expect(uploadStub.firstCall.args[0]).to.equal(5);
+
+    rerender(<MediaUploader flightId={7} onUploaded={onUploaded}/>);
+    selectFiles(container, [ { name: 'b.jpg', size: 20, type: 'image/jpeg' } ]);
+    expect(uploadStub.callCount).to.equal(1);
+
+    resolvers[0]();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(uploadStub.callCount).to.equal(2);
+    expect(uploadStub.secondCall.args[0]).to.equal(7);
+
+    resolvers[1]();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(uploaded).to.deep.equal([['a.jpg', 5], ['b.jpg', 7]]);
   });
 });
 

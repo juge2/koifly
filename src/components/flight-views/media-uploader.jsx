@@ -42,8 +42,10 @@ export default class MediaUploader extends React.Component {
   }
 
   handleFiles(files) {
+    const flightId = this.props.flightId;
     const items = files.map(file => ({
       id: `media-upload-${this.nextId++}`,
+      flightId,
       file,
       name: file.name || 'File',
       size: file.size || 0,
@@ -94,11 +96,19 @@ export default class MediaUploader extends React.Component {
   }
 
   processNext() {
-    if (this.activeId || !this.mounted || !this.props.flightId) {
+    if (this.activeId || !this.mounted) {
       return;
     }
     const next = this.items.find(item => item.status === 'queued');
     if (!next) {
+      return;
+    }
+    if (!next.flightId) {
+      this.updateItem(next.id, {
+        status: 'error',
+        error: 'Flight is not saved yet.'
+      });
+      this.processNext();
       return;
     }
 
@@ -107,7 +117,7 @@ export default class MediaUploader extends React.Component {
     const startedItem = Object.assign({}, next, { status: 'uploading' });
 
     mediaService
-      .uploadFile(this.props.flightId, startedItem.file, {
+      .uploadFile(next.flightId, startedItem.file, {
         onProgress: progress => {
           if (this.mounted && this.activeId === next.id) {
             this.updateItem(next.id, { progress: progress.percent });
@@ -120,7 +130,7 @@ export default class MediaUploader extends React.Component {
         }
         this.updateItem(next.id, { status: 'done', progress: 100, error: null });
         if (this.props.onUploaded) {
-          this.props.onUploaded(response.media, response.quota);
+          this.props.onUploaded(response.media, response.quota, next.flightId);
         }
         this.removeTimers[next.id] = setTimeout(() => {
           if (!this.mounted) {
