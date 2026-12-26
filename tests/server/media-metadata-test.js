@@ -12,6 +12,8 @@ describe('photo metadata extraction', () => {
   const fixture = path.join(__dirname, '../fixtures/media/gps-photo.jpg');
   const webpFixture = path.join(__dirname, '../fixtures/media/gps-photo.webp');
   const noExifWebpFixture = path.join(__dirname, '../fixtures/media/no-exif.webp');
+  // EXIF DateTimeOriginal has no timezone and is interpreted in local time.
+  const expectedTakenAt = new Date(2026, 10, 28, 12, 34, 56).toISOString();
 
   it('extracts GPS, capture time and orientation from a JPEG', async () => {
     const metadata = await extractPhotoMetadata(fixture);
@@ -21,7 +23,7 @@ describe('photo metadata extraction', () => {
     expect(metadata.gpsAltitude).to.equal(750);
     expect(metadata.orientation).to.equal(1);
     expect(metadata.takenAt).to.be.instanceOf(Date);
-    expect(metadata.takenAt.toISOString()).to.equal('2026-11-28T11:34:56.000Z');
+    expect(metadata.takenAt.toISOString()).to.equal(expectedTakenAt);
   });
 
   it('extracts the same metadata from WebP EXIF chunks', async () => {
@@ -32,7 +34,7 @@ describe('photo metadata extraction', () => {
     expect(metadata.gpsAltitude).to.equal(750);
     expect(metadata.orientation).to.equal(1);
     expect(metadata.takenAt).to.be.instanceOf(Date);
-    expect(metadata.takenAt.toISOString()).to.equal('2026-11-28T11:34:56.000Z');
+    expect(metadata.takenAt.toISOString()).to.equal(expectedTakenAt);
 
     expect(await extractPhotoMetadata(noExifWebpFixture)).to.deep.equal({
       gpsLat: null,
@@ -52,7 +54,7 @@ describe('photo metadata extraction', () => {
       expect(metadata.gpsLng).to.be.closeTo(11.5, 0.0001);
       expect(metadata.gpsAltitude).to.equal(750);
       expect(metadata.orientation).to.equal(1);
-      expect(metadata.takenAt.toISOString()).to.equal('2026-11-28T11:34:56.000Z');
+      expect(metadata.takenAt.toISOString()).to.equal(expectedTakenAt);
     }
 
     const empty = {
