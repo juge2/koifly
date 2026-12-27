@@ -326,9 +326,37 @@ export default class ColumnFilter extends React.Component {
     return filterBySearch(this.getSelectOptions(), this.state.search);
   }
 
+  getShownSelectOptions() {
+    const options = this.getFilteredSelectOptions();
+    const { currentPilotName } = this.props;
+    if (currentPilotName && this.isPilotColumn()) {
+      return [currentPilotName, ...options];
+    }
+    return options;
+  }
+
+  areSelectOptionsSelected(options) {
+    const selected = Array.isArray(this.props.value) ? this.props.value : [];
+    return options.length > 0 && options.every(opt => selected.includes(opt));
+  }
+
+  selectAllShownSelectOptions() {
+    const options = this.getShownSelectOptions();
+    if (!options.length) {
+      return;
+    }
+    const selected = Array.isArray(this.props.value) ? this.props.value.slice() : [];
+    options.forEach(opt => {
+      if (!selected.includes(opt)) {
+        selected.push(opt);
+      }
+    });
+    this.emitChange(selected.length ? selected : 'All');
+  }
+
   getTagOptions() {
     const { column, rows } = this.props;
-    const dataKey = column.sortingKey || column.key;
+    const dataKey = column.filter.dataKey || column.sortingKey || column.key;
     const seen = {};
     const values = [];
 
@@ -364,6 +392,25 @@ export default class ColumnFilter extends React.Component {
       selected.splice(index, 1);
     }
 
+    this.emitChange(selected.length ? selected : 'All');
+  }
+
+  areTagOptionsSelected(options) {
+    const selected = Array.isArray(this.props.value) ? this.props.value : [];
+    return options.length > 0 && options.every(tag => this.isSelectedTag(selected, tag));
+  }
+
+  selectAllShownTagOptions() {
+    const options = this.getTagOptions();
+    if (!options.length) {
+      return;
+    }
+    const selected = Array.isArray(this.props.value) ? this.props.value.slice() : [];
+    options.forEach(tag => {
+      if (!this.isSelectedTag(selected, tag)) {
+        selected.push(tag);
+      }
+    });
     this.emitChange(selected.length ? selected : 'All');
   }
 
@@ -407,6 +454,24 @@ export default class ColumnFilter extends React.Component {
     );
   }
 
+  renderBulkSelect(options, allSelected, onSelectAll) {
+    return (
+      <div className='filter-bulk-actions'>
+        <button
+          type='button'
+          className='filter-select-all'
+          disabled={options.length === 0 || allSelected}
+          onClick={e => {
+            e.stopPropagation();
+            onSelectAll();
+          }}
+        >
+          Select all shown
+        </button>
+      </div>
+    );
+  }
+
   renderTags() {
     const { value } = this.props;
     const options = this.getTagOptions();
@@ -414,6 +479,7 @@ export default class ColumnFilter extends React.Component {
     return (
       <div className='filter-select'>
         {this.renderSearch()}
+        {this.renderBulkSelect(options, this.areTagOptionsSelected(options), () => this.selectAllShownTagOptions())}
         <div
           className={'filter-option' + ((value === 'All' || !value) ? ' active' : '')}
           onClick={() => this.emitChange('All')}
@@ -441,10 +507,12 @@ export default class ColumnFilter extends React.Component {
   renderSelect() {
     const { value, currentPilotName } = this.props;
     const options = this.getFilteredSelectOptions();
+    const shownOptions = this.getShownSelectOptions();
 
     return (
       <div className='filter-select'>
         {this.renderSearch()}
+        {this.renderBulkSelect(shownOptions, this.areSelectOptionsSelected(shownOptions), () => this.selectAllShownSelectOptions())}
         <div
           className={'filter-option' + ((value === 'All' || !value) ? ' active' : '')}
           onClick={() => this.emitChange('All')}

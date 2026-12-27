@@ -160,6 +160,34 @@ table.koifly-table {
   padding-right: 40px;
 }
 
+.filter-bulk-actions {
+  padding: 0 8px 4px;
+}
+
+.column-filter-dropdown .filter-bulk-actions {
+  padding-right: 40px;
+}
+
+.filter-select-all {
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: @link-color;
+  cursor: pointer;
+  font-size: inherit;
+
+  &:hover:not(:disabled) {
+    color: @dark-blue;
+    text-decoration: underline;
+  }
+
+  &:disabled {
+    color: @dark-base;
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
 .column-filter-dropdown .filter-text {
   padding-right: 40px;
 }

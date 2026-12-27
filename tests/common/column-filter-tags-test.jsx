@@ -115,4 +115,22 @@ describe('tag column filtering', () => {
       .map(option => option.textContent.trim());
     expect(labels).to.deep.equal([ 'All', 'Holiday' ]);
   });
+
+  it('bulk-selects all currently shown tags without duplicating selections', () => {
+    const onChange = Sinon.spy();
+    const { container } = render(
+      <ColumnFilter
+        column={columns[0]}
+        rows={rows}
+        value={[ 'holiday' ]}
+        onChange={onChange}
+      />
+    );
+
+    fireEvent.click(container.querySelector('.column-filter-icon'));
+    fireEvent.change(container.querySelector('.filter-search-input'), { target: { value: 'a' } });
+    fireEvent.click(container.querySelector('.filter-select-all'));
+
+    expect(onChange).to.have.been.calledWith('formattedTags', [ 'holiday', 'Coastal' ]);
+  });
 });
