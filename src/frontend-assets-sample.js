@@ -16,6 +16,14 @@ const frontendAssets = {
   // osmTileUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   // Attribution shown on the map. Update it when using another tile server:
   // osmAttribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  // Additional map styles selectable in the OSM map controls. Defaults use
+  // OpenTopoMap and Esri; override or self-host these tiles as needed:
+  // osmTopoTileUrl: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+  // osmTopoAttribution: 'Map data: &copy; OpenStreetMap contributors, SRTM | Map style: &copy; OpenTopoMap (CC-BY-SA)',
+  // osmTerrainTileUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+  // osmTerrainAttribution: 'Tiles &copy; Esri',
+  // osmSatelliteTileUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  // osmSatelliteAttribution: 'Tiles &copy; Esri',
   // Geocoding service used for the OSM map search and address lookup:
   // nominatimUrl: 'https://nominatim.openstreetmap.org',
   // Elevation service used by the OSM map (must allow cross-origin requests):

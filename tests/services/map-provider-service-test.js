@@ -164,6 +164,37 @@ describe('MapProviderService', () => {
       expect(MapProviderService.getOsmElevationUrl())
         .to.equal('https://api.open-meteo.com/v1/elevation');
     });
+
+    it('offers map, topo, terrain and satellite styles', () => {
+      const values = MapProviderService.getOsmMapTypes().map(type => type.value);
+      expect(values).to.deep.equal(['map', 'topo', 'terrain', 'satellite']);
+    });
+
+    it('returns tile configuration for each OSM map style', () => {
+      const map = MapProviderService.getOsmTileLayer('map');
+      const topo = MapProviderService.getOsmTileLayer('topo');
+      const terrain = MapProviderService.getOsmTileLayer('terrain');
+      const satellite = MapProviderService.getOsmTileLayer('satellite');
+
+      expect(map.url).to.equal(MapProviderService.getOsmTileUrl());
+      expect(topo.url).to.contain('opentopomap.org');
+      expect(topo.maxNativeZoom).to.equal(17);
+      expect(terrain.url).to.contain('World_Topo_Map');
+      expect(satellite.url).to.contain('World_Imagery');
+      [map, topo, terrain, satellite].forEach(layer => {
+        expect(layer.attribution).to.be.a('string').and.not.equal('');
+      });
+    });
+
+    it('persists the selected OSM map style and ignores unknown values', () => {
+      expect(MapProviderService.getOsmMapType()).to.equal('map');
+
+      MapProviderService.setOsmMapType('satellite');
+      expect(MapProviderService.getOsmMapType()).to.equal('satellite');
+
+      MapProviderService.setOsmMapType('unknown');
+      expect(MapProviderService.getOsmMapType()).to.equal('satellite');
+    });
   });
 
   describe('getProviderKey', () => {

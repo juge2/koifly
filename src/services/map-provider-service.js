@@ -6,8 +6,28 @@ import uiStateService from './ui-state-service';
 const DEFAULT_OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const DEFAULT_OSM_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const DEFAULT_OSM_TOPO_TILE_URL = 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
+const DEFAULT_OSM_TOPO_ATTRIBUTION =
+  'Map data: &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, SRTM | ' +
+  'Map style: &copy; <a href="https://opentopomap.org">OpenTopoMap</a> ' +
+  '(<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC-BY-SA</a>)';
+const DEFAULT_OSM_TERRAIN_TILE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
+const DEFAULT_OSM_TERRAIN_ATTRIBUTION =
+  'Tiles &copy; Esri &mdash; National Geographic, HERE, Garmin, FAO, NOAA, USGS';
+const DEFAULT_OSM_SATELLITE_TILE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const DEFAULT_OSM_SATELLITE_ATTRIBUTION =
+  'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community';
 const DEFAULT_NOMINATIM_URL = 'https://nominatim.openstreetmap.org';
 const DEFAULT_OSM_ELEVATION_URL = 'https://api.open-meteo.com/v1/elevation';
+const OSM_MAP_TYPES = [
+  { value: 'map', label: 'Map' },
+  { value: 'topo', label: 'Topo' },
+  { value: 'terrain', label: 'Terrain' },
+  { value: 'satellite', label: 'Satellite' }
+];
+const DEFAULT_OSM_MAP_TYPE = 'map';
 
 /**
  * Flight map providers. A provider is offered in the UI only when it is available
@@ -166,6 +186,91 @@ const MapProviderService = {
    */
   getOsmAttribution() {
     return frontendAssets.osmAttribution || DEFAULT_OSM_ATTRIBUTION;
+  },
+
+  /**
+   * @returns {Array<{value: string, label: string}>} - selectable OSM map styles
+   */
+  getOsmMapTypes() {
+    return OSM_MAP_TYPES.map(type => Object.assign({}, type));
+  },
+
+  /**
+   * @returns {string} - stored OSM map style, falling back to the default
+   */
+  getOsmMapType() {
+    const stored = uiStateService.getSetting('osmMapStyle', DEFAULT_OSM_MAP_TYPE);
+    return OSM_MAP_TYPES.some(type => type.value === stored) ? stored : DEFAULT_OSM_MAP_TYPE;
+  },
+
+  /**
+   * @param {string} mapType
+   */
+  setOsmMapType(mapType) {
+    if (!OSM_MAP_TYPES.some(type => type.value === mapType)) {
+      return;
+    }
+    uiStateService.setSetting('osmMapStyle', mapType);
+  },
+
+  /**
+   * Resolves tile server configuration for the selected OSM map style.
+   * @param {string} [mapType]
+   * @returns {{value: string, url: string, attribution: string, maxNativeZoom?: number}}
+   */
+  getOsmTileLayer(mapType) {
+    const selected = mapType || this.getOsmMapType();
+    if (selected === 'topo') {
+      return {
+        value: 'topo',
+        url: this.getOsmTopoTileUrl(),
+        attribution: this.getOsmTopoAttribution(),
+        maxNativeZoom: 17
+      };
+    }
+    if (selected === 'terrain') {
+      return {
+        value: 'terrain',
+        url: this.getOsmTerrainTileUrl(),
+        attribution: this.getOsmTerrainAttribution()
+      };
+    }
+    if (selected === 'satellite') {
+      return {
+        value: 'satellite',
+        url: this.getOsmSatelliteTileUrl(),
+        attribution: this.getOsmSatelliteAttribution()
+      };
+    }
+    return {
+      value: 'map',
+      url: this.getOsmTileUrl(),
+      attribution: this.getOsmAttribution()
+    };
+  },
+
+  getOsmTopoTileUrl() {
+    return frontendAssets.osmTopoTileUrl || DEFAULT_OSM_TOPO_TILE_URL;
+  },
+
+  getOsmTopoAttribution() {
+    return frontendAssets.osmTopoAttribution || DEFAULT_OSM_TOPO_ATTRIBUTION;
+  },
+
+  getOsmTerrainTileUrl() {
+    return frontendAssets.osmTerrainTileUrl || DEFAULT_OSM_TERRAIN_TILE_URL;
+  },
+
+  getOsmTerrainAttribution() {
+    return frontendAssets.osmTerrainAttribution || DEFAULT_OSM_TERRAIN_ATTRIBUTION;
+  },
+
+  getOsmSatelliteTileUrl() {
+    return frontendAssets.osmSatelliteTileUrl || DEFAULT_OSM_SATELLITE_TILE_URL;
+  },
+
+  getOsmSatelliteAttribution() {
+    return frontendAssets.osmSatelliteAttribution || DEFAULT_OSM_SATELLITE_ATTRIBUTION;
   },
 
   /**

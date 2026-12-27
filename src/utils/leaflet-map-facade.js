@@ -1,5 +1,6 @@
 import axios from 'axios';
 import L from 'leaflet';
+import createGoogleBottomControls, { updateFullscreenControl } from '../components/common/maps/google-bottom-controls';
 import createZoomControl from '../components/common/maps/map-zoom-control';
 import mapConstants from '../constants/map-constants';
 import MapProviderService from '../services/map-provider-service';
@@ -68,6 +69,10 @@ export function formatNominatimAddress(address) {
 
 const LeafletMapFacade = function() {
   this.map = null;
+  this.tileLayer = null;
+  this.mapType = null;
+  this.bottomControls = null;
+  this.fullscreenListener = null;
   this.flightTrack = null;
   this.flightOverlays = [];
   this.xcOverlays = [];
@@ -88,17 +93,15 @@ LeafletMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates
     // Replaced by the shared zoom widget so both 2D providers look the same.
     zoomControl: false,
     attributionControl: true,
-    worldCopyJump: true
+    worldCopyJump: true,
+    maxZoom: 19
   });
   this.map.setView(
     toLatLng(centerCoordinates || mapConstants.CENTER.world),
     zoomLevel || mapConstants.ZOOM_LEVEL.world
   );
 
-  L.tileLayer(MapProviderService.getOsmTileUrl(), {
-    maxZoom: 19,
-    attribution: MapProviderService.getOsmAttribution()
-  }).addTo(this.map);
+  this.setMapType(MapProviderService.getOsmMapType(), false);
 
   const zoomControl = L.control({ position: 'bottomleft' });
   zoomControl.onAdd = () => {
@@ -110,6 +113,70 @@ LeafletMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates
     return container;
   };
   zoomControl.addTo(this.map);
+
+  const bottomControls = createGoogleBottomControls({
+    mapType: this.mapType,
+    mapTypes: MapProviderService.getOsmMapTypes(),
+    onMapTypeChange: mapType => this.setMapType(mapType),
+    onToggleFullscreen: () => this.toggleFullscreen()
+  });
+  htmlContainer.appendChild(bottomControls.container);
+  this.bottomControls = bottomControls;
+
+  const updateFullscreen = () => {
+    updateFullscreenControl(
+      bottomControls.fullscreenButton,
+      bottomControls.fullscreenIcon,
+      document.fullscreenElement === htmlContainer
+    );
+    if (this.map) {
+      this.map.invalidateSize();
+    }
+  };
+  this.fullscreenListener = updateFullscreen;
+  document.addEventListener('fullscreenchange', updateFullscreen);
+};
+
+
+LeafletMapFacade.prototype.setMapType = function(mapType, persist = true) {
+  if (!this.map) {
+    return;
+  }
+  const layerConfig = MapProviderService.getOsmTileLayer(mapType);
+  if (!layerConfig) {
+    return;
+  }
+
+  if (this.tileLayer) {
+    this.map.removeLayer(this.tileLayer);
+  }
+  this.tileLayer = L.tileLayer(layerConfig.url, {
+    maxZoom: 19,
+    maxNativeZoom: layerConfig.maxNativeZoom || 19,
+    attribution: layerConfig.attribution
+  }).addTo(this.map);
+  this.mapType = layerConfig.value;
+
+  if (this.bottomControls && this.bottomControls.select) {
+    this.bottomControls.select.value = this.mapType;
+  }
+  if (persist) {
+    MapProviderService.setOsmMapType(this.mapType);
+  }
+};
+
+
+LeafletMapFacade.prototype.toggleFullscreen = function() {
+  if (!this.map) {
+    return;
+  }
+  const container = this.map.getContainer();
+
+  if (document.fullscreenElement) {
+    document.exitFullscreen();
+  } else if (container.requestFullscreen) {
+    container.requestFullscreen();
+  }
 };
 
 
@@ -307,11 +374,18 @@ LeafletMapFacade.prototype.recenterMap = function(center, zoom) {
 
 LeafletMapFacade.prototype.destroyMap = function() {
   this.clearLocationPicker();
+  if (this.fullscreenListener) {
+    document.removeEventListener('fullscreenchange', this.fullscreenListener);
+    this.fullscreenListener = null;
+  }
   if (this.map) {
     this.map.off();
     this.map.remove();
     this.map = null;
   }
+  this.tileLayer = null;
+  this.mapType = null;
+  this.bottomControls = null;
 };
 
 
