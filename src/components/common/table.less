@@ -261,6 +261,35 @@ table.koifly-table {
   gap: 8px;
 }
 
+.filter-date-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.filter-date-shortcut {
+  padding: 3px 6px;
+  border: 1px solid @light-base;
+  border-radius: 999px;
+  background-color: @soft-white;
+  color: @link-color;
+  cursor: pointer;
+  font-size: 0.9em;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: @main-blue;
+    color: @dark-blue;
+  }
+
+  &.active {
+    border-color: @main-blue;
+    background-color: lighten(@main-blue, 42%);
+    color: @dark-blue;
+    font-weight: bold;
+  }
+}
+
 .filter-range-slider {
   position: relative;
   height: 20px;

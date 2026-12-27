@@ -229,6 +229,8 @@ describe('FlightListFilterSummary component', () => {
     expect(formatFilterValue(columns[1], ['Alpha', 'Beta'])).to.equal('Alpha, Beta');
     expect(formatFilterValue(columns[0], { from: '20260101', to: '20260615' }))
       .to.equal('Jan 1, 2026 – Jun 15, 2026');
+    expect(formatFilterValue(columns[0], { shortcut: 'thisYearSoFar' }))
+      .to.equal('This year so far');
     expect(formatFilterValue(columns[4], { from: '1024', to: '2048' }))
       .to.equal('1 KB – 2 KB');
     expect(formatFilterValue(columns[5], '  cloud street  ')).to.equal('cloud street');

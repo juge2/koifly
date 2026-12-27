@@ -3,6 +3,11 @@ import { arrayOf, bool, func, object, oneOfType, string } from 'prop-types';
 import orderBy from 'lodash.orderby';
 import { filterBySearch } from '../../utils/search';
 import { normalizeTags } from '../../utils/tags';
+import {
+  DATE_FILTER_SHORTCUTS,
+  isDateShortcutValue,
+  resolveDateShortcut
+} from '../../utils/date-filter-shortcuts';
 
 
 const DAY_MS = 86400000;
@@ -156,9 +161,16 @@ export default class ColumnFilter extends React.Component {
   handleRangeInput(field, rawValue, currentV, bounds) {
     const text = v => (v === '' || v === undefined || isNaN(Number(v))) ? '' : String(Number(v));
 
-    const current = this.props.value && typeof this.props.value === 'object'
-      ? this.props.value
-      : {};
+    let current = {};
+    if (isDateShortcutValue(this.props.value)) {
+      if (currentV && typeof currentV === 'object') {
+        current = currentV;
+      } else {
+        current = resolveDateShortcut(this.props.value.shortcut) || {};
+      }
+    } else if (this.props.value && typeof this.props.value === 'object') {
+      current = this.props.value;
+    }
     const currentFrom = text(current.from);
     const currentTo = text(current.to);
 
@@ -256,6 +268,7 @@ export default class ColumnFilter extends React.Component {
   isActive() {
     const { value } = this.props;
     if (!value || value === 'All') return false;
+    if (isDateShortcutValue(value)) return true;
     if (value && value.from !== undefined) {
       if (value.from === '' && value.to === '') return false;
       const bounds = this.getRangeBounds();
@@ -546,6 +559,29 @@ export default class ColumnFilter extends React.Component {
     );
   }
 
+  renderDateShortcuts() {
+    const { value } = this.props;
+    const activeShortcut = isDateShortcutValue(value) ? value.shortcut : null;
+
+    return (
+      <div className='filter-date-shortcuts'>
+        {DATE_FILTER_SHORTCUTS.map(shortcut => (
+          <button
+            key={shortcut.id}
+            type='button'
+            className={'filter-date-shortcut' + (activeShortcut === shortcut.id ? ' active' : '')}
+            onClick={e => {
+              e.stopPropagation();
+              this.emitChange({ shortcut: shortcut.id });
+            }}
+          >
+            {shortcut.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
   renderRangeDate() {
     const { value } = this.props;
     const bounds = this.getRangeBounds();
@@ -565,14 +601,22 @@ export default class ColumnFilter extends React.Component {
     const dateNumAt = off => timestampToDateNum(minTs + clamp(off, 0, maxOffset) * DAY_MS);
     const pct = off => (clamp(off / total, 0, 1) * 100).toFixed(2) + '%';
 
+    const shortcutRange = isDateShortcutValue(value)
+      ? resolveDateShortcut(value.shortcut)
+      : null;
+    const rangeValue = shortcutRange || value;
+
     let from = bounds.min;
     let to = bounds.max;
-    if (value && value.from !== undefined && value.from !== '') {
-      const fromOff = offsetAt(value.from);
+    if (shortcutRange) {
+      from = shortcutRange.from;
+      to = shortcutRange.to;
+    } else if (rangeValue && rangeValue.from !== undefined && rangeValue.from !== '') {
+      const fromOff = offsetAt(rangeValue.from);
       if (fromOff !== null) from = dateNumAt(fromOff);
     }
-    if (value && value.to !== undefined && value.to !== '') {
-      const toOff = offsetAt(value.to);
+    if (!shortcutRange && rangeValue && rangeValue.to !== undefined && rangeValue.to !== '') {
+      const toOff = offsetAt(rangeValue.to);
       if (toOff !== null) to = dateNumAt(toOff);
     }
     if (from > to) {
@@ -586,6 +630,7 @@ export default class ColumnFilter extends React.Component {
 
     return (
       <div className='filter-range'>
+        {this.renderDateShortcuts()}
         <div
           className='filter-range-slider'
           style={{ '--low': pct(fromOff), '--high': pct(toOff) }}

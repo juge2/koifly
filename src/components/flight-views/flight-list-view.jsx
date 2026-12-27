@@ -10,6 +10,14 @@ import ErrorBox from '../common/notice/error-box';
 import FlightModel from '../../models/flight';
 import FlightListColumnsMenu from './flight-list-columns-menu';
 import FlightListFilterSummary from './flight-list-filter-summary';
+import FlightListPresetsMenu from './flight-list-presets-menu';
+import {
+  buildFlightListPreset,
+  getDefaultPresetName,
+  getNextPresetId,
+  normalizeFlightListPresets,
+  resolvePresetFilters
+} from '../../utils/flight-list-presets';
 import { formatByteSize } from '../../utils/media';
 import MetricIcon from './metric-icon';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
@@ -60,6 +68,11 @@ export default class FlightListView extends React.Component {
     const hiddenColumns = Array.isArray(storedHiddenColumns) ? storedHiddenColumns : null;
     const storedColumnOrder = uiStateService.getSetting('flightListColumnOrder', []);
     const columnOrder = Array.isArray(storedColumnOrder) ? storedColumnOrder : [];
+    const storedPresets = uiStateService.getSetting('flightListPresets', null);
+    const presets = normalizeFlightListPresets(storedPresets);
+    if (!Array.isArray(storedPresets)) {
+      uiStateService.setSetting('flightListPresets', presets);
+    }
 
     // Links from site/glider detail pages pre-filter the list.
     const search = props.location ? props.location.search : '';
@@ -81,18 +94,30 @@ export default class FlightListView extends React.Component {
       Object.assign(columnFilters, saved || {});
     }
 
+    const storedActivePreset = uiStateService.getSetting('flightListActivePreset', null);
+    const activePresetId = !siteName && !gliderName &&
+      presets.some(preset => preset.id === storedActivePreset)
+      ? storedActivePreset
+      : null;
+
     this.state = {
       items: null,
       loadingError: null,
       columnFilters,
       hiddenColumns,
-      columnOrder
+      columnOrder,
+      presets,
+      activePresetId
     };
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.handleColumnFilterChange = this.handleColumnFilterChange.bind(this);
     this.handleHiddenColumnsChange = this.handleHiddenColumnsChange.bind(this);
     this.handleColumnOrderChange = this.handleColumnOrderChange.bind(this);
+    this.handlePresetApply = this.handlePresetApply.bind(this);
+    this.handlePresetSave = this.handlePresetSave.bind(this);
+    this.handlePresetUpdate = this.handlePresetUpdate.bind(this);
+    this.handlePresetDelete = this.handlePresetDelete.bind(this);
     this.handleRowClick = this.handleRowClick.bind(this);
 
     this.columnsCache = null;
@@ -114,18 +139,93 @@ export default class FlightListView extends React.Component {
     this.setState(prev => {
       const columnFilters = Object.assign({}, prev.columnFilters, { [columnKey]: filterValue });
       uiStateService.setSetting('flightListFilters', columnFilters);
-      return { columnFilters };
+      uiStateService.setSetting('flightListActivePreset', null);
+      return { columnFilters, activePresetId: null };
     });
   }
 
   handleHiddenColumnsChange(hiddenColumns) {
     uiStateService.setSetting('flightListHiddenColumns', hiddenColumns);
-    this.setState({ hiddenColumns });
+    uiStateService.setSetting('flightListActivePreset', null);
+    this.setState({ hiddenColumns, activePresetId: null });
   }
 
   handleColumnOrderChange(columnOrder) {
     uiStateService.setSetting('flightListColumnOrder', columnOrder);
-    this.setState({ columnOrder });
+    uiStateService.setSetting('flightListActivePreset', null);
+    this.setState({ columnOrder, activePresetId: null });
+  }
+
+  handlePresetApply(presetId) {
+    const preset = (this.state.presets || []).find(item => item.id === presetId);
+    if (!preset) {
+      return;
+    }
+
+    const columnFilters = resolvePresetFilters(preset.columnFilters, this.getCurrentPilotName());
+    const hiddenColumns = Array.isArray(preset.hiddenColumns) ? preset.hiddenColumns.slice() : null;
+    const columnOrder = Array.isArray(preset.columnOrder) ? preset.columnOrder.slice() : [];
+
+    this.clearLocationFiltersFromUrl();
+    uiStateService.setSetting('flightListFilters', columnFilters);
+    uiStateService.setSetting('flightListHiddenColumns', hiddenColumns);
+    uiStateService.setSetting('flightListColumnOrder', columnOrder);
+    uiStateService.setSetting('flightListActivePreset', preset.id);
+    this.setState({
+      columnFilters,
+      hiddenColumns,
+      columnOrder,
+      activePresetId: preset.id
+    });
+  }
+
+  handlePresetSave(name) {
+    this.setState(prev => {
+      const trimmedName = typeof name === 'string' ? name.trim() : '';
+      const preset = buildFlightListPreset({
+        id: getNextPresetId(prev.presets),
+        name: trimmedName || getDefaultPresetName(prev.presets),
+        hiddenColumns: prev.hiddenColumns,
+        columnOrder: prev.columnOrder,
+        columnFilters: prev.columnFilters
+      });
+      const presets = prev.presets.concat([ preset ]);
+      uiStateService.setSetting('flightListPresets', presets);
+      uiStateService.setSetting('flightListActivePreset', preset.id);
+      return { presets, activePresetId: preset.id };
+    });
+  }
+
+  handlePresetUpdate(presetId) {
+    this.setState(prev => {
+      const existing = prev.presets.find(preset => preset.id === presetId);
+      if (!existing) {
+        return {};
+      }
+      const updated = buildFlightListPreset({
+        id: existing.id,
+        name: existing.name,
+        hiddenColumns: prev.hiddenColumns,
+        columnOrder: prev.columnOrder,
+        columnFilters: prev.columnFilters
+      });
+      const presets = prev.presets.map(preset => preset.id === presetId ? updated : preset);
+      uiStateService.setSetting('flightListPresets', presets);
+      uiStateService.setSetting('flightListActivePreset', presetId);
+      return { presets, activePresetId: presetId };
+    });
+  }
+
+  handlePresetDelete(presetId) {
+    this.setState(prev => {
+      const presets = prev.presets.filter(preset => preset.id !== presetId);
+      const activePresetId = prev.activePresetId === presetId ? null : prev.activePresetId;
+      uiStateService.setSetting('flightListPresets', presets);
+      if (activePresetId !== prev.activePresetId) {
+        uiStateService.setSetting('flightListActivePreset', activePresetId);
+      }
+      return { presets, activePresetId };
+    });
   }
 
   /**
@@ -156,6 +256,35 @@ export default class FlightListView extends React.Component {
     navigationService.goToItemView(FlightModel.keys.single, itemId);
   }
 
+  getCurrentPilotName() {
+    return dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
+  }
+
+  clearLocationFiltersFromUrl() {
+    if (!this.props.location || !this.props.history) {
+      return;
+    }
+
+    const urlParams = new URLSearchParams(this.props.location.search || '');
+    let changed = false;
+    ['siteName', 'gliderName'].forEach(param => {
+      if (urlParams.has(param)) {
+        urlParams.delete(param);
+        changed = true;
+      }
+    });
+
+    if (!changed) {
+      return;
+    }
+
+    const search = urlParams.toString();
+    this.props.history.replace({
+      pathname: this.props.location.pathname,
+      search: search ? `?${search}` : ''
+    });
+  }
+
   applyLocationFilters() {
     const urlParams = new URLSearchParams(this.props.location.search);
     const siteName = urlParams.get('siteName');
@@ -175,7 +304,8 @@ export default class FlightListView extends React.Component {
         columnFilters.formattedGliderName = [ gliderName ];
       }
 
-      return { columnFilters };
+      uiStateService.setSetting('flightListActivePreset', null);
+      return { columnFilters, activePresetId: null };
     });
   }
 
@@ -708,6 +838,19 @@ export default class FlightListView extends React.Component {
     );
   }
 
+  renderPresetsMenu() {
+    return (
+      <FlightListPresetsMenu
+        presets={this.state.presets}
+        activePresetId={this.state.activePresetId}
+        onApply={this.handlePresetApply}
+        onSave={this.handlePresetSave}
+        onUpdate={this.handlePresetUpdate}
+        onDelete={this.handlePresetDelete}
+      />
+    );
+  }
+
   renderColumnsMenu() {
     const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
 
@@ -786,6 +929,7 @@ export default class FlightListView extends React.Component {
             leftElement={this.renderAddItemButton()}
             rightElement={(
               <div className='flight-list-top-right'>
+                {this.renderPresetsMenu()}
                 {this.renderColumnsMenu()}
                 {this.renderFlightCounter()}
               </div>
@@ -793,6 +937,7 @@ export default class FlightListView extends React.Component {
           />
           <div className='flight-count-row'>
             {this.renderFlightCounter()}
+            {this.renderPresetsMenu()}
             {this.renderColumnsMenu()}
           </div>
           {this.renderFilterSummary()}

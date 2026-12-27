@@ -5,6 +5,7 @@ import ColumnFilter from './column-filter';
 import Util from '../../utils/util';
 import uiStateService from '../../services/ui-state-service';
 import { normalizeTags } from '../../utils/tags';
+import { isDateShortcutValue, resolveDateShortcut } from '../../utils/date-filter-shortcuts';
 
 require('./table.less');
 
@@ -46,6 +47,11 @@ export function getFilteredRows(rows, columns, columnFilters) {
       });
     } else if (column.filter.type === 'range') {
       const dataKey = column.sortingKey || column.key;
+      let rangeFilterValue = filterValue;
+      if (column.filter.format === 'date' && isDateShortcutValue(filterValue)) {
+        rangeFilterValue = resolveDateShortcut(filterValue.shortcut);
+        if (!rangeFilterValue) return;
+      }
       filtered = filtered.filter(row => {
         const rawValue = row[dataKey];
         // An active range filter should only match numeric values in range.
@@ -53,8 +59,10 @@ export function getFilteredRows(rows, columns, columnFilters) {
         if (rawValue === null || rawValue === undefined || rawValue === '') return false;
         const val = Number(rawValue);
         if (isNaN(val)) return false;
-        if (filterValue.from !== '' && val < Number(filterValue.from)) return false;
-        if (filterValue.to !== '' && val > Number(filterValue.to)) return false;
+        if (rangeFilterValue.from !== '' && rangeFilterValue.from !== undefined &&
+          val < Number(rangeFilterValue.from)) return false;
+        if (rangeFilterValue.to !== '' && rangeFilterValue.to !== undefined &&
+          val > Number(rangeFilterValue.to)) return false;
         return true;
       });
     }

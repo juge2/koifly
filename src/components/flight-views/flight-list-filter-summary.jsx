@@ -4,6 +4,7 @@ import Altitude from '../../utils/altitude';
 import ColumnFilter from '../common/column-filter';
 import Distance from '../../utils/distance';
 import { formatByteSize } from '../../utils/media';
+import { getDateShortcutLabel, isDateShortcutValue } from '../../utils/date-filter-shortcuts';
 import Util from '../../utils/util';
 import uiStateService from '../../services/ui-state-service';
 
@@ -104,6 +105,10 @@ export function formatFilterValue(column, value) {
   }
 
   if (filter.type === 'range' && value && typeof value === 'object') {
+    if (isDateShortcutValue(value)) {
+      return getDateShortcutLabel(value.shortcut) || value.shortcut;
+    }
+
     const from = value.from === '' || value.from === undefined
       ? ''
       : formatRangeValue(value.from, column);

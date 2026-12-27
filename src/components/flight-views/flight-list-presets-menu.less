@@ -1,0 +1,161 @@
+@import (reference) '../constants';
+
+.flight-list-presets {
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+  font-size: @font-mini;
+
+  .flight-list-presets-button {
+    padding: 4px 8px;
+    border: 1px solid @mild-base;
+    border-radius: 3px;
+    background: transparent;
+    color: @dark-base;
+    font-size: 1em;
+    cursor: pointer;
+    white-space: nowrap;
+
+    &:hover,
+    &:focus {
+      border-color: @main-blue;
+      color: @main-blue;
+      outline: none;
+    }
+  }
+
+  .flight-list-presets-caret {
+    margin-left: 5px;
+    font-size: 0.75em;
+  }
+
+  .flight-list-presets-dropdown {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 100;
+    margin-top: 4px;
+    padding: 4px 0;
+    min-width: 250px;
+    max-width: min(360px, calc(100vw - 16px));
+    max-height: calc(100vh - 80px);
+    overflow-y: auto;
+    background: white;
+    border: 1px solid @dark-base;
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  }
+
+  .flight-list-presets-empty {
+    padding: 8px 10px;
+    color: @dark-base;
+    opacity: 0.7;
+  }
+
+  .flight-list-presets-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px 2px 10px;
+
+    &.x-active {
+      background-color: lighten(@main-blue, 47%);
+    }
+
+    &:hover {
+      background-color: lighten(@main-blue, 47%);
+    }
+  }
+
+  .flight-list-presets-apply {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 2px;
+    border: none;
+    background: transparent;
+    color: @dark-base;
+    text-align: left;
+    cursor: pointer;
+    font-size: 1em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    .x-active & {
+      color: @dark-blue;
+      font-weight: bold;
+    }
+
+    &:hover {
+      color: @main-blue;
+    }
+  }
+
+  .flight-list-presets-update,
+  .flight-list-presets-delete {
+    flex-shrink: 0;
+    padding: 2px 4px;
+    border: none;
+    background: transparent;
+    color: @link-color;
+    cursor: pointer;
+    font-size: 0.9em;
+
+    &:hover {
+      color: @dark-blue;
+      text-decoration: underline;
+    }
+  }
+
+  .flight-list-presets-delete {
+    color: @brick-color;
+    font-size: 1.1em;
+    line-height: 1;
+
+    &:hover {
+      color: @brick-color;
+      text-decoration: none;
+    }
+  }
+
+  .flight-list-presets-save {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 6px 10px 4px;
+    border-top: 1px solid @light-base;
+  }
+
+  .flight-list-presets-name {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 4px 8px;
+    border: 1px solid @light-base;
+    border-radius: 3px;
+    background: white;
+    color: @dark-base;
+    font-size: @font-mini;
+
+    &:focus {
+      outline: none;
+      border-color: @main-blue;
+      box-shadow: 0 0 0 1px @main-blue;
+    }
+  }
+
+  .flight-list-presets-save-button {
+    padding: 4px 8px;
+    border: 1px solid @mild-base;
+    border-radius: 3px;
+    background: transparent;
+    color: @link-color;
+    cursor: pointer;
+    font-size: 1em;
+
+    &:hover {
+      border-color: @main-blue;
+      color: @dark-blue;
+    }
+  }
+}
