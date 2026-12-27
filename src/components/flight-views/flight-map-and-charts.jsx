@@ -264,7 +264,9 @@ export default class FightMapAndCharts extends React.Component {
           />
         )}
         <MapIconButton
-          icon='/static/icons/flight-map-stats.svg'
+          icon={this.state.isStatsVisible
+            ? '/static/icons/flight-map-stats.svg'
+            : '/static/icons/flight-map-stats-hidden.svg'}
           title={this.state.isStatsVisible ? 'Hide point stats' : 'Show point stats'}
           isPressed={this.state.isStatsVisible}
           onClick={this.handleToggleStats}

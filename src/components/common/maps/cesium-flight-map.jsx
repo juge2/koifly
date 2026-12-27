@@ -949,7 +949,9 @@ export default class CesiumFlightMap extends React.Component {
             />
         )}
         <MapIconButton
-          icon='/static/icons/flight-map-stats.svg'
+          icon={this.state.showStats
+            ? '/static/icons/flight-map-stats.svg'
+            : '/static/icons/flight-map-stats-hidden.svg'}
           title={this.state.showStats ? 'Hide point stats' : 'Show point stats'}
           isPressed={this.state.showStats}
           onClick={this.handleToggleStats}
