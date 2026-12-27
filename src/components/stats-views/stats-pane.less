@@ -1,0 +1,79 @@
+@import (reference) '../constants';
+
+.stats-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  background-color: @soft-white;
+  border: 1px solid @light-base;
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: @font-mini;
+
+  .stats-pane-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+    padding: 6px 8px;
+    border-bottom: 1px solid @light-base;
+    background-color: @light-blue;
+  }
+
+  .stats-pane-drag-handle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    cursor: move;
+    user-select: none;
+    color: @dark-base;
+    font-weight: bold;
+  }
+
+  .stats-pane-grip {
+    flex-shrink: 0;
+    color: @dark-base;
+    opacity: 0.5;
+    letter-spacing: -2px;
+  }
+
+  .stats-pane-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .stats-pane-remove {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 3px;
+    background: transparent;
+    color: @dark-base;
+    cursor: pointer;
+    font-size: 1.1em;
+    line-height: 1;
+
+    &:hover {
+      background-color: @light-brick;
+      color: @brick-color;
+    }
+  }
+
+  .stats-pane-body {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+  }
+
+  .stats-pane-placeholder {
+    padding: 12px;
+    color: @dark-base;
+    opacity: 0.7;
+  }
+}

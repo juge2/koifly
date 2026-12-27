@@ -1,0 +1,248 @@
+@import (reference) '../constants';
+
+.stats-grid {
+  margin: 8px 12px 12px;
+  font-size: @font-mini;
+
+  .stats-grid-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .stats-add-pane {
+    position: relative;
+    display: inline-block;
+  }
+
+  .stats-add-pane-button,
+  .stats-reset-layout-button {
+    padding: 4px 8px;
+    border: 1px solid @mild-base;
+    border-radius: 3px;
+    background: transparent;
+    color: @dark-base;
+    font-size: 1em;
+    cursor: pointer;
+    white-space: nowrap;
+
+    &:hover,
+    &:focus {
+      border-color: @main-blue;
+      color: @main-blue;
+      outline: none;
+    }
+  }
+
+  .stats-add-pane-caret {
+    margin-left: 5px;
+    font-size: 0.75em;
+  }
+
+  .stats-add-pane-dropdown {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 100;
+    margin-top: 4px;
+    padding: 4px 0;
+    min-width: 230px;
+    max-width: min(340px, calc(100vw - 16px));
+    max-height: calc(100vh - 80px);
+    overflow-y: auto;
+    background: white;
+    border: 1px solid @dark-base;
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  }
+
+  .stats-add-pane-empty {
+    padding: 8px 10px;
+    color: @dark-base;
+    opacity: 0.7;
+  }
+
+  .stats-add-pane-option {
+    display: block;
+    width: 100%;
+    padding: 6px 10px;
+    border: none;
+    background: transparent;
+    color: @dark-base;
+    text-align: left;
+    cursor: pointer;
+    font-size: 1em;
+
+    &:hover,
+    &:focus {
+      background-color: lighten(@main-blue, 47%);
+      color: @main-blue;
+      outline: none;
+    }
+  }
+
+  .stats-grid-empty {
+    padding: 16px;
+    color: @dark-base;
+    opacity: 0.75;
+  }
+
+  // Minimal react-grid-layout / react-resizable styles, scoped to the stats
+  // grid so no global CSS import from node_modules is needed.
+  .react-grid-layout {
+    position: relative;
+    transition: height 200ms ease;
+  }
+
+  .react-grid-item {
+    transition: all 200ms ease;
+    transition-property: left, top, width, height;
+
+    img {
+      pointer-events: none;
+      user-select: none;
+    }
+
+    &.cssTransforms {
+      transition-property: transform, width, height;
+    }
+
+    &.resizing {
+      transition: none;
+      z-index: 1;
+      will-change: width, height;
+    }
+
+    &.react-draggable-dragging {
+      transition: none;
+      z-index: 3;
+      will-change: transform;
+    }
+
+    &.dropping {
+      visibility: hidden;
+    }
+
+    &.react-grid-placeholder {
+      background: @main-blue;
+      opacity: 0.2;
+      transition-duration: 100ms;
+      z-index: 2;
+      user-select: none;
+
+      &.placeholder-resizing {
+        transition: none;
+      }
+    }
+
+    > .react-resizable-handle {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+
+      &::after {
+        content: '';
+        position: absolute;
+        right: 3px;
+        bottom: 3px;
+        width: 5px;
+        height: 5px;
+        border-right: 2px solid rgba(0, 0, 0, 0.4);
+        border-bottom: 2px solid rgba(0, 0, 0, 0.4);
+      }
+    }
+
+    > .react-resizable-handle.react-resizable-handle-sw {
+      bottom: 0;
+      left: 0;
+      cursor: sw-resize;
+      transform: rotate(90deg);
+    }
+
+    > .react-resizable-handle.react-resizable-handle-se {
+      bottom: 0;
+      right: 0;
+      cursor: se-resize;
+    }
+
+    > .react-resizable-handle.react-resizable-handle-nw {
+      top: 0;
+      left: 0;
+      cursor: nw-resize;
+      transform: rotate(180deg);
+    }
+
+    > .react-resizable-handle.react-resizable-handle-ne {
+      top: 0;
+      right: 0;
+      cursor: ne-resize;
+      transform: rotate(270deg);
+    }
+
+    > .react-resizable-handle.react-resizable-handle-w,
+    > .react-resizable-handle.react-resizable-handle-e {
+      top: 50%;
+      margin-top: -10px;
+      cursor: ew-resize;
+    }
+
+    > .react-resizable-handle.react-resizable-handle-w {
+      left: 0;
+      transform: rotate(135deg);
+    }
+
+    > .react-resizable-handle.react-resizable-handle-e {
+      right: 0;
+      transform: rotate(315deg);
+    }
+
+    > .react-resizable-handle.react-resizable-handle-n,
+    > .react-resizable-handle.react-resizable-handle-s {
+      left: 50%;
+      margin-left: -10px;
+      cursor: ns-resize;
+    }
+
+    > .react-resizable-handle.react-resizable-handle-n {
+      top: 0;
+      transform: rotate(225deg);
+    }
+
+    > .react-resizable-handle.react-resizable-handle-s {
+      bottom: 0;
+      transform: rotate(45deg);
+    }
+  }
+
+  .stats-grid-item {
+    overflow: hidden;
+  }
+}
+
+.stats-grid-mobile {
+  .stats-grid-mobile-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .stats-grid-item {
+    height: auto;
+
+    .stats-pane {
+      height: auto;
+    }
+
+    .stats-pane-body {
+      min-height: 220px;
+    }
+  }
+}
+
+@media (max-width: (@medium-viewport - 1)) {
+  .stats-grid {
+    margin: 8px;
+  }
+}
