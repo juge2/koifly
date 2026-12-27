@@ -1,14 +1,14 @@
 import React from 'react';
 import { arrayOf, func, object, shape, string } from 'prop-types';
 import Altitude from '../../utils/altitude';
-import ColumnFilter from '../common/column-filter';
+import ColumnFilter from './column-filter';
 import Distance from '../../utils/distance';
 import { formatByteSize } from '../../utils/media';
 import { getDateShortcutLabel, isDateShortcutValue } from '../../utils/date-filter-shortcuts';
 import Util from '../../utils/util';
 import uiStateService from '../../services/ui-state-service';
 
-require('./flight-list-filter-summary.less');
+require('./filter-summary.less');
 
 
 const formatAltitude = value => {
@@ -136,14 +136,14 @@ export function formatFilterValue(column, value) {
 
 /**
  * Shows every active column filter and lets the pilot edit or remove filters
- * without having to show the corresponding table column first. New filters are
- * added from the filter icons in the Columns menu.
+ * without having to show the corresponding table column first. New filters
+ * are added from the filter icons in the Columns menu.
  */
-export default class FlightListFilterSummary extends React.Component {
+export default class FilterSummary extends React.Component {
   constructor(props) {
     super(props);
 
-    const collapsedSetting = props.uiStateKey || 'flightListFilterCollapsed';
+    const collapsedSetting = props.uiStateKey || 'viewFilterCollapsed';
     const collapsed = Boolean(
       uiStateService.getSetting(collapsedSetting, false)
     );
@@ -166,7 +166,7 @@ export default class FlightListFilterSummary extends React.Component {
   handleToggleCollapsed() {
     this.setState(prev => {
       const collapsed = !prev.collapsed;
-      const collapsedSetting = this.props.uiStateKey || 'flightListFilterCollapsed';
+      const collapsedSetting = this.props.uiStateKey || 'viewFilterCollapsed';
       uiStateService.setSetting(collapsedSetting, collapsed);
       return { collapsed, editingKey: null };
     });
@@ -221,21 +221,21 @@ export default class FlightListFilterSummary extends React.Component {
     return (
       <span
         key={column.key}
-        className={'flight-filter-chip' + (editing ? ' x-editing' : '')}
+        className={'filter-chip' + (editing ? ' x-editing' : '')}
       >
         <button
           type='button'
-          className='flight-filter-chip-main'
+          className='filter-chip-main'
           onClick={() => this.handleChipClick(column.key)}
           aria-expanded={editing}
           title={`Edit ${column.label} filter`}
         >
-          <span className='flight-filter-chip-label'>{column.label}</span>
-          <span className='flight-filter-chip-value'>{formatFilterValue(column, value)}</span>
+          <span className='filter-chip-label'>{column.label}</span>
+          <span className='filter-chip-value'>{formatFilterValue(column, value)}</span>
         </button>
         <button
           type='button'
-          className='flight-filter-chip-remove'
+          className='filter-chip-remove'
           onClick={e => this.handleRemove(column.key, e)}
           aria-label={`Remove ${column.label} filter`}
           title={`Remove ${column.label} filter`}
@@ -256,17 +256,17 @@ export default class FlightListFilterSummary extends React.Component {
     const active = isFilterActive(value);
 
     return (
-      <div className='flight-filter-editor'>
-        <div className='flight-filter-editor-header'>
-          <span className='flight-filter-editor-title'>
+      <div className='filter-editor'>
+        <div className='filter-editor-header'>
+          <span className='filter-editor-title'>
             {column.label}
-            {!active && <span className='flight-filter-editor-hint'>Choose a value to apply this filter</span>}
+            {!active && <span className='filter-editor-hint'>Choose a value to apply this filter</span>}
           </span>
-          <span className='flight-filter-editor-actions'>
+          <span className='filter-editor-actions'>
             {active && (
               <button
                 type='button'
-                className='flight-filter-editor-remove'
+                className='filter-editor-remove'
                 onClick={e => this.handleRemove(column.key, e)}
               >
                 Remove filter
@@ -274,7 +274,7 @@ export default class FlightListFilterSummary extends React.Component {
             )}
             <button
               type='button'
-              className='flight-filter-editor-done'
+              className='filter-editor-done'
               onClick={this.closeEditor}
             >
               Done
@@ -296,30 +296,32 @@ export default class FlightListFilterSummary extends React.Component {
   render() {
     const activeFilters = this.getActiveFilters();
     const { collapsed } = this.state;
+    const emptyText = this.props.emptyText ||
+      'No filters applied. Use the filter icon in Columns to add one.';
 
     return (
-      <div className={'flight-filter-summary' + (collapsed ? ' x-collapsed' : '')}>
-        <div className='flight-filter-summary-header'>
+      <div className={'filter-summary' + (collapsed ? ' x-collapsed' : '')}>
+        <div className='filter-summary-header'>
           <button
             type='button'
-            className='flight-filter-summary-toggle'
+            className='filter-summary-toggle'
             onClick={this.handleToggleCollapsed}
             aria-expanded={!collapsed}
             title={collapsed ? 'Show filters' : 'Hide filters'}
           >
-            <span className='flight-filter-summary-caret'>{collapsed ? '\u25bc' : '\u25b2'}</span>
-            <span className='flight-filter-summary-title'>Filters</span>
+            <span className='filter-summary-caret'>{collapsed ? '\u25bc' : '\u25b2'}</span>
+            <span className='filter-summary-title'>Filters</span>
           </button>
           {activeFilters.length > 0 && (
-            <span className='flight-filter-summary-count'>
+            <span className='filter-summary-count'>
               {activeFilters.length} active
             </span>
           )}
-          <span className='flight-filter-summary-spacer'/>
+          <span className='filter-summary-spacer'/>
           {activeFilters.length > 0 && (
             <button
               type='button'
-              className='flight-filter-summary-clear'
+              className='filter-summary-clear'
               onClick={this.handleClearAll}
             >
               Clear all
@@ -328,10 +330,10 @@ export default class FlightListFilterSummary extends React.Component {
         </div>
 
         {!collapsed && (
-          <div className='flight-filter-summary-chips'>
+          <div className='filter-summary-chips'>
             {activeFilters.length === 0 ? (
-              <span className='flight-filter-summary-empty'>
-                No filters applied. Use the filter icon in Columns to add one.
+              <span className='filter-summary-empty'>
+                {emptyText}
               </span>
             ) : activeFilters.map(column => this.renderChip(column))}
           </div>
@@ -344,7 +346,7 @@ export default class FlightListFilterSummary extends React.Component {
 }
 
 
-FlightListFilterSummary.propTypes = {
+FilterSummary.propTypes = {
   columns: arrayOf(shape({
     key: string.isRequired,
     label: string.isRequired,
@@ -353,6 +355,7 @@ FlightListFilterSummary.propTypes = {
   columnFilters: object,
   rows: arrayOf(object).isRequired,
   currentPilotName: string,
+  emptyText: string,
   onChange: func.isRequired,
   uiStateKey: string
 };

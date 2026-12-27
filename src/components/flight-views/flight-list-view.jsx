@@ -9,8 +9,8 @@ import EmptyList from '../common/empty-list';
 import ErrorBox from '../common/notice/error-box';
 import FlightModel from '../../models/flight';
 import FlightListColumnsMenu from './flight-list-columns-menu';
-import FlightListFilterSummary from './flight-list-filter-summary';
-import FlightListPresetsMenu from './flight-list-presets-menu';
+import FilterSummary from '../common/filter-summary';
+import ViewPresetsMenu from '../common/view-presets-menu';
 import {
   buildFlightListPreset,
   getDefaultPresetName,
@@ -840,7 +840,7 @@ export default class FlightListView extends React.Component {
 
   renderPresetsMenu() {
     return (
-      <FlightListPresetsMenu
+      <ViewPresetsMenu
         presets={this.state.presets}
         activePresetId={this.state.activePresetId}
         onApply={this.handlePresetApply}
@@ -877,12 +877,13 @@ export default class FlightListView extends React.Component {
     const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
 
     return (
-      <FlightListFilterSummary
+      <FilterSummary
         columns={this.getOrderedColumns()}
         columnFilters={this.state.columnFilters}
         rows={this.getRows()}
         currentPilotName={currentPilotName}
         onChange={this.handleColumnFilterChange}
+        uiStateKey='flightListFilterCollapsed'
       />
     );
   }

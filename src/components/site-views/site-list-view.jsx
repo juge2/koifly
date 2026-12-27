@@ -6,7 +6,7 @@ import DesktopTopGrid from '../common/grids/desktop-top-grid';
 import EmptyList from '../common/empty-list';
 import ErrorBox from '../common/notice/error-box';
 import FlightListColumnsMenu from '../flight-views/flight-list-columns-menu';
-import FlightListFilterSummary from '../flight-views/flight-list-filter-summary';
+import FilterSummary from '../common/filter-summary';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
 import navigationService from '../../services/navigation-service';
@@ -260,7 +260,7 @@ export default class SiteListView extends React.Component {
     const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
 
     return (
-      <FlightListFilterSummary
+      <FilterSummary
         columns={this.getOrderedColumns()}
         columnFilters={this.state.columnFilters}
         rows={this.getRows()}

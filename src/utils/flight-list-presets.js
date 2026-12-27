@@ -1,11 +1,19 @@
-export const CURRENT_PILOT_MARKER = '__current_pilot__';
-export const DEFAULT_FLIGHT_LIST_PRESET_ID = 'flight-list-default-me-this-year';
+import {
+  CURRENT_PILOT_MARKER,
+  clonePresetValue,
+  getDefaultPresetName,
+  getNextPresetId as getNextGenericPresetId,
+  normalizeViewPresets,
+  resolvePresetFilters
+} from './view-presets';
 
-const cloneValue = value => {
-  if (value === undefined || value === null) {
-    return value;
-  }
-  return JSON.parse(JSON.stringify(value));
+export const DEFAULT_FLIGHT_LIST_PRESET_ID = 'flight-list-default-me-this-year';
+const FLIGHT_LIST_PRESET_ID_PREFIX = 'flight-list-preset';
+
+export {
+  CURRENT_PILOT_MARKER,
+  getDefaultPresetName,
+  resolvePresetFilters
 };
 
 
@@ -23,6 +31,17 @@ export function createDefaultFlightListPreset() {
 }
 
 
+function normalizeFlightListPreset(preset) {
+  return {
+    id: preset.id,
+    name: typeof preset.name === 'string' && preset.name.trim() ? preset.name : 'Unnamed view',
+    hiddenColumns: Array.isArray(preset.hiddenColumns) ? preset.hiddenColumns.slice() : null,
+    columnOrder: Array.isArray(preset.columnOrder) ? preset.columnOrder.slice() : [],
+    columnFilters: clonePresetValue(preset.columnFilters) || {}
+  };
+}
+
+
 /**
  * Returns stored presets, seeding the default Me / This year preset only when
  * the setting has never existed. An empty array is preserved so deleting the
@@ -31,50 +50,10 @@ export function createDefaultFlightListPreset() {
  * @returns {Array}
  */
 export function normalizeFlightListPresets(stored) {
-  if (!Array.isArray(stored)) {
-    return [ createDefaultFlightListPreset() ];
-  }
-
-  return stored
-    .filter(preset => preset && typeof preset === 'object' && typeof preset.id === 'string')
-    .map(preset => ({
-      id: preset.id,
-      name: typeof preset.name === 'string' && preset.name.trim() ? preset.name : 'Unnamed view',
-      hiddenColumns: Array.isArray(preset.hiddenColumns) ? preset.hiddenColumns.slice() : null,
-      columnOrder: Array.isArray(preset.columnOrder) ? preset.columnOrder.slice() : [],
-      columnFilters: cloneValue(preset.columnFilters) || {}
-    }));
-}
-
-
-/**
- * Resolves preset-specific dynamic markers into concrete filter values.
- * @param {object} filters
- * @param {string} [currentPilotName]
- * @returns {object}
- */
-export function resolvePresetFilters(filters, currentPilotName) {
-  const resolved = {};
-
-  Object.keys(filters || {}).forEach(key => {
-    const value = filters[key];
-    if (Array.isArray(value)) {
-      const values = value
-        .map(item => (item === CURRENT_PILOT_MARKER ? currentPilotName : item))
-        .filter(item => item !== CURRENT_PILOT_MARKER && item !== undefined && item !== null);
-      if (values.length) {
-        resolved[key] = values;
-      }
-    } else if (value === CURRENT_PILOT_MARKER) {
-      if (currentPilotName) {
-        resolved[key] = currentPilotName;
-      }
-    } else {
-      resolved[key] = cloneValue(value);
-    }
+  return normalizeViewPresets(stored, {
+    createDefault: createDefaultFlightListPreset,
+    normalize: normalizeFlightListPreset
   });
-
-  return resolved;
 }
 
 
@@ -89,32 +68,11 @@ export function buildFlightListPreset({ id, name, hiddenColumns, columnOrder, co
     name,
     hiddenColumns: Array.isArray(hiddenColumns) ? hiddenColumns.slice() : null,
     columnOrder: Array.isArray(columnOrder) ? columnOrder.slice() : [],
-    columnFilters: cloneValue(columnFilters) || {}
+    columnFilters: clonePresetValue(columnFilters) || {}
   };
 }
 
 
 export function getNextPresetId(presets) {
-  const used = {};
-  (presets || []).forEach(preset => {
-    used[preset.id] = true;
-  });
-  let index = 1;
-  while (used[`flight-list-preset-${index}`]) {
-    index += 1;
-  }
-  return `flight-list-preset-${index}`;
-}
-
-
-export function getDefaultPresetName(presets) {
-  const used = {};
-  (presets || []).forEach(preset => {
-    used[preset.name] = true;
-  });
-  let index = 1;
-  while (used[`View ${index}`]) {
-    index += 1;
-  }
-  return `View ${index}`;
+  return getNextGenericPresetId(presets, FLIGHT_LIST_PRESET_ID_PREFIX);
 }

@@ -5,7 +5,7 @@ import DesktopTopGrid from '../common/grids/desktop-top-grid';
 import EmptyList from '../common/empty-list';
 import ErrorBox from '../common/notice/error-box';
 import FlightListColumnsMenu from '../flight-views/flight-list-columns-menu';
-import FlightListFilterSummary from '../flight-views/flight-list-filter-summary';
+import FilterSummary from '../common/filter-summary';
 import GliderModel from '../../models/glider';
 import MetricIcon from '../flight-views/metric-icon';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
@@ -353,7 +353,7 @@ export default class GliderListView extends React.Component {
     const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
 
     return (
-      <FlightListFilterSummary
+      <FilterSummary
         columns={this.getOrderedColumns()}
         columnFilters={this.state.columnFilters}
         rows={this.getRows()}

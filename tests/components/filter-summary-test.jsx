@@ -6,15 +6,15 @@ import Chai from 'chai';
 import Sinon from 'sinon';
 import sinonChai from 'sinon-chai';
 import uiStateService from '../../src/services/ui-state-service';
-import FlightListFilterSummary, {
+import FilterSummary, {
   formatFilterValue,
   isFilterActive
-} from '../../src/components/flight-views/flight-list-filter-summary';
+} from '../../src/components/common/filter-summary';
 
 Chai.use(sinonChai);
 
 
-describe('FlightListFilterSummary component', () => {
+describe('FilterSummary component', () => {
   const columns = [
     {
       key: 'formattedDate',
@@ -79,7 +79,7 @@ describe('FlightListFilterSummary component', () => {
   };
 
   const renderSummary = (props = {}) => render(
-    <FlightListFilterSummary
+    <FilterSummary
       columns={columns}
       rows={rows}
       columnFilters={{}}
@@ -110,9 +110,9 @@ describe('FlightListFilterSummary component', () => {
   it('shows an empty state when no filter is active', () => {
     const { container } = renderSummary();
 
-    expect(container.querySelector('.flight-filter-summary-empty').textContent)
+    expect(container.querySelector('.filter-summary-empty').textContent)
       .to.contain('No filters applied');
-    expect(container.querySelectorAll('.flight-filter-chip')).to.have.lengthOf(0);
+    expect(container.querySelectorAll('.filter-chip')).to.have.lengthOf(0);
   });
 
   it('collapses and expands the chips', () => {
@@ -120,18 +120,18 @@ describe('FlightListFilterSummary component', () => {
       columnFilters: { siteName: [ 'Alpha' ] }
     });
 
-    expect(container.querySelectorAll('.flight-filter-chip')).to.have.lengthOf(1);
+    expect(container.querySelectorAll('.filter-chip')).to.have.lengthOf(1);
 
-    fireEvent.click(container.querySelector('.flight-filter-summary-toggle'));
+    fireEvent.click(container.querySelector('.filter-summary-toggle'));
 
-    expect(container.querySelector('.flight-filter-summary').classList.contains('x-collapsed')).to.be.true;
-    expect(container.querySelectorAll('.flight-filter-chip')).to.have.lengthOf(0);
-    expect(container.querySelector('.flight-filter-summary-count').textContent).to.contain('1 active');
+    expect(container.querySelector('.filter-summary').classList.contains('x-collapsed')).to.be.true;
+    expect(container.querySelectorAll('.filter-chip')).to.have.lengthOf(0);
+    expect(container.querySelector('.filter-summary-count').textContent).to.contain('1 active');
 
-    fireEvent.click(container.querySelector('.flight-filter-summary-toggle'));
+    fireEvent.click(container.querySelector('.filter-summary-toggle'));
 
-    expect(container.querySelector('.flight-filter-summary').classList.contains('x-collapsed')).to.be.false;
-    expect(container.querySelectorAll('.flight-filter-chip')).to.have.lengthOf(1);
+    expect(container.querySelector('.filter-summary').classList.contains('x-collapsed')).to.be.false;
+    expect(container.querySelectorAll('.filter-chip')).to.have.lengthOf(1);
   });
 
   it('closes the editor when the summary is collapsed', () => {
@@ -139,22 +139,22 @@ describe('FlightListFilterSummary component', () => {
       columnFilters: { siteName: [ 'Alpha' ] }
     });
 
-    fireEvent.click(container.querySelector('.flight-filter-chip-main'));
-    expect(container.querySelector('.flight-filter-editor')).to.be.ok;
+    fireEvent.click(container.querySelector('.filter-chip-main'));
+    expect(container.querySelector('.filter-editor')).to.be.ok;
 
-    fireEvent.click(container.querySelector('.flight-filter-summary-toggle'));
-    expect(container.querySelector('.flight-filter-editor')).to.not.be.ok;
+    fireEvent.click(container.querySelector('.filter-summary-toggle'));
+    expect(container.querySelector('.filter-editor')).to.not.be.ok;
   });
 
   it('remembers the collapsed state for the browser session', () => {
-    const first = renderSummary();
-    fireEvent.click(first.container.querySelector('.flight-filter-summary-toggle'));
+    const first = renderSummary({ uiStateKey: 'flightListFilterCollapsed' });
+    fireEvent.click(first.container.querySelector('.filter-summary-toggle'));
     expect(uiStateService.getSetting('flightListFilterCollapsed')).to.equal(true);
     expect(window.sessionStorage.getItem('koifly-flight-filter-collapsed')).to.equal(null);
     first.unmount();
 
-    const second = renderSummary();
-    expect(second.container.querySelector('.flight-filter-summary').classList.contains('x-collapsed')).to.be.true;
+    const second = renderSummary({ uiStateKey: 'flightListFilterCollapsed' });
+    expect(second.container.querySelector('.filter-summary').classList.contains('x-collapsed')).to.be.true;
   });
 
   it('lists a chip for every active filter, including hidden columns', () => {
@@ -166,7 +166,7 @@ describe('FlightListFilterSummary component', () => {
       }
     });
 
-    const chips = container.querySelectorAll('.flight-filter-chip');
+    const chips = container.querySelectorAll('.filter-chip');
     expect(chips).to.have.lengthOf(2);
     expect(chips[0].textContent).to.contain('Site');
     expect(chips[0].textContent).to.contain('Alpha');
@@ -179,12 +179,12 @@ describe('FlightListFilterSummary component', () => {
       columnFilters: { siteName: [ 'Alpha' ] }
     });
 
-    fireEvent.click(container.querySelector('.flight-filter-chip-main'));
-    expect(container.querySelector('.flight-filter-editor')).to.be.ok;
-    expect(container.querySelector('.flight-filter-editor-title').textContent).to.contain('Site');
+    fireEvent.click(container.querySelector('.filter-chip-main'));
+    expect(container.querySelector('.filter-editor')).to.be.ok;
+    expect(container.querySelector('.filter-editor-title').textContent).to.contain('Site');
 
-    fireEvent.click(container.querySelector('.flight-filter-editor-done'));
-    expect(container.querySelector('.flight-filter-editor')).to.not.be.ok;
+    fireEvent.click(container.querySelector('.filter-editor-done'));
+    expect(container.querySelector('.filter-editor')).to.not.be.ok;
   });
 
   it('edits a filter directly from the summary editor', () => {
@@ -192,7 +192,7 @@ describe('FlightListFilterSummary component', () => {
       columnFilters: { siteName: [ 'Alpha' ] }
     });
 
-    fireEvent.click(container.querySelector('.flight-filter-chip-main'));
+    fireEvent.click(container.querySelector('.filter-chip-main'));
 
     const beta = Array.from(container.querySelectorAll('.filter-option'))
       .find(option => option.textContent.trim() === 'Beta');
@@ -206,7 +206,7 @@ describe('FlightListFilterSummary component', () => {
       columnFilters: { siteName: [ 'Alpha' ] }
     });
 
-    fireEvent.click(container.querySelector('.flight-filter-chip-remove'));
+    fireEvent.click(container.querySelector('.filter-chip-remove'));
 
     expect(onChange).to.have.been.calledWith('siteName', 'All');
   });
@@ -219,7 +219,7 @@ describe('FlightListFilterSummary component', () => {
       }
     });
 
-    fireEvent.click(container.querySelector('.flight-filter-summary-clear'));
+    fireEvent.click(container.querySelector('.filter-summary-clear'));
 
     expect(onChange).to.have.been.calledWith('siteName', 'All');
     expect(onChange).to.have.been.calledWith('formattedCircleCount', 'All');
@@ -267,7 +267,7 @@ describe('FlightListFilterSummary component', () => {
   it('stores the collapsed state under the configured uiStateKey', () => {
     renderSummary({ uiStateKey: 'siteListFilterCollapsed' });
 
-    fireEvent.click(document.querySelector('.flight-filter-summary-toggle'));
+    fireEvent.click(document.querySelector('.filter-summary-toggle'));
 
     expect(uiStateService.getSetting('siteListFilterCollapsed')).to.equal(true);
     expect(uiStateService.getSetting('flightListFilterCollapsed', false)).to.equal(false);
@@ -288,11 +288,11 @@ describe('FlightListFilterSummary component', () => {
       columnFilters: { notesText: 'cloud street' }
     });
 
-    const chip = container.querySelector('.flight-filter-chip');
+    const chip = container.querySelector('.filter-chip');
     expect(chip.textContent).to.contain('Full notes');
     expect(chip.textContent).to.contain('cloud street');
 
-    fireEvent.click(chip.querySelector('.flight-filter-chip-main'));
+    fireEvent.click(chip.querySelector('.filter-chip-main'));
 
     const input = container.querySelector('.column-filter-inline .filter-text-input');
     expect(input.value).to.equal('cloud street');
