@@ -8,6 +8,12 @@ import {
   getBucketKey,
   getSeriesStats
 } from '../../utils/stats-aggregation';
+import {
+  dateToNum,
+  filterStatsFlights,
+  getMonthsInDateRange,
+  resolveStatsDateFilter
+} from '../../utils/stats-filters';
 
 
 export const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -99,6 +105,29 @@ export function formatStatsAxisValue(metric, value) {
  * @param {object} scope - { siteSeriesId, year, month }
  * @returns {object}
  */
+export function aggregateScopedFlights(data, flights) {
+  const aggregation = aggregateFlightsStats(flights);
+  const years = [];
+  const seenYears = {};
+  flights.forEach(flight => {
+    if (!seenYears[flight.year]) {
+      seenYears[flight.year] = true;
+      years.push(flight.year);
+    }
+  });
+  years.sort((a, b) => a - b);
+
+  return {
+    years,
+    sites: data && data.sites ? data.sites : [],
+    gliders: data && data.gliders ? data.gliders : [],
+    totals: aggregation.totals,
+    buckets: aggregation.buckets,
+    flights
+  };
+}
+
+
 export function buildScopedStatsData(data, scope = {}) {
   if (!data) {
     return null;
@@ -122,35 +151,52 @@ export function buildScopedStatsData(data, scope = {}) {
     return true;
   });
 
-  const aggregation = aggregateFlightsStats(flights);
-  const years = [];
-  const seenYears = {};
-  flights.forEach(flight => {
-    if (!seenYears[flight.year]) {
-      seenYears[flight.year] = true;
-      years.push(flight.year);
-    }
-  });
-  years.sort((a, b) => a - b);
-
-  return {
-    years,
-    sites: data.sites || [],
-    gliders: data.gliders || [],
-    totals: aggregation.totals,
-    buckets: aggregation.buckets,
-    flights
-  };
+  return aggregateScopedFlights(data, flights);
 }
 
 
 /**
  * Builds the shared data scopes used by all panes for a render.
+ * Global filter bar values are applied first, then time/site drill-down.
  * @param {object} baseData
- * @param {object} state - selectedSiteId, selectedYear, selectedMonth
+ * @param {object} state - filters, selectedSiteId, selectedYear, selectedMonth
+ * @param {Date} [now]
  * @returns {object}
  */
-export function createStatsChartContext(baseData, state = {}) {
+export function createStatsChartContext(baseData, state = {}, now = new Date()) {
+  const filters = state.filters || {};
+  const filteredFlights = filterStatsFlights(baseData ? baseData.flights : [], filters, now);
+  const filteredData = aggregateScopedFlights(baseData, filteredFlights);
+
+  let dateRange = resolveStatsDateFilter(filters.formattedDate, now);
+  if (dateRange) {
+    const today = dateToNum(now);
+    let minFlightDate = null;
+    let maxFlightDate = null;
+    filteredFlights.forEach(flight => {
+      if (minFlightDate === null || flight.dateNum < minFlightDate) {
+        minFlightDate = flight.dateNum;
+      }
+      if (maxFlightDate === null || flight.dateNum > maxFlightDate) {
+        maxFlightDate = flight.dateNum;
+      }
+    });
+    let from = dateRange.from !== null && dateRange.from !== undefined ? dateRange.from : null;
+    let to = dateRange.to !== null && dateRange.to !== undefined ? dateRange.to : null;
+    if (from === null) {
+      from = minFlightDate !== null ? minFlightDate : today;
+    }
+    if (to === null) {
+      to = maxFlightDate !== null ? maxFlightDate : today;
+    }
+    if (from !== null && to !== null && from > to) {
+      const swap = from;
+      from = to;
+      to = swap;
+    }
+    dateRange = { from, to };
+  }
+
   const selectedYear = state.selectedYear !== null && state.selectedYear !== undefined
     ? Number(state.selectedYear)
     : null;
@@ -163,18 +209,43 @@ export function createStatsChartContext(baseData, state = {}) {
 
   return {
     baseData,
+    filteredData,
+    filters,
+    dateRange,
     selectedSiteId,
     siteSeriesId,
     selectedYear,
     selectedMonth: state.selectedMonth || null,
     selectedMonthNumber: monthNumber,
-    timeData: buildScopedStatsData(baseData, { year: selectedYear, month: monthNumber }),
-    scopedData: buildScopedStatsData(baseData, {
+    timeData: buildScopedStatsData(filteredData, { year: selectedYear, month: monthNumber }),
+    scopedData: buildScopedStatsData(filteredData, {
       siteSeriesId,
       year: selectedYear,
       month: monthNumber
     })
   };
+}
+
+
+/**
+ * Parses a "Jan 2026" category label back into year and month info.
+ * @param {*} label
+ * @returns {{year: number, monthShort: string, monthNumber: number}|null}
+ */
+export function parseMonthYearLabel(label) {
+  if (typeof label !== 'string') {
+    return null;
+  }
+  const parts = label.split(' ');
+  if (parts.length !== 2) {
+    return null;
+  }
+  const monthIndex = Util.shortMonthNames.indexOf(parts[0]);
+  const year = Number(parts[1]);
+  if (monthIndex < 0 || !isFinite(year)) {
+    return null;
+  }
+  return { year, monthShort: parts[0], monthNumber: monthIndex + 1 };
 }
 
 
@@ -198,6 +269,13 @@ export function getTimeCategories(baseData, state = {}) {
   if (selectedYear) {
     const categories = Util.shortMonthNames.slice();
     const keys = categories.map((month, index) => `${selectedYear}-${pad2(index + 1)}`);
+    return { bucketType: 'month', categories, keys, canSelect: true };
+  }
+
+  if (state.dateRange && state.dateRange.from && state.dateRange.to) {
+    const months = getMonthsInDateRange(state.dateRange);
+    const categories = months.map(({ year, month }) => `${Util.shortMonthNames[month - 1]} ${year}`);
+    const keys = months.map(({ year, month }) => `${year}-${pad2(month)}`);
     return { bucketType: 'month', categories, keys, canSelect: true };
   }
 
@@ -394,20 +472,21 @@ export function buildStatsPaneData(pane, context) {
     return buildPiePaneData(pane, context.timeData, context);
   }
 
+  const categoryData = context.filteredData || context.baseData;
+  const categoryState = {
+    selectedYear: context.selectedYear,
+    selectedMonth: context.selectedMonth,
+    dateRange: context.dateRange
+  };
+
   if (pane.chartType === 'bubble') {
-    const categoryInfo = getTimeCategories(context.baseData, {
-      selectedYear: context.selectedYear,
-      selectedMonth: context.selectedMonth
-    });
+    const categoryInfo = getTimeCategories(categoryData, categoryState);
     return buildBubblePaneData(pane, context, categoryInfo);
   }
 
   const categoryInfo = pane.groupBy
     ? getGroupedCategories(pane.groupBy)
-    : getTimeCategories(context.baseData, {
-      selectedYear: context.selectedYear,
-      selectedMonth: context.selectedMonth
-    });
+    : getTimeCategories(categoryData, categoryState);
 
   return buildSeriesPaneData(pane, context, categoryInfo);
 }

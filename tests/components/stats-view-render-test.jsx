@@ -3,11 +3,9 @@ import React from 'react';
 import { cleanup, render } from '@testing-library/react';
 import { expect } from 'chai';
 import Sinon from 'sinon';
-import BuddyModel from '../../src/models/buddy';
 import chartService from '../../src/services/chart-service';
 import dataService from '../../src/services/data-service';
 import PilotModel from '../../src/models/pilot';
-import SiteModel from '../../src/models/site';
 import StatsView from '../../src/components/stats-views/stats-view';
 import { aggregateFlightsStats } from '../../src/utils/stats-aggregation';
 
@@ -29,8 +27,6 @@ describe('StatsView render', () => {
       pilot: { id: 100, userName: 'Pilot', altitudeUnit: 'meters', distanceUnit: 'kilometers' }
     });
     Sinon.stub(PilotModel, 'getEmailVerificationNoticeStatus').returns(false);
-    Sinon.stub(BuddyModel, 'getListOutput').returns({ accepted: [] });
-    Sinon.stub(SiteModel, 'getSiteValueTextList').returns([]);
 
     const flight = {
       id: 1,
@@ -48,6 +44,7 @@ describe('StatsView render', () => {
       gliderName: 'Wing',
       gliderSeriesId: '5',
       pilotId: 100,
+      pilotName: 'Pilot',
       metrics: { flightCount: 1, airtime: 60, maxAltitude: 1000, altitudeAboveLaunch: 500, altitudeGain: 300, xcDistance: 10, thermalGainAvg: 100, thermalGainMax: 200, towClimb: 150, towTime: 30, circleCount: 2, thermalEventCount: 1 }
     };
     const aggregation = aggregateFlightsStats([ flight ]);
@@ -63,5 +60,6 @@ describe('StatsView render', () => {
     const { container } = render(<StatsView/>);
     expect(container.querySelectorAll('.stats-pane')).to.have.lengthOf(8);
     expect(container.querySelectorAll('.stats-grid-layout')).to.have.lengthOf(1);
+    expect(container.querySelectorAll('.stats-filter-chip')).to.have.lengthOf(4);
   });
 });

@@ -1,0 +1,21 @@
+@import (reference) '../constants';
+
+.stats-filter-bar.filter-summary {
+  margin: 8px 12px 0;
+}
+
+.stats-filter-chip.x-inactive {
+  border-color: @light-base;
+
+  .filter-chip-value {
+    color: @dark-base;
+    font-weight: normal;
+    opacity: 0.7;
+  }
+}
+
+@media (max-width: (@medium-viewport - 1)) {
+  .stats-filter-bar.filter-summary {
+    margin: 8px 8px 0;
+  }
+}

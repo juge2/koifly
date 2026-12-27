@@ -3,10 +3,8 @@ import Altitude from '../../utils/altitude';
 import AppLink from '../common/app-link';
 import BubbleChart from '../common/charts/buble-chart';
 import Button from '../common/buttons/button';
-import BuddyModel from '../../models/buddy';
 import chartService from '../../services/chart-service';
 import dataService from '../../services/data-service';
-import DropdownInput from '../common/inputs/dropdown-input';
 import EmptyList from '../common/empty-list';
 import ErrorBox from '../common/notice/error-box';
 import FlightModel from '../../models/flight';
@@ -18,8 +16,7 @@ import pubSub from '../../utils/pubsub';
 import Section from '../common/section/section';
 import SectionLoader from '../common/section/section-loader';
 import SectionRow from '../common/section/section-row';
-import SectionTitle from '../common/section/section-title';
-import SiteModel from '../../models/site';
+import StatsFilterBar from './stats-filter-bar';
 import StatsGrid from './stats-grid';
 import statsViewStore from './stats-view-store';
 import uiStateService from '../../services/ui-state-service';
@@ -29,9 +26,11 @@ import {
   buildStatsPaneData,
   createStatsChartContext,
   formatStatsAxisValue,
-  formatStatsValue
+  formatStatsValue,
+  parseMonthYearLabel
 } from './stats-pane-data';
 import { normalizeStatsLayout } from './stats-layout';
+import { isActiveStatsFilter, normalizeStatsFilters } from '../../utils/stats-filters';
 
 require('./stats-view.less');
 
@@ -47,15 +46,15 @@ export default class StatsView extends React.Component {
       selectedSiteId: statsViewStore.selectedSiteId,
       selectedYear: statsViewStore.selectedYear,
       selectedMonth: statsViewStore.selectedMonth,
-      selectedPilotId: statsViewStore.selectedPilotId,
+      filters: normalizeStatsFilters(uiStateService.getSetting('statsFilters', {})),
       layout: normalizeStatsLayout(uiStateService.getSetting('statsPaneLayout', null))
     };
 
     this.paneCharts = {};
     this.paneChartRefs = {};
     this.handleDataStoreModified = this.handleDataStoreModified.bind(this);
+    this.handleFilterChange = this.handleFilterChange.bind(this);
     this.handleSiteSelect = this.handleSiteSelect.bind(this);
-    this.handlePilotSelect = this.handlePilotSelect.bind(this);
     this.handleTimeRangeSelect = this.handleTimeRangeSelect.bind(this);
     this.handleUnzoom = this.handleUnzoom.bind(this);
     this.handleBubbleClick = this.handleBubbleClick.bind(this);
@@ -77,13 +76,12 @@ export default class StatsView extends React.Component {
       selectedFlightIds: statsViewStore.selectedFlightIds,
       selectedSiteId: statsViewStore.selectedSiteId,
       selectedYear: statsViewStore.selectedYear,
-      selectedMonth: statsViewStore.selectedMonth,
-      selectedPilotId: statsViewStore.selectedPilotId
+      selectedMonth: statsViewStore.selectedMonth
     });
   }
 
   handleDataStoreModified() {
-    const statsData = chartService.getStatsData({ pilotId: this.state.selectedPilotId });
+    const statsData = chartService.getStatsData();
     if (!statsData) {
       return;
     }
@@ -102,24 +100,42 @@ export default class StatsView extends React.Component {
     });
   }
 
+  handleFilterChange(columnKey, filterValue) {
+    this.setState(prev => {
+      const currentFilters = prev.filters || {};
+      const nextFilters = Object.assign({}, currentFilters);
+      if (isActiveStatsFilter(filterValue)) {
+        nextFilters[columnKey] = filterValue;
+      } else {
+        delete nextFilters[columnKey];
+      }
+      uiStateService.setSetting('statsFilters', nextFilters);
+      return { filters: nextFilters };
+    });
+
+    if (columnKey === 'formattedDate' && (this.state.selectedYear || this.state.selectedMonth)) {
+      statsViewStore.updateState({ selectedYear: null, selectedMonth: null, selectedFlightIds: [] });
+    } else if (this.state.selectedFlightIds.length) {
+      statsViewStore.updateState({ selectedFlightIds: [] });
+    }
+  }
+
   handleSiteSelect(siteId) {
     const selectedSiteId = (this.state.selectedSiteId === siteId) ? null : siteId;
     statsViewStore.updateState({ selectedSiteId, selectedFlightIds: [] });
   }
 
-  handlePilotSelect(pilotId) {
-    const selectedPilotId = pilotId || null;
-    statsViewStore.updateState({ selectedPilotId, selectedSiteId: null, selectedFlightIds: [] });
-    const statsData = chartService.getStatsData({ pilotId: selectedPilotId });
-    if (statsData && statsData.error) {
-      this.setState({ loadingError: statsData.error, isLoading: false });
-      return;
-    }
-    this.setState({ statsData, loadingError: null, isLoading: false });
-  }
-
   handleTimeRangeSelect(timeRange) {
     if (!this.state.selectedYear) {
+      const parsedMonth = parseMonthYearLabel(timeRange);
+      if (parsedMonth) {
+        statsViewStore.updateState({
+          selectedYear: parsedMonth.year,
+          selectedMonth: parsedMonth.monthShort,
+          selectedFlightIds: []
+        });
+        return;
+      }
       statsViewStore.updateState({ selectedYear: timeRange, selectedFlightIds: [] });
     } else if (!this.state.selectedMonth) {
       statsViewStore.updateState({ selectedMonth: timeRange, selectedFlightIds: [] });
@@ -140,7 +156,15 @@ export default class StatsView extends React.Component {
 
   handleUnzoom() {
     if (this.state.selectedMonth) {
-      this.handleMonthSelect(null);
+      if (isActiveStatsFilter((this.state.filters || {}).formattedDate)) {
+        statsViewStore.updateState({
+          selectedYear: null,
+          selectedMonth: null,
+          selectedFlightIds: []
+        });
+      } else {
+        this.handleMonthSelect(null);
+      }
     } else if (this.state.selectedYear) {
       this.handleYearSelect(null);
     }
@@ -178,27 +202,9 @@ export default class StatsView extends React.Component {
     return this.paneChartRefs[paneId];
   }
 
-  getPilotOptions() {
-    const buddyList = BuddyModel.getListOutput();
-    const accepted = (buddyList && buddyList.accepted) || [];
-    if (!accepted.length) {
-      return null;
-    }
-
-    const currentPilot = dataService.store.pilot;
-    const currentPilotName = currentPilot && (currentPilot.userName || currentPilot.email);
-    const options = currentPilot && currentPilotName
-      ? [ { value: currentPilot.id, text: currentPilotName } ]
-      : [];
-
-    accepted.forEach(buddy => {
-      options.push({
-        value: buddy.otherPilot.id,
-        text: buddy.otherPilot.userName || buddy.otherPilot.email
-      });
-    });
-
-    return options;
+  getCurrentPilotName() {
+    const pilot = dataService.store && dataService.store.pilot;
+    return pilot && (pilot.userName || pilot.email) || null;
   }
 
   renderSimpleLayout(children) {
@@ -297,10 +303,6 @@ export default class StatsView extends React.Component {
     }
 
     const chartContext = createStatsChartContext(statsData, this.state);
-    const siteOptions = SiteModel.getSiteValueTextList();
-    const pilotOptions = this.getPilotOptions();
-    const yearOptions = statsData.years.map(year => ({ value: year, text: year }));
-    const monthOptions = Util.shortMonthNames.map(month => ({ value: month, text: month }));
     const bubbleFlights = this.state.selectedFlightIds
       .map(flightId => FlightModel.getItemOutput(flightId))
       .filter(flight => !!flight && !flight.error);
@@ -311,58 +313,13 @@ export default class StatsView extends React.Component {
         <NavigationMenu currentView='stats'/>
 
         <Section>
-          <SectionTitle>
-            Stats filters:
-          </SectionTitle>
-
-          <SectionRow>
-            <DropdownInput
-              selectedValue={this.state.selectedSiteId}
-              options={siteOptions}
-              labelText='Selected site:'
-              emptyText='All sites'
-              onChangeFunc={(inputName, inputValue) => {
-                this.handleSiteSelect(inputValue ? Number(inputValue) : inputValue);
-              }}
-            />
-          </SectionRow>
-
-          {!!pilotOptions && (
-            <SectionRow>
-              <DropdownInput
-                selectedValue={this.state.selectedPilotId}
-                options={pilotOptions}
-                labelText='Selected pilot:'
-                emptyText='All pilots'
-                onChangeFunc={(inputName, inputValue) => {
-                  this.handlePilotSelect(inputValue ? Number(inputValue) : null);
-                }}
-              />
-            </SectionRow>
-          )}
-
-          <SectionRow>
-            <DropdownInput
-              selectedValue={this.state.selectedYear}
-              options={yearOptions}
-              labelText='Selected year:'
-              emptyText='All time'
-              onChangeFunc={(inputName, inputValue) => {
-                this.handleYearSelect(inputValue ? Number(inputValue) : null);
-              }}
-            />
-          </SectionRow>
-
-          <SectionRow isLast={true}>
-            <DropdownInput
-              selectedValue={this.state.selectedMonth}
-              options={monthOptions}
-              labelText='Selected month:'
-              emptyText='All time'
-              noSort={true}
-              onChangeFunc={(inputName, inputValue) => this.handleMonthSelect(inputValue)}
-            />
-          </SectionRow>
+          <StatsFilterBar
+            filters={this.state.filters}
+            rows={statsData.flights || []}
+            currentPilotName={this.getCurrentPilotName()}
+            onChange={this.handleFilterChange}
+            uiStateKey='statsFilterCollapsed'
+          />
 
           <SectionRow>
             <div className='stats-view__description'>

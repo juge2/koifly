@@ -8,7 +8,8 @@ import {
   formatStatsAxisValue,
   formatStatsValue,
   getGroupedCategories,
-  getTimeCategories
+  getTimeCategories,
+  parseMonthYearLabel
 } from '../../src/components/stats-views/stats-pane-data';
 import { aggregateFlightsStats } from '../../src/utils/stats-aggregation';
 
@@ -192,6 +193,77 @@ describe('stats pane categories and scopes', () => {
 
     const leapDays = getTimeCategories(baseData, { selectedYear: 2024, selectedMonth: 'Feb' });
     expect(leapDays.categories).to.have.lengthOf(29);
+  });
+
+
+  it('uses month buckets across a date range and parses their labels', () => {
+    const baseData = makeData([
+      makeFlight({ year: 2026, month: 2 }),
+      makeFlight({ year: 2026, month: 4 })
+    ]);
+
+    const categories = getTimeCategories(baseData, {
+      dateRange: { from: 20260115, to: 20260403 }
+    });
+    expect(categories.bucketType).to.equal('month');
+    expect(categories.categories).to.deep.equal(['Jan 2026', 'Feb 2026', 'Mar 2026', 'Apr 2026']);
+    expect(categories.keys).to.deep.equal(['2026-01', '2026-02', '2026-03', '2026-04']);
+    expect(categories.canSelect).to.equal(true);
+
+    expect(parseMonthYearLabel('Mar 2026')).to.deep.equal({
+      year: 2026,
+      monthShort: 'Mar',
+      monthNumber: 3
+    });
+    expect(parseMonthYearLabel('Mar')).to.equal(null);
+    expect(parseMonthYearLabel(2026)).to.equal(null);
+    expect(parseMonthYearLabel('Foo 2026')).to.equal(null);
+  });
+
+  it('applies the global filter bar values to every chart scope', () => {
+    const data = makeData([
+      makeFlight({ id: 1, year: 2026, month: 2, siteId: 10, gliderId: 5, metrics: { airtime: 60 } }),
+      makeFlight({ id: 2, year: 2026, month: 3, siteId: 11, gliderId: 5, metrics: { airtime: 30 } }),
+      makeFlight({ id: 3, year: 2026, month: 3, siteId: 10, gliderId: 5, metrics: { airtime: 45 } }),
+      makeFlight({ id: 4, year: 2025, month: 3, siteId: 10, gliderId: 5, metrics: { airtime: 20 } })
+    ]);
+    data.flights[0].pilotName = 'Pilot';
+    data.flights[1].pilotName = 'Buddy';
+    data.flights[2].pilotName = 'Pilot';
+    data.flights[3].pilotName = 'Pilot';
+    data.flights[0].gliderName = 'Wing';
+    data.flights[1].gliderName = 'Wing';
+    data.flights[2].gliderName = 'Wing';
+    data.flights[3].gliderName = 'Wing';
+    data.flights[0].siteName = 'Alpha';
+    data.flights[1].siteName = 'Beta';
+    data.flights[2].siteName = 'Alpha';
+    data.flights[3].siteName = 'Alpha';
+
+    const now = new Date(2026, 11, 27);
+    const context = createStatsChartContext(data, {
+      filters: {
+        siteName: [ 'Alpha' ],
+        pilotName: [ 'Pilot' ],
+        gliderName: [ 'Wing' ],
+        formattedDate: { shortcut: 'thisYearSoFar' }
+      }
+    }, now);
+
+    expect(context.filteredData.flights.map(flight => flight.id)).to.deep.equal([1, 3]);
+    expect(context.filteredData.totals.all.airtime.sum).to.equal(105);
+    expect(context.dateRange).to.deep.equal({ from: 20260101, to: 20261227 });
+    expect(context.timeData.flights.map(flight => flight.id)).to.deep.equal([1, 3]);
+    expect(context.scopedData.totals.all.flightCount.sum).to.equal(2);
+
+    const series = buildStatsPaneData(TIME_PANE, context);
+    expect(series.categories).to.deep.equal([
+      'Jan 2026', 'Feb 2026', 'Mar 2026', 'Apr 2026', 'May 2026', 'Jun 2026',
+      'Jul 2026', 'Aug 2026', 'Sep 2026', 'Oct 2026', 'Nov 2026', 'Dec 2026'
+    ]);
+    expect(series.chartData.find(item => item.id === '10').data[1]).to.equal(1);
+    expect(series.chartData.find(item => item.id === '10').data[2]).to.equal(1);
+    expect(series.chartData.find(item => item.id === '11').data[2]).to.equal(0);
   });
 
   it('builds fixed hour and weekday categories', () => {
