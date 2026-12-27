@@ -676,10 +676,7 @@ export class CesiumMap {
     this.computeCourse();
     this.glider = this.createArrow(points);
     this.updateArrow(0);
-
-    if (this.showFullTrack) {
-      this.applyTrackProgress(this.positions.length - 1);
-    }
+    this.applyTrackProgress(this.getTrackProgressIndex());
 
     this.fitTrack();
     this.startMeshRefresh();
@@ -763,15 +760,14 @@ export class CesiumMap {
       run.renderedCount = -1;
     });
 
-    const index = this.showFullTrack
-      ? positions.length - 1
-      : this.findPointIndex(this.getElapsedSeconds());
+    const elapsedIndex = this.findPointIndex(this.getElapsedSeconds());
+    const progressIndex = this.getTrackProgressIndex(elapsedIndex);
     this.progressIndex = -1;
-    this.applyTrackProgress(index);
+    this.applyTrackProgress(progressIndex);
 
     this.rebuildPositionProperty();
     this.computeCourse();
-    this.updateArrow(index);
+    this.updateArrow(elapsedIndex);
     this.renderNoteEntities();
   }
 
@@ -942,6 +938,21 @@ export class CesiumMap {
   }
 
   /**
+   * Before replay starts, the whole track stays visible. During replay the
+   * full-track setting can also keep it visible regardless of elapsed time.
+   * @param {number} [elapsedIndex]
+   * @returns {number}
+   */
+  getTrackProgressIndex(elapsedIndex) {
+    if (this.showFullTrack || !this.isDrawing) {
+      return this.positions.length - 1;
+    }
+    return elapsedIndex !== undefined
+      ? elapsedIndex
+      : this.findPointIndex(this.getElapsedSeconds());
+  }
+
+  /**
    * Reveals the track up to the given point index, hiding the rest.
    * @param {number} index
    */
@@ -975,15 +986,7 @@ export class CesiumMap {
       return;
     }
 
-    if (this.showFullTrack) {
-      this.applyTrackProgress(this.positions.length - 1);
-      return;
-    }
-
-    const elapsedSeconds = this.clockStartTime
-      ? this.Cesium.JulianDate.secondsDifference(this.viewer.clock.currentTime, this.clockStartTime)
-      : 0;
-    this.applyTrackProgress(this.findPointIndex(elapsedSeconds));
+    this.applyTrackProgress(this.getTrackProgressIndex());
   }
 
   updateTrackProgress(index) {
