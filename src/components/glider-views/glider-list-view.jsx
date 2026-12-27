@@ -5,6 +5,7 @@ import DesktopTopGrid from '../common/grids/desktop-top-grid';
 import EmptyList from '../common/empty-list';
 import ErrorBox from '../common/notice/error-box';
 import FlightListColumnsMenu from '../flight-views/flight-list-columns-menu';
+import FlightListFilterSummary from '../flight-views/flight-list-filter-summary';
 import GliderModel from '../../models/glider';
 import MetricIcon from '../flight-views/metric-icon';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
@@ -194,7 +195,7 @@ export default class GliderListView extends React.Component {
         group: 'inspection',
         defaultSortingDirection: false,
         sortingKey: 'inspectionDue',
-        filter: { type: 'select' }
+        filter: { type: 'select', dataKey: 'inspectionDueLabel' }
       },
       {
         key: 'formattedLastInspectionDate',
@@ -277,6 +278,7 @@ export default class GliderListView extends React.Component {
         formattedBuyDate: Util.formatDate(glider.buyDate),
         buyDateNum: dateToNumber(glider.buyDate),
         formattedInspectionDue: glider.inspectionDue ? 'Due' : null,
+        inspectionDueLabel: glider.inspectionDue ? 'Due' : 'Not due',
         formattedLastInspectionDate: Util.formatDate(glider.lastInspectionDate),
         lastInspectionDateNum: dateToNumber(glider.lastInspectionDate),
         formattedNextInspectionDate: Util.formatDate(glider.nextInspectionDate),
@@ -343,6 +345,25 @@ export default class GliderListView extends React.Component {
     );
   }
 
+  renderFilterSummary() {
+    if (!this.state.items || this.state.items.length === 0) {
+      return null;
+    }
+
+    const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
+
+    return (
+      <FlightListFilterSummary
+        columns={this.getOrderedColumns()}
+        columnFilters={this.state.columnFilters}
+        rows={this.getRows()}
+        currentPilotName={currentPilotName}
+        onChange={this.handleColumnFilterChange}
+        uiStateKey='gliderListFilterCollapsed'
+      />
+    );
+  }
+
   renderTable() {
     const columns = this.getOrderedColumns();
     const rows = this.getRows();
@@ -388,6 +409,7 @@ export default class GliderListView extends React.Component {
           <div className='flight-count-row'>
             {this.renderColumnsMenu()}
           </div>
+          {this.renderFilterSummary()}
           {content}
           {this.renderLoader()}
         </Section>

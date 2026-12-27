@@ -234,6 +234,43 @@ describe('FlightListFilterSummary component', () => {
     expect(formatFilterValue(columns[5], '  cloud street  ')).to.equal('cloud street');
   });
 
+  it('formats site and glider range values with their units', () => {
+    const airtimeColumn = {
+      key: 'formattedAirtime',
+      label: 'Airtime',
+      sortingKey: 'trueAirtime',
+      filter: { type: 'range' }
+    };
+    const sinceInspectionColumn = {
+      key: 'formattedAirtimeSinceInspection',
+      label: 'Airtime since inspection',
+      sortingKey: 'airtimeSinceInspection',
+      filter: { type: 'range' }
+    };
+    const intervalColumn = {
+      key: 'formattedInspectionInterval',
+      label: 'Inspection interval',
+      sortingKey: 'inspectionIntervalMonths',
+      filter: { type: 'range' }
+    };
+
+    expect(formatFilterValue(airtimeColumn, { from: '90', to: '' }))
+      .to.equal('≥ 1 h 30 min');
+    expect(formatFilterValue(sinceInspectionColumn, { from: '', to: '45' }))
+      .to.equal('≤ 45 min');
+    expect(formatFilterValue(intervalColumn, { from: '24', to: '' }))
+      .to.equal('≥ 24 months');
+  });
+
+  it('stores the collapsed state under the configured uiStateKey', () => {
+    renderSummary({ uiStateKey: 'siteListFilterCollapsed' });
+
+    fireEvent.click(document.querySelector('.flight-filter-summary-toggle'));
+
+    expect(uiStateService.getSetting('siteListFilterCollapsed')).to.equal(true);
+    expect(uiStateService.getSetting('flightListFilterCollapsed', false)).to.equal(false);
+  });
+
   it('detects active filter values', () => {
     expect(isFilterActive('All')).to.be.false;
     expect(isFilterActive('   ')).to.be.false;

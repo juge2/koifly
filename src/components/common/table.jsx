@@ -25,7 +25,7 @@ export function getFilteredRows(rows, columns, columnFilters) {
     if (!column || !column.filter) return;
 
     if (column.filter.type === 'select') {
-      const dataKey = column.sortingKey || column.key;
+      const dataKey = column.filter.dataKey || column.sortingKey || column.key;
       const selected = Array.isArray(filterValue) ? filterValue : [ filterValue ];
       filtered = filtered.filter(row => selected.includes(String(row[dataKey])));
     } else if (column.filter.type === 'tags') {
@@ -48,9 +48,11 @@ export function getFilteredRows(rows, columns, columnFilters) {
       const dataKey = column.sortingKey || column.key;
       filtered = filtered.filter(row => {
         const rawValue = row[dataKey];
-        if (rawValue === null || rawValue === undefined || rawValue === '') return true;
+        // An active range filter should only match numeric values in range.
+        // Missing values (such as tow metrics on non-tow flights) must not pass.
+        if (rawValue === null || rawValue === undefined || rawValue === '') return false;
         const val = Number(rawValue);
-        if (isNaN(val)) return true;
+        if (isNaN(val)) return false;
         if (filterValue.from !== '' && val < Number(filterValue.from)) return false;
         if (filterValue.to !== '' && val > Number(filterValue.to)) return false;
         return true;

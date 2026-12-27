@@ -34,7 +34,11 @@ const RANGE_FORMATTERS = {
   xcDistance: value => Distance.formatDistance(value),
   groundDistance: value => Distance.formatDistance(value),
   averageGroundSpeed: value => Distance.formatSpeed(value),
-  mediaSize: value => formatByteSize(value)
+  mediaSize: value => formatByteSize(value),
+  launchAltitude: formatAltitude,
+  trueAirtime: value => Util.formatTime(value),
+  airtimeSinceInspection: value => Util.formatTime(value),
+  inspectionIntervalMonths: value => `${value} months`
 };
 
 
@@ -134,8 +138,9 @@ export default class FlightListFilterSummary extends React.Component {
   constructor(props) {
     super(props);
 
+    const collapsedSetting = props.uiStateKey || 'flightListFilterCollapsed';
     const collapsed = Boolean(
-      uiStateService.getSetting('flightListFilterCollapsed', false)
+      uiStateService.getSetting(collapsedSetting, false)
     );
 
     this.state = { editingKey: null, collapsed };
@@ -156,7 +161,8 @@ export default class FlightListFilterSummary extends React.Component {
   handleToggleCollapsed() {
     this.setState(prev => {
       const collapsed = !prev.collapsed;
-      uiStateService.setSetting('flightListFilterCollapsed', collapsed);
+      const collapsedSetting = this.props.uiStateKey || 'flightListFilterCollapsed';
+      uiStateService.setSetting(collapsedSetting, collapsed);
       return { collapsed, editingKey: null };
     });
   }
@@ -342,5 +348,6 @@ FlightListFilterSummary.propTypes = {
   columnFilters: object,
   rows: arrayOf(object).isRequired,
   currentPilotName: string,
-  onChange: func.isRequired
+  onChange: func.isRequired,
+  uiStateKey: string
 };

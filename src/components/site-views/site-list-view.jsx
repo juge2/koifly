@@ -6,6 +6,7 @@ import DesktopTopGrid from '../common/grids/desktop-top-grid';
 import EmptyList from '../common/empty-list';
 import ErrorBox from '../common/notice/error-box';
 import FlightListColumnsMenu from '../flight-views/flight-list-columns-menu';
+import FlightListFilterSummary from '../flight-views/flight-list-filter-summary';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
 import navigationService from '../../services/navigation-service';
@@ -251,6 +252,25 @@ export default class SiteListView extends React.Component {
     );
   }
 
+  renderFilterSummary() {
+    if (!this.state.items || this.state.items.length === 0) {
+      return null;
+    }
+
+    const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
+
+    return (
+      <FlightListFilterSummary
+        columns={this.getOrderedColumns()}
+        columnFilters={this.state.columnFilters}
+        rows={this.getRows()}
+        currentPilotName={currentPilotName}
+        onChange={this.handleColumnFilterChange}
+        uiStateKey='siteListFilterCollapsed'
+      />
+    );
+  }
+
   renderTable() {
     const columns = this.getOrderedColumns();
     const rows = this.getRows();
@@ -299,6 +319,7 @@ export default class SiteListView extends React.Component {
           <div className='flight-count-row'>
             {this.renderColumnsMenu()}
           </div>
+          {this.renderFilterSummary()}
           {content}
           {this.renderLoader()}
         </Section>

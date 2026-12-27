@@ -233,7 +233,7 @@ export default class ColumnFilter extends React.Component {
 
   getSelectOptions() {
     const { column, rows, currentPilotName } = this.props;
-    const dataKey = column.sortingKey || column.key;
+    const dataKey = column.filter.dataKey || column.sortingKey || column.key;
     const seen = {};
     const values = [];
 
