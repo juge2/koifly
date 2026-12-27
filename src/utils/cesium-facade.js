@@ -15,12 +15,17 @@ const ARROW_ICON = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(ARRO
 const COLOR_BUCKETS = 64;
 const MIN_COLOR_RUN_LENGTH = 3;
 const HEADING_LOOKAHEAD_POINTS = 5;
-// Cesium ion asset 3: Bing Maps Aerial with Labels.
-const ION_IMAGERY_ASSET_ID = 3;
+// Cesium ion assets: 2 = Bing Maps Aerial, 3 = Bing Maps Aerial with Labels.
+const ION_IMAGERY_AERIAL_ASSET_ID = 2;
+const ION_IMAGERY_AERIAL_LABELS_ASSET_ID = 3;
 const ESRI_WORLD_TOPO_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
+const ESRI_WORLD_HILLSHADE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}';
 const ESRI_WORLD_IMAGERY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const ESRI_WORLD_REFERENCE_OVERLAY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Reference_Overlay/MapServer/tile/{z}/{y}/{x}';
 const ESRI_TOPO_CREDIT = 'Tiles © Esri — National Geographic, HERE, Garmin, FAO, NOAA, USGS';
+const ESRI_HILLSHADE_CREDIT = 'Tiles © Esri — World Hillshade';
 const ESRI_IMAGERY_CREDIT = 'Imagery © Esri, Maxar, Earthstar Geographics';
+const ESRI_REFERENCE_CREDIT = 'Tiles © Esri — Reference overlay';
 const MAP_STYLES = ['topo', 'satellite'];
 const DEFAULT_MAP_STYLE = 'topo';
 const FOLLOW_DISTANCE = 300;
@@ -135,6 +140,8 @@ export class CesiumMap {
     this.ionToken = null;
     this.mapStyle = DEFAULT_MAP_STYLE;
     this.baseImageryLayer = null;
+    this.labelImageryLayer = null;
+    this.showMapLabels = true;
     this.imageryRequestId = 0;
     this.trackBoundingSphere = null;
     this.trackRadius = 0;
@@ -227,6 +234,7 @@ export class CesiumMap {
 
     this.ionToken = ionToken;
     this.mapStyle = options.mapStyle || DEFAULT_MAP_STYLE;
+    this.showMapLabels = options.showLabels !== false;
     this.setUpImagery(ionToken);
 
     this.polylineCollection = this.viewer.scene.primitives.add(new Cesium.PolylineCollection());
@@ -370,11 +378,12 @@ export class CesiumMap {
       const entityId = `flight-media-${point.id}`;
       const entity = this.viewer.entities.add({
         id: entityId,
-        position: Cesium.Cartesian3.fromDegrees(point.lng, point.lat, 50),
+        position: Cesium.Cartesian3.fromDegrees(point.lng, point.lat),
         billboard: {
           image: icon,
           width: 30,
           height: 30,
+          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
           disableDepthTestDistance: Number.POSITIVE_INFINITY
         }
       });
@@ -484,37 +493,73 @@ export class CesiumMap {
       layers.remove(this.baseImageryLayer, true);
       this.baseImageryLayer = null;
     }
+    if (this.labelImageryLayer) {
+      layers.remove(this.labelImageryLayer, true);
+      this.labelImageryLayer = null;
+    }
 
-    const addLayer = provider => {
+    const addLayer = (provider, isLabelLayer = false) => {
       if (!provider || requestId !== this.imageryRequestId ||
         !this.viewer || this.viewer.isDestroyed()
       ) {
         return;
       }
-      this.baseImageryLayer = layers.addImageryProvider(provider);
+      const layer = layers.addImageryProvider(provider);
+      if (isLabelLayer) {
+        this.labelImageryLayer = layer;
+      } else {
+        this.baseImageryLayer = layer;
+      }
     };
 
-    const addEsriLayer = (url, credit) => {
+    const addEsriLayer = (url, credit, isLabelLayer = false) => {
       addLayer(new Cesium.UrlTemplateImageryProvider({
         url,
         maximumLevel: 19,
         credit: new Cesium.Credit(credit)
-      }));
+      }), isLabelLayer);
+    };
+
+    const addEsriSatellite = () => {
+      addEsriLayer(ESRI_WORLD_IMAGERY_URL, ESRI_IMAGERY_CREDIT);
+      if (this.showMapLabels) {
+        addEsriLayer(ESRI_WORLD_REFERENCE_OVERLAY_URL, ESRI_REFERENCE_CREDIT, true);
+      }
     };
 
     if (nextStyle === 'satellite') {
       if (this.ionToken) {
+        const assetId = this.showMapLabels
+          ? ION_IMAGERY_AERIAL_LABELS_ASSET_ID
+          : ION_IMAGERY_AERIAL_ASSET_ID;
         // IonImageryProvider.fromAssetId is async in current Cesium versions.
-        Cesium.IonImageryProvider.fromAssetId(ION_IMAGERY_ASSET_ID)
+        Cesium.IonImageryProvider.fromAssetId(assetId)
           .then(provider => addLayer(provider))
-          .catch(() => addEsriLayer(ESRI_WORLD_IMAGERY_URL, ESRI_IMAGERY_CREDIT));
+          .catch(addEsriSatellite);
       } else {
-        addEsriLayer(ESRI_WORLD_IMAGERY_URL, ESRI_IMAGERY_CREDIT);
+        addEsriSatellite();
       }
       return;
     }
 
-    addEsriLayer(ESRI_WORLD_TOPO_URL, ESRI_TOPO_CREDIT);
+    if (this.showMapLabels) {
+      addEsriLayer(ESRI_WORLD_TOPO_URL, ESRI_TOPO_CREDIT);
+    } else {
+      addEsriLayer(ESRI_WORLD_HILLSHADE_URL, ESRI_HILLSHADE_CREDIT);
+    }
+  }
+
+  /**
+   * Switches place/road labels on or off for the active map style.
+   * @param {boolean} showLabels
+   */
+  setMapLabels(showLabels) {
+    const next = showLabels !== false;
+    if (this.showMapLabels === next) {
+      return;
+    }
+    this.showMapLabels = next;
+    this.setMapStyle(this.mapStyle);
   }
 
   /**
@@ -2309,6 +2354,7 @@ export class CesiumMap {
   destroy() {
     this.imageryRequestId++;
     this.baseImageryLayer = null;
+    this.labelImageryLayer = null;
     this.fpvEnabled = false;
     this.followEnabled = false;
     this.pendingFpvEnable = false;

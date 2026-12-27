@@ -28,6 +28,9 @@ const MAP_STYLES = [
   { value: 'satellite', text: 'Satellite' }
 ];
 
+const VIEW_REPEAT_DELAY_MS = 300;
+const VIEW_REPEAT_INTERVAL_MS = 80;
+
 
 function formatElapsedTime(seconds) {
   const total = Math.max(0, Math.floor(seconds || 0));
@@ -51,6 +54,10 @@ function getStoredFullTrack() {
   return Boolean(uiStateService.getSetting('cesiumFullTrack', false));
 }
 
+function getStoredShowLabels() {
+  return uiStateService.getSetting('cesiumMapLabels', true) !== false;
+}
+
 function isFullscreenSupported() {
   return typeof document !== 'undefined' && Boolean(
     document.fullscreenEnabled || document.webkitFullscreenEnabled
@@ -72,6 +79,7 @@ export default class CesiumFlightMap extends React.Component {
       showStats: getStatsVisibility(),
       mapStyle: getDefaultMapStyle(),
       showFullTrack: getStoredFullTrack(),
+      showLabels: getStoredShowLabels(),
       fpv: false,
       isFullscreen: false,
       elapsedSeconds: 0,
@@ -81,6 +89,8 @@ export default class CesiumFlightMap extends React.Component {
     this.mapEl = null;
     this.mapRootEl = null;
     this.map = null;
+    this.viewRepeatTimeout = null;
+    this.viewRepeatInterval = null;
     this.statsFlightPoints = null;
     this.statsSpeedValues = [];
     this.statsGroundSpeedValues = [];
@@ -96,10 +106,12 @@ export default class CesiumFlightMap extends React.Component {
     this.handleFollowChange = this.handleFollowChange.bind(this);
     this.handleToggleStats = this.handleToggleStats.bind(this);
     this.handleFullTrackToggle = this.handleFullTrackToggle.bind(this);
+    this.handleLabelsChange = this.handleLabelsChange.bind(this);
     this.handleFpvToggle = this.handleFpvToggle.bind(this);
     this.handleFpvRecenter = this.handleFpvRecenter.bind(this);
     this.handleLookButton = this.handleLookButton.bind(this);
     this.handleMoveButton = this.handleMoveButton.bind(this);
+    this.stopViewRepeat = this.stopViewRepeat.bind(this);
     this.handleRecenterView = this.handleRecenterView.bind(this);
     this.handleViewChange = this.handleViewChange.bind(this);
     this.handleMapStyleChange = this.handleMapStyleChange.bind(this);
@@ -124,7 +136,8 @@ export default class CesiumFlightMap extends React.Component {
         this.map.create(this.mapEl, {
           onTick: this.handleTick,
           onViewChange: this.handleViewChange,
-          mapStyle: this.state.mapStyle
+          mapStyle: this.state.mapStyle,
+          showLabels: this.state.showLabels
         });
         this.map.setMultiplier(this.state.multiplier);
         this.map.setFullTrack(this.state.showFullTrack);
@@ -176,6 +189,7 @@ export default class CesiumFlightMap extends React.Component {
   componentWillUnmount() {
     document.removeEventListener('fullscreenchange', this.handleFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', this.handleFullscreenChange);
+    this.stopViewRepeat();
 
     if (this.map) {
       this.map.destroy();
@@ -213,6 +227,15 @@ export default class CesiumFlightMap extends React.Component {
     }
     this.map.restart();
     this.setState({ isPlaying: true });
+  }
+
+  handleLabelsChange(event) {
+    const showLabels = event.target.checked;
+    uiStateService.setSetting('cesiumMapLabels', showLabels);
+    if (this.map) {
+      this.map.setMapLabels(showLabels);
+    }
+    this.setState({ showLabels });
   }
 
   handleMultiplierChange(event) {
@@ -424,6 +447,53 @@ export default class CesiumFlightMap extends React.Component {
     if (this.props.onMediaClick) {
       this.props.onMediaClick(mediaId);
     }
+  }
+
+  handleViewRepeatStart(event, action) {
+    if (event && event.button !== undefined && event.button !== 0) {
+      return;
+    }
+    if (event && event.preventDefault) {
+      event.preventDefault();
+    }
+    this.startViewRepeat(action);
+  }
+
+  handleViewRepeatClick(event, action) {
+    // Keyboard activation produces click events with detail 0.
+    if (event && event.detail === 0) {
+      action();
+    }
+  }
+
+  startViewRepeat(action) {
+    this.stopViewRepeat();
+    action();
+    this.viewRepeatTimeout = setTimeout(() => {
+      this.viewRepeatTimeout = null;
+      this.viewRepeatInterval = setInterval(action, VIEW_REPEAT_INTERVAL_MS);
+    }, VIEW_REPEAT_DELAY_MS);
+  }
+
+  stopViewRepeat() {
+    if (this.viewRepeatTimeout) {
+      clearTimeout(this.viewRepeatTimeout);
+      this.viewRepeatTimeout = null;
+    }
+    if (this.viewRepeatInterval) {
+      clearInterval(this.viewRepeatInterval);
+      this.viewRepeatInterval = null;
+    }
+  }
+
+  getViewRepeatHandlers(action) {
+    return {
+      onPointerDown: event => this.handleViewRepeatStart(event, action),
+      onPointerUp: this.stopViewRepeat,
+      onPointerLeave: this.stopViewRepeat,
+      onPointerCancel: this.stopViewRepeat,
+      onClick: event => this.handleViewRepeatClick(event, action)
+    };
   }
 
   updateNotes() {
@@ -664,7 +734,7 @@ export default class CesiumFlightMap extends React.Component {
             className='cesium-map-orb-arrow x-up'
             type='button'
             title='Look up (ArrowUp)'
-            onClick={() => this.handleLookButton('up')}
+            {...this.getViewRepeatHandlers(() => this.handleLookButton('up'))}
           >
             <Arrow3D/>
           </button>
@@ -672,7 +742,7 @@ export default class CesiumFlightMap extends React.Component {
             className='cesium-map-orb-arrow x-right'
             type='button'
             title='Look right (ArrowRight)'
-            onClick={() => this.handleLookButton('right')}
+            {...this.getViewRepeatHandlers(() => this.handleLookButton('right'))}
           >
             <Arrow3D/>
           </button>
@@ -680,7 +750,7 @@ export default class CesiumFlightMap extends React.Component {
             className='cesium-map-orb-arrow x-down'
             type='button'
             title='Look down (ArrowDown)'
-            onClick={() => this.handleLookButton('down')}
+            {...this.getViewRepeatHandlers(() => this.handleLookButton('down'))}
           >
             <Arrow3D/>
           </button>
@@ -688,7 +758,7 @@ export default class CesiumFlightMap extends React.Component {
             className='cesium-map-orb-arrow x-left'
             type='button'
             title='Look left (ArrowLeft)'
-            onClick={() => this.handleLookButton('left')}
+            {...this.getViewRepeatHandlers(() => this.handleLookButton('left'))}
           >
             <Arrow3D/>
           </button>
@@ -707,7 +777,7 @@ export default class CesiumFlightMap extends React.Component {
               className='cesium-map-camera-button'
               type='button'
               title='Move up (PageUp)'
-              onClick={() => this.handleMoveButton('up')}
+              {...this.getViewRepeatHandlers(() => this.handleMoveButton('up'))}
             >
               ⇧
             </button>
@@ -716,7 +786,7 @@ export default class CesiumFlightMap extends React.Component {
             className='cesium-map-camera-button'
             type='button'
             title='Move backward (−)'
-            onClick={() => this.handleMoveButton('backward')}
+            {...this.getViewRepeatHandlers(() => this.handleMoveButton('backward'))}
           >
             −
           </button>
@@ -724,7 +794,7 @@ export default class CesiumFlightMap extends React.Component {
             className='cesium-map-camera-button'
             type='button'
             title='Move forward (+)'
-            onClick={() => this.handleMoveButton('forward')}
+            {...this.getViewRepeatHandlers(() => this.handleMoveButton('forward'))}
           >
             +
           </button>
@@ -733,7 +803,7 @@ export default class CesiumFlightMap extends React.Component {
               className='cesium-map-camera-button'
               type='button'
               title='Move down (PageDown)'
-              onClick={() => this.handleMoveButton('down')}
+              {...this.getViewRepeatHandlers(() => this.handleMoveButton('down'))}
             >
               ⇩
             </button>
@@ -808,6 +878,17 @@ export default class CesiumFlightMap extends React.Component {
           ))}
         </select>
 
+        <label
+          className='cesium-map-toggle'
+          title='Show city, road and water labels on the map'
+        >
+          <input
+            type='checkbox'
+            checked={this.state.showLabels}
+            onChange={this.handleLabelsChange}
+          />
+          Labels
+        </label>
         <label
           className='cesium-map-toggle'
           title='Follow the glider in its direction of travel'
