@@ -6,6 +6,10 @@ on:
       - main
       - devel
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -14,6 +18,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -25,3 +30,17 @@ jobs:
       - run: cp src/frontend-assets-sample.js src/frontend-assets.js
       - run: npm test
       - run: npm run lint
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: cp src/secrets-sample.js src/secrets.js
+      - run: cp src/frontend-assets-sample.js src/frontend-assets.js
+      - run: npm run build
