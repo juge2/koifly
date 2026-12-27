@@ -46,12 +46,19 @@ export default class PieChart extends React.Component {
     }
   }
 
+  resize() {
+    if (this.chart) {
+      this.chart.resize();
+    }
+  }
+
   setChartRef(element) {
     this.chartEl = element;
   }
 
   buildOption() {
     const isAirtime = this.props.isAirtime;
+    const formatValueSetting = this.props.formatValue;
     const series = (this.props.chartData || []).map(chartSeries => ({
       type: 'pie',
       radius: '85%',
@@ -75,7 +82,10 @@ export default class PieChart extends React.Component {
         ...getStatsTooltipOptions(this),
         trigger: 'item',
         formatter: function(params) {
-          const value = isAirtime ? Util.formatTime(params.value) : params.value;
+          const formatValue = formatValueSetting ||
+            (isAirtime ? value => Util.formatTime(value) : value => value);
+          const rawValue = formatValue(params.value);
+          const value = rawValue === null || rawValue === undefined ? params.value : rawValue;
           return `<b>${params.name}</b><br/>${value} (${params.percent}%)`;
         }
       },
@@ -90,10 +100,7 @@ export default class PieChart extends React.Component {
   }
 
   render() {
-    const style = {
-      width: this.props.width + 'px',
-      height: this.props.width + 'px'
-    };
+    const style = { width: '100%', height: '100%' };
 
     return <div id={this.props.id} ref={this.setChartRef} style={style}/>;
   }
@@ -102,8 +109,7 @@ export default class PieChart extends React.Component {
 
 PieChart.defaultProps = {
   id: 'pieChart',
-  isAirtime: false,
-  width: 200
+  isAirtime: false
 };
 
 PieChart.propTypes = {
@@ -116,7 +122,7 @@ PieChart.propTypes = {
     })).isRequired
   })).isRequired,
   id: string, // pass it if there is several charts of the same type on the page.
+  formatValue: func,
   isAirtime: bool,
-  width: number,
   onClick: func.isRequired
 };

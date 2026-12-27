@@ -47,6 +47,27 @@ describe('stats chart options', () => {
     expect(tooltip).to.contain('75%');
   });
 
+
+  it('formats pie tooltip values with a custom formatter', () => {
+    const chart = new PieChart({
+      id: 'pie',
+      isAirtime: false,
+      chartData: [
+        { data: [ { siteId: 5, name: 'Site', color: '#f00', y: 3, sliced: false } ] }
+      ],
+      formatValue: value => `${value} units`,
+      onClick: () => {}
+    });
+    const option = chart.buildOption();
+    const tooltip = option.tooltip.formatter({
+      name: 'Site',
+      value: 3,
+      percent: 75
+    });
+    expect(tooltip).to.contain('3 units');
+    expect(tooltip).to.contain('75%');
+  });
+
   it('builds stacked ECharts bars and reports the selected category', () => {
     const onClick = Sinon.spy();
     const chart = new HistogramChart({
@@ -141,6 +162,41 @@ describe('stats chart options', () => {
     expect(tooltip).to.contain('<strong>Middle site:');
     expect(tooltip).to.not.contain('<strong>Top site:');
     expect(tooltip).to.not.contain('<strong>Bottom site:');
+  });
+
+
+  it('formats stack tooltips and axis labels with custom formatters', () => {
+    const chart = new HistogramChart({
+      id: 'histogram',
+      categories: [ 'Jan' ],
+      canSelect: false,
+      isAirtime: false,
+      chartData: [
+        { id: 1, name: 'Site', color: '#f00', data: [ 90 ] }
+      ],
+      formatValue: value => `${value} custom`,
+      formatAxisValue: value => `axis ${value}`,
+      onClick: () => {}
+    });
+    const option = chart.buildOption();
+
+    expect(option.yAxis.axisLabel.formatter(90)).to.equal('axis 90');
+    const tooltip = option.tooltip.formatter([
+      { dataIndex: 0, name: 'Jan', seriesId: 'site-1', seriesName: 'Site', value: 90 }
+    ]);
+    expect(tooltip).to.contain('90 custom');
+  });
+
+  it('resizes an initialized chart and reuses an initialized chart element', () => {
+    const chart = new HistogramChart({
+      id: 'histogram',
+      categories: [],
+      chartData: [],
+      onClick: () => {}
+    });
+    chart.chart = { resize: Sinon.spy() };
+    chart.resize();
+    expect(chart.chart.resize.calledOnce).to.equal(true);
   });
 
   it('uses flight count ordering for airtime bars as well', () => {

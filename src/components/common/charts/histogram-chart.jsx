@@ -86,6 +86,12 @@ export default class HistogramChart extends React.Component {
     this.hoveredSeriesId = null;
   }
 
+  resize() {
+    if (this.chart) {
+      this.chart.resize();
+    }
+  }
+
   scheduleTooltipScroll() {
     if (this.tooltipScrollTimer) {
       return;
@@ -110,6 +116,10 @@ export default class HistogramChart extends React.Component {
     const categories = this.props.categories || [];
     const allChartData = this.props.chartData || [];
     const isAirtime = this.props.isAirtime;
+    const formatValue = this.props.formatValue ||
+      (isAirtime ? value => Util.formatTime(value) : value => value);
+    const formatAxisValue = this.props.formatAxisValue ||
+      (isAirtime ? value => Math.round(value / 60) : value => value);
     this.categories = categories;
 
     const seriesCount = series => {
@@ -162,14 +172,14 @@ export default class HistogramChart extends React.Component {
           // ECharts lists series in stacking order (bottom first). Reverse it
           // so the bottom chart segment is the bottom tooltip row.
           const rows = positiveItems.slice().reverse().map(item => {
-            const value = isAirtime ? Util.formatTime(item.value) : item.value;
+            const value = formatValue(item.value);
             const percentage = total ? Math.round((Number(item.value) / total) * 100) : 0;
             const row = `${item.seriesName}: <b>${value}</b> (${percentage}%)`;
             const isSelected = Boolean(item.seriesId && this.seriesSelectedById[item.seriesId]);
             const isHovered = Boolean(item.seriesId && item.seriesId === this.hoveredSeriesId);
             return isSelected || isHovered ? `<strong>${row}</strong>` : row;
           }).join('<br/>');
-          const totalValue = isAirtime ? Util.formatTime(total) : total;
+          const totalValue = formatValue(total);
           this.scheduleTooltipScroll();
           return `<b>${category}</b><br/>Total: <b>${totalValue}</b><br/>${rows}`;
         }
@@ -186,7 +196,7 @@ export default class HistogramChart extends React.Component {
         min: 0,
         axisLabel: {
           formatter: function(value) {
-            return isAirtime ? Math.round(value / 60) : value;
+            return formatAxisValue(value);
           }
         },
         splitLine: { lineStyle: { color: '#eee' } }
@@ -231,7 +241,7 @@ export default class HistogramChart extends React.Component {
   }
 
   render() {
-    const style = { width: '100%', height: '200px' };
+    const style = { width: '100%', height: '100%' };
 
     return (
       <div id={this.props.id} ref={this.setChartRef} style={style}/>
@@ -254,6 +264,8 @@ HistogramChart.propTypes = {
     color: string,
     data: arrayOf(number).isRequired
   })).isRequired,
+  formatValue: func,
+  formatAxisValue: func,
   id: string, // pass it if there is several charts of the same type on the page.
   isAirtime: bool,
   onClick: func.isRequired

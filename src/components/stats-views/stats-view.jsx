@@ -20,9 +20,18 @@ import SectionLoader from '../common/section/section-loader';
 import SectionRow from '../common/section/section-row';
 import SectionTitle from '../common/section/section-title';
 import SiteModel from '../../models/site';
+import StatsGrid from './stats-grid';
 import statsViewStore from './stats-view-store';
+import uiStateService from '../../services/ui-state-service';
 import Util from '../../utils/util';
 import View from '../common/view';
+import {
+  buildStatsPaneData,
+  createStatsChartContext,
+  formatStatsAxisValue,
+  formatStatsValue
+} from './stats-pane-data';
+import { normalizeStatsLayout } from './stats-layout';
 
 require('./stats-view.less');
 
@@ -31,22 +40,28 @@ export default class StatsView extends React.Component {
   constructor(props) {
     super(props);
     this.state = {
-      flightStats: null,
+      statsData: null,
       isLoading: true,
       loadingError: null,
       selectedFlightIds: statsViewStore.selectedFlightIds,
       selectedSiteId: statsViewStore.selectedSiteId,
       selectedYear: statsViewStore.selectedYear,
       selectedMonth: statsViewStore.selectedMonth,
-      selectedPilotId: statsViewStore.selectedPilotId
+      selectedPilotId: statsViewStore.selectedPilotId,
+      layout: normalizeStatsLayout(uiStateService.getSetting('statsPaneLayout', null))
     };
 
+    this.paneCharts = {};
+    this.paneChartRefs = {};
     this.handleDataStoreModified = this.handleDataStoreModified.bind(this);
     this.handleSiteSelect = this.handleSiteSelect.bind(this);
     this.handlePilotSelect = this.handlePilotSelect.bind(this);
     this.handleTimeRangeSelect = this.handleTimeRangeSelect.bind(this);
     this.handleUnzoom = this.handleUnzoom.bind(this);
     this.handleBubbleClick = this.handleBubbleClick.bind(this);
+    this.handleLayoutChange = this.handleLayoutChange.bind(this);
+    this.handlePaneResize = this.handlePaneResize.bind(this);
+    this.registerPaneChart = this.registerPaneChart.bind(this);
   }
 
   componentDidMount() {
@@ -68,20 +83,20 @@ export default class StatsView extends React.Component {
   }
 
   handleDataStoreModified() {
-    const flightStats = chartService.getFlightStatsForEachSite(this.state.selectedPilotId);
-    if (!flightStats) {
+    const statsData = chartService.getStatsData({ pilotId: this.state.selectedPilotId });
+    if (!statsData) {
       return;
     }
-    if (flightStats && flightStats.error) {
+    if (statsData.error) {
       this.setState({
-        loadingError: flightStats.error,
+        loadingError: statsData.error,
         isLoading: false
       });
       return;
     }
 
     this.setState({
-      flightStats,
+      statsData,
       loadingError: null,
       isLoading: false
     });
@@ -95,7 +110,12 @@ export default class StatsView extends React.Component {
   handlePilotSelect(pilotId) {
     const selectedPilotId = pilotId || null;
     statsViewStore.updateState({ selectedPilotId, selectedSiteId: null, selectedFlightIds: [] });
-    this.setState({ flightStats: chartService.getFlightStatsForEachSite(selectedPilotId) });
+    const statsData = chartService.getStatsData({ pilotId: selectedPilotId });
+    if (statsData && statsData.error) {
+      this.setState({ loadingError: statsData.error, isLoading: false });
+      return;
+    }
+    this.setState({ statsData, loadingError: null, isLoading: false });
   }
 
   handleTimeRangeSelect(timeRange) {
@@ -130,6 +150,34 @@ export default class StatsView extends React.Component {
     statsViewStore.updateState({ selectedFlightIds: flightIds });
   }
 
+  handleLayoutChange(layout) {
+    const normalized = normalizeStatsLayout(layout);
+    uiStateService.setSetting('statsPaneLayout', normalized);
+    this.setState({ layout: normalized });
+  }
+
+  handlePaneResize(paneId) {
+    const chart = this.paneCharts[paneId];
+    if (chart && typeof chart.resize === 'function') {
+      chart.resize();
+    }
+  }
+
+  registerPaneChart(paneId, chart) {
+    if (chart) {
+      this.paneCharts[paneId] = chart;
+    } else {
+      delete this.paneCharts[paneId];
+    }
+  }
+
+  getPaneChartRef(paneId) {
+    if (!this.paneChartRefs[paneId]) {
+      this.paneChartRefs[paneId] = chart => this.registerPaneChart(paneId, chart);
+    }
+    return this.paneChartRefs[paneId];
+  }
+
   getPilotOptions() {
     const buddyList = BuddyModel.getListOutput();
     const accepted = (buddyList && buddyList.accepted) || [];
@@ -153,139 +201,6 @@ export default class StatsView extends React.Component {
     return options;
   }
 
-  getChartData() {
-    const selectedMonthIndex = Util.shortMonthNames.indexOf(this.state.selectedMonth) + 1;
-    const flightNumberBySitePie = [ { data: [] } ];
-    const airtimeBySitePie = [ { data: [] } ];
-    const flightNumberHistogram = [];
-    const airtimeHistogram = [];
-    const maxAltitudeBubble = [ { data: [] } ];
-    let timeRangeCategories;
-
-    if (this.state.flightStats) {
-      this.state.flightStats.bySite.forEach(stats => {
-        const piePoint = {
-          siteId: stats.siteId,
-          name: stats.siteName,
-          color: stats.siteColor,
-          sliced: (stats.siteId === this.state.selectedSiteId)
-        };
-        const histogramPoint = {
-          id: stats.siteId,
-          name: stats.siteName,
-          color: stats.siteColor,
-          selected: stats.siteId === this.state.selectedSiteId
-        };
-
-        function getBubblePoint(bucket, categoryIndex) {
-          return {
-            x: categoryIndex,
-            y: bucket ? bucket.mid : 0,
-            z: bucket ? bucket.flightIds.length : 0,
-            name: stats.siteName,
-            color: bucket ? stats.siteColor : 'rgba(255,255,255,0)',
-            from: bucket ? bucket.from : 0,
-            to: bucket ? bucket.to : 0,
-            flightIds: bucket ? bucket.flightIds : []
-          };
-        }
-
-        let flightNum = 0;
-        let airtime = 0;
-        const flightNumHistogramData = [];
-        const airtimeHistogramData = [];
-
-        if (this.state.selectedYear && selectedMonthIndex) {
-          const yearStats = stats.yearly[this.state.selectedYear] || null;
-          const monthStats = yearStats ? yearStats.monthly[selectedMonthIndex] || null : null;
-          const daysInMonth = Util.getDaysInMonth(this.state.selectedYear, selectedMonthIndex);
-          flightNum = monthStats ? monthStats.totalFlightNum : 0;
-          airtime = monthStats ? monthStats.totalAirtime : 0;
-          timeRangeCategories = [];
-          for (let i = 1; i <= daysInMonth; i++) {
-            timeRangeCategories.push(i);
-            const dayStats = monthStats ? monthStats.daily[i] || null : null;
-            if (!dayStats || (this.state.selectedSiteId && stats.siteId !== this.state.selectedSiteId)) {
-              flightNumHistogramData.push(0);
-              airtimeHistogramData.push(0);
-              maxAltitudeBubble[0].data.push(getBubblePoint(null, i - 1));
-              continue;
-            }
-            flightNumHistogramData.push(dayStats.totalFlightNum);
-            airtimeHistogramData.push(dayStats.totalAirtime);
-
-            // Disable eslint check since I immediately invoke function which uses loop incrementor variable
-            dayStats.maxAltBuckets.forEach(bucket => { // eslint-disable-line no-loop-func
-              // Bubble chart x-axis value is an index of a category, in this case day of a month.
-              maxAltitudeBubble[0].data.push(getBubblePoint(bucket, i - 1));
-            });
-          }
-        } else if (this.state.selectedYear) {
-          const yearStats = stats.yearly[this.state.selectedYear] || null;
-          flightNum = yearStats ? yearStats.totalFlightNum : 0;
-          airtime = yearStats ? yearStats.totalAirtime : 0;
-          timeRangeCategories = Util.shortMonthNames;
-          for (let i = 1; i <= 12; i++) {
-            const monthStats = yearStats ? yearStats.monthly[i] || null : null;
-            if (!monthStats || (this.state.selectedSiteId && stats.siteId !== this.state.selectedSiteId)) {
-              flightNumHistogramData.push(0);
-              airtimeHistogramData.push(0);
-              maxAltitudeBubble[0].data.push(getBubblePoint(null, i - 1));
-              continue;
-            }
-            flightNumHistogramData.push(monthStats.totalFlightNum);
-            airtimeHistogramData.push(monthStats.totalAirtime);
-
-            // Disable eslint check since I immediately invoke function which uses loop incrementor variable
-            monthStats.maxAltBuckets.forEach(bucket => { // eslint-disable-line no-loop-func
-              // Bubble chart x-axis value is an index of a category, in this case month.
-              maxAltitudeBubble[0].data.push(getBubblePoint(bucket, i - 1));
-            });
-          }
-        } else {
-          flightNum = stats.totalFlightNum;
-          airtime = stats.totalAirtime;
-          timeRangeCategories = this.state.flightStats.years;
-          this.state.flightStats.years.forEach((flightYear, yearIndex) => {
-            const yearStats = stats.yearly[flightYear] || null;
-            if (!yearStats || (this.state.selectedSiteId && stats.siteId !== this.state.selectedSiteId)) {
-              flightNumHistogramData.push(0);
-              airtimeHistogramData.push(0);
-              maxAltitudeBubble[0].data.push(getBubblePoint(null, yearIndex));
-              return;
-            }
-            flightNumHistogramData.push(yearStats.totalFlightNum);
-            airtimeHistogramData.push(yearStats.totalAirtime);
-            yearStats.maxAltBuckets.forEach(bucket => {
-              maxAltitudeBubble[0].data.push(getBubblePoint(bucket, yearIndex));
-            });
-          });
-        }
-
-        const siteFlightCount = flightNumHistogramData.reduce((sum, value) => sum + Number(value), 0);
-        flightNumberBySitePie[0].data.push(Object.assign({}, piePoint, { y: flightNum }));
-        airtimeBySitePie[0].data.push(Object.assign({}, piePoint, { y: airtime }));
-        flightNumberHistogram.push(Object.assign({}, histogramPoint, {
-          data: flightNumHistogramData,
-          sortCount: siteFlightCount
-        }));
-        airtimeHistogram.push(Object.assign({}, histogramPoint, {
-          data: airtimeHistogramData,
-          sortCount: siteFlightCount
-        }));
-      });
-    }
-
-    return {
-      flightNumberBySitePie,
-      airtimeBySitePie,
-      flightNumberHistogram,
-      airtimeHistogram,
-      maxAltitudeBubble,
-      timeRangeCategories
-    };
-  }
-
   renderSimpleLayout(children) {
     return (
       <View onStoreModified={this.handleDataStoreModified} error={this.state.loadingError}>
@@ -297,19 +212,68 @@ export default class StatsView extends React.Component {
   }
 
   renderUnzoomButton() {
-    if (this.state.selectedYear) {
+    if (!this.state.selectedYear) {
+      return null;
+    }
+    return (
+      <div className='stats-view__unzoom'>
+        <Button
+          caption={this.state.selectedMonth ? '< Months' : '< Years'}
+          isFitContent={true}
+          isAllScreens={true}
+          isSmall={true}
+          onClick={this.handleUnzoom}
+        />
+      </div>
+    );
+  }
+
+  renderPaneContent(pane, chartContext) {
+    if (!chartContext || !chartContext.baseData) {
+      return null;
+    }
+
+    const data = buildStatsPaneData(pane, chartContext);
+    const id = `stats-pane-${pane.id}`;
+    const chartRef = this.getPaneChartRef(pane.id);
+
+    if (pane.chartType === 'pie') {
       return (
-        <div className='stats-view__unzoom'>
-          <Button
-            caption={this.state.selectedMonth ? '< Months' : '< Years'}
-            isFitContent={true}
-            isAllScreens={true}
-            isSmall={true}
-            onClick={this.handleUnzoom}
-          />
-        </div>
+        <PieChart
+          chartData={data.chartData}
+          formatValue={value => formatStatsValue(pane.metric, value)}
+          id={id}
+          onClick={this.handleSiteSelect}
+          ref={chartRef}
+        />
       );
     }
+
+    if (pane.chartType === 'bubble') {
+      return (
+        <BubbleChart
+          altitudeUnit={data.altitudeUnit}
+          categories={data.categories}
+          chartData={data.chartData}
+          id={id}
+          onClick={this.handleBubbleClick}
+          ref={chartRef}
+        />
+      );
+    }
+
+    return (
+      <HistogramChart
+        canSelect={data.canSelect}
+        categories={data.categories}
+        chartData={data.chartData}
+        formatAxisValue={value => formatStatsAxisValue(pane.metric, value)}
+        formatValue={value => formatStatsValue(pane.metric, value)}
+        id={id}
+        onClick={this.handleTimeRangeSelect}
+        ref={chartRef}
+      />
+    );
   }
 
   render() {
@@ -323,7 +287,8 @@ export default class StatsView extends React.Component {
       return this.renderSimpleLayout(<SectionLoader/>);
     }
 
-    if (this.state.flightStats && this.state.flightStats.years.length === 0) {
+    const statsData = this.state.statsData;
+    if (!statsData || !statsData.years || statsData.years.length === 0) {
       return this.renderSimpleLayout(
         <Section>
           <EmptyList className='stats-view__empty' ofWhichItems='flights on any sites' />
@@ -331,18 +296,10 @@ export default class StatsView extends React.Component {
       );
     }
 
-    const {
-      flightNumberBySitePie,
-      airtimeBySitePie,
-      flightNumberHistogram,
-      airtimeHistogram,
-      maxAltitudeBubble,
-      timeRangeCategories
-    } = this.getChartData();
-
+    const chartContext = createStatsChartContext(statsData, this.state);
     const siteOptions = SiteModel.getSiteValueTextList();
     const pilotOptions = this.getPilotOptions();
-    const yearOptions = this.state.flightStats.years.map(year => ({ value: year, text: year }));
+    const yearOptions = statsData.years.map(year => ({ value: year, text: year }));
     const monthOptions = Util.shortMonthNames.map(month => ({ value: month, text: month }));
     const bubbleFlights = this.state.selectedFlightIds
       .map(flightId => FlightModel.getItemOutput(flightId))
@@ -411,65 +368,18 @@ export default class StatsView extends React.Component {
             <div className='stats-view__description'>
               Or click on the charts to select corresponding site or time range.
             </div>
+            {this.renderUnzoomButton()}
           </SectionRow>
 
-          <SectionRow isLast={true}>
-            <div className='stats-view__pie-container'>
-              <div className='stats-view__chart-title'>Total number of flights</div>
-              <div className='stats-view__pie'>
-                <PieChart
-                  chartData={flightNumberBySitePie}
-                  id='flightNumberBySitePie'
-                  onClick={this.handleSiteSelect}
-                />
-              </div>
-            </div>
-            <div className='stats-view__pie-container'>
-              <div className='stats-view__chart-title'>Total airtime</div>
-              <div className='stats-view__pie'>
-                <PieChart
-                  chartData={airtimeBySitePie}
-                  id='airtimeBySitePie'
-                  isAirtime={true}
-                  onClick={this.handleSiteSelect}
-                />
-              </div>
-            </div>
+          <StatsGrid
+            layout={this.state.layout}
+            onChangeLayout={this.handleLayoutChange}
+            onPaneResize={this.handlePaneResize}
+            renderPaneContent={pane => this.renderPaneContent(pane, chartContext)}
+          />
 
-            <div className='stats-view__chart-title-container'>
-              <div className='stats-view__chart-title'>Number of flights</div>
-              {this.renderUnzoomButton()}
-            </div>
-            <HistogramChart
-              canSelect={!this.state.selectedMonth}
-              categories={timeRangeCategories}
-              chartData={flightNumberHistogram}
-              id='flightNumberHistogram'
-              onClick={this.handleTimeRangeSelect}
-            />
-
-            <div className='stats-view__chart-title-container'>
-              <div className='stats-view__chart-title'>Airtime</div>
-              {this.renderUnzoomButton()}
-            </div>
-            <HistogramChart
-              canSelect={!this.state.selectedMonth}
-              categories={timeRangeCategories}
-              chartData={airtimeHistogram}
-              id='airtimeHistogram'
-              isAirtime={true}
-              onClick={this.handleTimeRangeSelect}
-            />
-
-            <div className='stats-view__chart-title'>Max altitude</div>
-            <BubbleChart
-              altitudeUnit={Altitude.getUserAltitudeUnitShort()}
-              categories={timeRangeCategories}
-              chartData={maxAltitudeBubble}
-              onClick={this.handleBubbleClick}
-            />
-
-            {!!bubbleFlights.length && (
+          {!!bubbleFlights.length && (
+            <SectionRow isLast={true}>
               <table className='stats-view__flights-table'>
                 <tbody>
                   {bubbleFlights.map((flight, index) => (
@@ -483,8 +393,8 @@ export default class StatsView extends React.Component {
                   ))}
                 </tbody>
               </table>
-            )}
-          </SectionRow>
+            </SectionRow>
+          )}
         </Section>
       </View>
     );

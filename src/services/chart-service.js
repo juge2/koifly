@@ -2,8 +2,6 @@ import Altitude from '../utils/altitude';
 import dataService from './data-service';
 import Distance from '../utils/distance';
 import FlightModel from '../models/flight';
-import SiteModel from '../models/site';
-import Util from '../utils/util';
 import {
   NO_GLIDER_SERIES_ID,
   NO_SITE_SERIES_ID,
@@ -220,117 +218,6 @@ const chartService = {
   },
 
   /**
-   * Aggregates flight stats grouped by site.
-   * @param {number|null} [pilotId] - if provided, only flights of this pilot are counted
-   * @returns {Object} - { years, bySite } or null/error when there is no flight data
-   */
-  getFlightStatsForEachSite(pilotId) {
-    const flights = FlightModel.getStoreContent();
-    if (!flights || flights.error) {
-      return flights;
-    }
-    if (!Object.keys(flights).length) {
-      return { years: [], bySite: [] };
-    }
-
-    const years = [];
-    const siteList = SiteModel.getList();
-    const siteStats = {};
-    siteList.forEach((site, index) => {
-      siteStats[site.id] = {
-        siteId: site.id,
-        siteName: site.name,
-        launchAltitude: site.launchAltitude,
-        totalAirtime: 0,
-        totalFlightNum: 0,
-        siteColor: this.getColor(index),
-        yearly: {}
-      };
-    });
-
-    const bucketHeight = 200; // meters
-    function addToMaxAltBuckets(maxAltBuckets, flightBucket, flightId) {
-      const existingBucket = maxAltBuckets.find(({ from }) => (from === flightBucket.from));
-      if (existingBucket) {
-        existingBucket.flightIds.push(flightId);
-      } else {
-        maxAltBuckets.push(Object.assign({}, flightBucket, { flightIds: [ flightId ] }));
-        maxAltBuckets.sort((a, b) => (a.from - b.from));
-      }
-    }
-
-    Object.values(flights)
-      .filter(flight => !!flight.siteId && (!pilotId || flight.pilotId === pilotId))
-      .forEach(flight => {
-      // Calculate flight max altitude bucket
-      const siteAlt = siteStats[flight.siteId].launchAltitude;
-      const bucketNumber = (flight.altitude - siteAlt) / bucketHeight;
-      const from = (flight.altitude < siteAlt || bucketNumber < 1) ? 0 : Math.floor(bucketNumber) * bucketHeight + siteAlt;
-      const to = (flight.altitude < siteAlt) ? (siteAlt + bucketHeight) : Math.ceil(bucketNumber) * bucketHeight + siteAlt;
-      const mid = (to - bucketHeight / 2);
-      const flightBucket = {
-        from: Altitude.getAltitudeInPilotUnits(from),
-        to: Altitude.getAltitudeInPilotUnits(to),
-        mid: Altitude.getAltitudeInPilotUnits(mid)
-      };
-
-      // Total stats.
-      siteStats[flight.siteId].totalAirtime += flight.airtime;
-      siteStats[flight.siteId].totalFlightNum++;
-
-      // Increment stats for flight year.
-      const flightYear = Util.getDateYear(flight.date);
-      if (!years.includes(flightYear)) {
-        years.push(flightYear);
-      }
-      if (!siteStats[flight.siteId].yearly[flightYear]) {
-        siteStats[flight.siteId].yearly[flightYear] = {
-          totalAirtime: 0,
-          totalFlightNum: 0,
-          maxAltBuckets: [],
-          monthly: {}
-        };
-      }
-      siteStats[flight.siteId].yearly[flightYear].totalAirtime += flight.airtime;
-      siteStats[flight.siteId].yearly[flightYear].totalFlightNum++;
-      addToMaxAltBuckets(siteStats[flight.siteId].yearly[flightYear].maxAltBuckets, flightBucket, flight.id);
-
-      // Increment stats for flight month.
-      const flightMonth = Util.getDateMonth(flight.date);
-      if (!siteStats[flight.siteId].yearly[flightYear].monthly[flightMonth]) {
-        siteStats[flight.siteId].yearly[flightYear].monthly[flightMonth] = {
-          totalAirtime: 0,
-          totalFlightNum: 0,
-          maxAltBuckets: [],
-          daily: {}
-        };
-      }
-      siteStats[flight.siteId].yearly[flightYear].monthly[flightMonth].totalAirtime += flight.airtime;
-      siteStats[flight.siteId].yearly[flightYear].monthly[flightMonth].totalFlightNum++;
-      addToMaxAltBuckets(siteStats[flight.siteId].yearly[flightYear].monthly[flightMonth].maxAltBuckets, flightBucket, flight.id);
-
-      // Increment stats for flight day of the month.
-      const flightDayOfMonth = Util.getDateDayOfMonth(flight.date);
-      if (!siteStats[flight.siteId].yearly[flightYear].monthly[flightMonth].daily[flightDayOfMonth]) {
-        siteStats[flight.siteId].yearly[flightYear].monthly[flightMonth].daily[flightDayOfMonth] = {
-          totalAirtime: 0,
-          totalFlightNum: 0,
-          maxAltBuckets: []
-        };
-      }
-
-      siteStats[flight.siteId].yearly[flightYear].monthly[flightMonth].daily[flightDayOfMonth].totalAirtime += flight.airtime;
-      siteStats[flight.siteId].yearly[flightYear].monthly[flightMonth].daily[flightDayOfMonth].totalFlightNum++;
-      addToMaxAltBuckets(siteStats[flight.siteId].yearly[flightYear].monthly[flightMonth].daily[flightDayOfMonth].maxAltBuckets, flightBucket, flight.id);
-    });
-
-    return {
-      years: years.sort(),
-      bySite: Object.values(siteStats)
-    };
-  },
-
-  /**
    * Aggregates all flight stats in one pass, normalized to pilot units and
    * grouped per time bucket (year/month/day/hour/weekday) and per site, glider
    * and overall series. Filtering and results are cached until the underlying
@@ -390,7 +277,12 @@ const chartService = {
       nameField: 'siteName',
       noId: NO_SITE_SERIES_ID,
       noName: 'No site',
-      getId: getSiteSeriesId
+      getId: getSiteSeriesId,
+      getExtra: record => ({
+        launchAltitude: record.launchAltitude !== null && record.launchAltitude !== undefined
+          ? Altitude.getAltitudeInPilotUnits(record.launchAltitude)
+          : 0
+      })
     });
     const gliders = this._buildStatsSeries(sourceGliders, flights, {
       seriesIdField: 'gliderSeriesId',
@@ -571,7 +463,7 @@ const chartService = {
     const series = [];
     const byId = {};
 
-    const addSeries = (id, rawId, name) => {
+    const addSeries = (id, rawId, name, record) => {
       if (!id || byId[id]) {
         return;
       }
@@ -581,6 +473,9 @@ const chartService = {
         name: name || (id === config.noId ? config.noName : id),
         color: this.getColor(series.length)
       };
+      if (config.getExtra && record) {
+        Object.assign(item, config.getExtra(record));
+      }
       byId[id] = item;
       series.push(item);
     };
@@ -590,7 +485,7 @@ const chartService = {
       if (!record) {
         return;
       }
-      addSeries(config.getId(record.id), record.id, record.name);
+      addSeries(config.getId(record.id), record.id, record.name, record);
     });
 
     flights.forEach(flight => {

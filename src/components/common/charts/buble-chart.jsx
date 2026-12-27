@@ -46,6 +46,12 @@ export default class BubbleChart extends React.Component {
     }
   }
 
+  resize() {
+    if (this.chart) {
+      this.chart.resize();
+    }
+  }
+
   setChartRef(element) {
     this.chartEl = element;
   }
@@ -125,7 +131,7 @@ export default class BubbleChart extends React.Component {
   }
 
   render() {
-    const style = { width: '100%', height: '200px' };
+    const style = { width: '100%', height: '100%' };
 
     return (
       <div id={this.props.id} ref={this.setChartRef} style={style}/>

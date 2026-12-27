@@ -103,6 +103,7 @@
   },
   "overrides": {
     "moment": "2.31.0",
-    "moment-timezone": "0.5.48"
+    "moment-timezone": "0.5.48",
+    "react-draggable": "4.4.6"
   }
 }
