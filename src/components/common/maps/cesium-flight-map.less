@@ -9,9 +9,7 @@
     outline-offset: -2px;
   }
 
-  &:fullscreen,
-  &:-webkit-full-screen,
-  &.x-fullscreen {
+  .cesium-fullscreen-styles() {
     position: fixed;
     top: 0;
     right: 0;
@@ -30,6 +28,22 @@
       width: 100%;
       height: 100%;
     }
+  }
+
+  &:fullscreen {
+    .cesium-fullscreen-styles();
+  }
+
+  &:-moz-full-screen {
+    .cesium-fullscreen-styles();
+  }
+
+  &:-webkit-full-screen {
+    .cesium-fullscreen-styles();
+  }
+
+  &.x-fullscreen {
+    .cesium-fullscreen-styles();
   }
 
   .cesium-map-container {

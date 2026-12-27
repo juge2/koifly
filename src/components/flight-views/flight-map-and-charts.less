@@ -1,9 +1,57 @@
 @import (reference) '../constants';
 
+.map-fullscreen-styles() {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: @map-background;
+
+  .track-map-wrapper {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+  }
+
+  .map-container {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+  }
+}
+
 .flight-map-with-controls {
   position: relative;
   z-index: 0;
   isolation: isolate;
+
+  // Keep each vendor pseudo-class in its own rule: mixing unsupported
+  // pseudo-classes in one selector list invalidates the whole rule.
+  &:fullscreen {
+    .map-fullscreen-styles();
+  }
+
+  &:-moz-full-screen {
+    .map-fullscreen-styles();
+  }
+
+  &:-webkit-full-screen {
+    .map-fullscreen-styles();
+  }
+
+  &.x-map-fullscreen {
+    .map-fullscreen-styles();
+  }
 }
 
 .flight-map-overlay-controls {

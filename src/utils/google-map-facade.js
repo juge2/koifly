@@ -38,6 +38,7 @@ const GoogleMapFacade = function(mapsApi) {
   this.siteInfowindows = {};
   this.infowindowOnClickFunctions = {};
   this.fullscreenListener = null;
+  this.fullscreenListenerMoz = null;
 
   this.mapOptions = {
     center: mapConstants.CENTER.world,
@@ -63,6 +64,7 @@ const GoogleMapFacade = function(mapsApi) {
 GoogleMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates, zoomLevel) {
   htmlContainer.classList.add('x-google-map');
   this.map = new this.mapsApi.Map(htmlContainer, this.mapOptions);
+  const fullscreenTarget = this.getFullscreenTarget();
 
   if (centerCoordinates) {
     this.map.setCenter(centerCoordinates);
@@ -87,10 +89,14 @@ GoogleMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates,
   this.bottomControls = bottomControls;
 
   const updateFullscreen = () => {
+    const isFullscreen = this.isFullscreenTarget(fullscreenTarget);
+    if (fullscreenTarget && fullscreenTarget.classList) {
+      fullscreenTarget.classList.toggle('x-map-fullscreen', isFullscreen);
+    }
     updateFullscreenControl(
       bottomControls.fullscreenButton,
       bottomControls.fullscreenIcon,
-      document.fullscreenElement === htmlContainer
+      isFullscreen
     );
     if (this.map) {
       this.mapsApi.event.trigger(this.map, 'resize');
@@ -99,7 +105,11 @@ GoogleMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates,
   if (this.fullscreenListener) {
     this.mapsApi.event.removeListener(this.fullscreenListener);
   }
+  if (this.fullscreenListenerMoz) {
+    this.mapsApi.event.removeListener(this.fullscreenListenerMoz);
+  }
   this.fullscreenListener = this.mapsApi.event.addDomListener(document, 'fullscreenchange', updateFullscreen);
+  this.fullscreenListenerMoz = this.mapsApi.event.addDomListener(document, 'mozfullscreenchange', updateFullscreen);
 
   // Controls are positioned when the map is created; the container may get its
   // final width only after layout, so make Google re-center its controls.
@@ -111,13 +121,55 @@ GoogleMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates,
 };
 
 
-GoogleMapFacade.prototype.toggleFullscreen = function() {
-  const container = this.map.getDiv();
+GoogleMapFacade.prototype.getFullscreenTarget = function() {
+  const container = this.map && this.map.getDiv ? this.map.getDiv() : null;
+  if (!container) {
+    return null;
+  }
+  return (container.closest && container.closest('.flight-map-with-controls')) || container;
+};
 
-  if (document.fullscreenElement) {
-    document.exitFullscreen();
-  } else if (container.requestFullscreen) {
-    container.requestFullscreen();
+
+GoogleMapFacade.prototype.getFullscreenElement = function() {
+  return document.fullscreenElement ||
+    document.webkitFullscreenElement ||
+    document.mozFullScreenElement ||
+    document.mozFullscreenElement ||
+    null;
+};
+
+
+GoogleMapFacade.prototype.isFullscreenTarget = function(target) {
+  return Boolean(target && this.getFullscreenElement() === target);
+};
+
+
+GoogleMapFacade.prototype.toggleFullscreen = function() {
+  const target = this.getFullscreenTarget();
+  if (!target) {
+    return;
+  }
+
+  if (this.getFullscreenElement()) {
+    const exit = document.exitFullscreen ||
+      document.webkitExitFullscreen ||
+      document.mozCancelFullScreen;
+    if (exit) {
+      const result = exit.call(document);
+      if (result && result.catch) {
+        result.catch(() => {});
+      }
+    }
+  } else {
+    const request = target.requestFullscreen ||
+      target.webkitRequestFullscreen ||
+      target.mozRequestFullScreen;
+    if (request) {
+      const result = request.call(target);
+      if (result && result.catch) {
+        result.catch(() => {});
+      }
+    }
   }
 };
 
@@ -313,6 +365,10 @@ GoogleMapFacade.prototype.destroyMap = function() {
   if (this.fullscreenListener) {
     this.mapsApi.event.removeListener(this.fullscreenListener);
     this.fullscreenListener = null;
+  }
+  if (this.fullscreenListenerMoz) {
+    this.mapsApi.event.removeListener(this.fullscreenListenerMoz);
+    this.fullscreenListenerMoz = null;
   }
   this.clearFlightOverlays();
   this.clearXcOverlays();

@@ -73,6 +73,7 @@ const LeafletMapFacade = function() {
   this.mapType = null;
   this.bottomControls = null;
   this.fullscreenListener = null;
+  this.fullscreenListenerMoz = null;
   this.flightTrack = null;
   this.flightOverlays = [];
   this.xcOverlays = [];
@@ -102,6 +103,7 @@ LeafletMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates
   );
 
   this.setMapType(MapProviderService.getOsmMapType(), false);
+  const fullscreenTarget = this.getFullscreenTarget();
 
   const zoomControl = L.control({ position: 'bottomleft' });
   zoomControl.onAdd = () => {
@@ -124,10 +126,14 @@ LeafletMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates
   this.bottomControls = bottomControls;
 
   const updateFullscreen = () => {
+    const isFullscreen = this.isFullscreenTarget(fullscreenTarget);
+    if (fullscreenTarget && fullscreenTarget.classList) {
+      fullscreenTarget.classList.toggle('x-map-fullscreen', isFullscreen);
+    }
     updateFullscreenControl(
       bottomControls.fullscreenButton,
       bottomControls.fullscreenIcon,
-      document.fullscreenElement === htmlContainer
+      isFullscreen
     );
     if (this.map) {
       this.map.invalidateSize();
@@ -135,6 +141,8 @@ LeafletMapFacade.prototype.createMap = function(htmlContainer, centerCoordinates
   };
   this.fullscreenListener = updateFullscreen;
   document.addEventListener('fullscreenchange', updateFullscreen);
+  document.addEventListener('mozfullscreenchange', updateFullscreen);
+  this.fullscreenListenerMoz = updateFullscreen;
 };
 
 
@@ -166,16 +174,55 @@ LeafletMapFacade.prototype.setMapType = function(mapType, persist = true) {
 };
 
 
+LeafletMapFacade.prototype.getFullscreenTarget = function() {
+  const container = this.map && this.map.getContainer ? this.map.getContainer() : null;
+  if (!container) {
+    return null;
+  }
+  return (container.closest && container.closest('.flight-map-with-controls')) || container;
+};
+
+
+LeafletMapFacade.prototype.getFullscreenElement = function() {
+  return document.fullscreenElement ||
+    document.webkitFullscreenElement ||
+    document.mozFullScreenElement ||
+    document.mozFullscreenElement ||
+    null;
+};
+
+
+LeafletMapFacade.prototype.isFullscreenTarget = function(target) {
+  return Boolean(target && this.getFullscreenElement() === target);
+};
+
+
 LeafletMapFacade.prototype.toggleFullscreen = function() {
-  if (!this.map) {
+  const target = this.getFullscreenTarget();
+  if (!target) {
     return;
   }
-  const container = this.map.getContainer();
 
-  if (document.fullscreenElement) {
-    document.exitFullscreen();
-  } else if (container.requestFullscreen) {
-    container.requestFullscreen();
+  if (this.getFullscreenElement()) {
+    const exit = document.exitFullscreen ||
+      document.webkitExitFullscreen ||
+      document.mozCancelFullScreen;
+    if (exit) {
+      const result = exit.call(document);
+      if (result && result.catch) {
+        result.catch(() => {});
+      }
+    }
+  } else {
+    const request = target.requestFullscreen ||
+      target.webkitRequestFullscreen ||
+      target.mozRequestFullScreen;
+    if (request) {
+      const result = request.call(target);
+      if (result && result.catch) {
+        result.catch(() => {});
+      }
+    }
   }
 };
 
@@ -377,6 +424,10 @@ LeafletMapFacade.prototype.destroyMap = function() {
   if (this.fullscreenListener) {
     document.removeEventListener('fullscreenchange', this.fullscreenListener);
     this.fullscreenListener = null;
+  }
+  if (this.fullscreenListenerMoz) {
+    document.removeEventListener('mozfullscreenchange', this.fullscreenListenerMoz);
+    this.fullscreenListenerMoz = null;
   }
   if (this.map) {
     this.map.off();

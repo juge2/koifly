@@ -172,8 +172,12 @@ export default class TrackMap extends React.Component {
   render() {
     const className = this.props.isFullScreen ? 'map-container x-full-screen' : 'map-container';
 
+    const wrapperClassName = this.props.isFullScreen
+      ? 'static-wrapper track-map-wrapper'
+      : 'track-map-wrapper';
+
     return (
-      <div className={this.props.isFullScreen ? 'static-wrapper' : ''}>
+      <div className={wrapperClassName}>
         {this.state.mapError
           ? <div className={className}><div className='map-error'>{this.state.mapError}</div></div>
           : <div className={className} ref={this.setMapRef}/>}
