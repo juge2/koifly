@@ -66,6 +66,20 @@ const Altitude = {
   },
 
   /**
+   * Formats altitude above launch, preserving a real zero value while still
+   * displaying the empty field for missing/invalid data.
+   * @param {number|null|undefined} altitude
+   * @returns {string}
+   */
+  formatAltitudeAboveLaunch(altitude) {
+    if (altitude === null || altitude === undefined || isNaN(Number(altitude))) {
+      return Util.formatText(null);
+    }
+    return `${Math.round(Number(altitude))} ${this.getUserAltitudeUnitShort()}`;
+  },
+
+
+  /**
    * Modifies altitude in meters into current user's altitude units
    * @param {number|string} altitude in meters
    * @returns {number} altitude in pilot's altitude units

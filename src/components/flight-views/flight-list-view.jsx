@@ -742,7 +742,7 @@ export default class FlightListView extends React.Component {
         formattedGliderName: Util.formatText(flight.gliderName),
         formattedAltitude: Altitude.formatAltitudeShort(flight.altitude),
         formattedAirtime: Util.formatTime(flight.airtime),
-        formattedAltitudeAboveLaunch: Altitude.formatAltitudeShort(flight.altitudeAboveLaunch),
+        formattedAltitudeAboveLaunch: Altitude.formatAltitudeAboveLaunch(flight.altitudeAboveLaunch),
         formattedAltitudeAboveGround: Altitude.formatAltitudeShort(flight.altitudeAboveGround),
         formattedAltitudeGain: Altitude.formatAltitudeShort(flight.altitudeGain),
         formattedTowClimb: Altitude.formatAltitudeShort(flight.towClimb),

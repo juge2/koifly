@@ -194,6 +194,61 @@ describe('chartService.getStatsData', () => {
     );
   });
 
+  it('ignores flights without altitude info for altitude metrics', () => {
+    setup({
+      flights: {
+        1: {
+          id: 1,
+          siteId: 10,
+          gliderId: 5,
+          pilotId: 100,
+          date: '2026-01-01',
+          airtime: 10,
+          altitude: 0,
+          maxAltitude: null
+        },
+        2: {
+          id: 2,
+          siteId: 10,
+          gliderId: 5,
+          pilotId: 100,
+          date: '2026-01-02',
+          airtime: 20,
+          altitude: 1500,
+          maxAltitude: null
+        },
+        3: {
+          id: 3,
+          siteId: 10,
+          gliderId: 5,
+          pilotId: 100,
+          date: '2026-01-03',
+          airtime: 30,
+          altitude: 300,
+          maxAltitude: null
+        }
+      }
+    });
+
+    const data = chartService.getStatsData();
+    const first = data.flights.find(flight => flight.id === 1);
+    const second = data.flights.find(flight => flight.id === 2);
+
+    const third = data.flights.find(flight => flight.id === 3);
+    expect(first.metrics.maxAltitude).to.equal(null);
+    expect(first.metrics.altitudeAboveLaunch).to.equal(null);
+    expect(second.metrics.maxAltitude).to.equal(1500);
+    expect(second.metrics.altitudeAboveLaunch).to.equal(1000);
+    expect(third.metrics.maxAltitude).to.equal(300);
+    expect(third.metrics.altitudeAboveLaunch).to.equal(null);
+    expect(data.totals.all.maxAltitude.count).to.equal(2);
+    expect(data.totals.all.altitudeAboveLaunch.count).to.equal(1);
+    expect(data.totals.all.altitudeAboveLaunch.sum).to.equal(1000);
+    expect(data.totals.all.altitudeAboveLaunch.min).to.equal(1000);
+    expect(data.totals.all.altitudeAboveLaunch.max).to.equal(1000);
+    expect(data.totals.all.flightCount.sum).to.equal(3);
+  });
+
   it('filters by pilot, site, glider and date range', () => {
     setup();
 

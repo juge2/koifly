@@ -1089,7 +1089,7 @@ export default class FlightView extends React.Component {
       <RowContent
         icon={<MetricIcon name='aboveLaunch'/>}
         label='Above launch:'
-        value={Altitude.formatAltitude(item.altitudeAboveLaunch)}
+        value={Altitude.formatAltitudeAboveLaunch(item.altitudeAboveLaunch)}
       />,
       'above-launch'
     ));

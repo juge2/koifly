@@ -470,9 +470,17 @@ let FlightModel = {
    * @returns {number} altitude above launch in pilot's altitude units
    */
   getAltitudeAboveLaunch: function(siteId, flightAltitude) {
+    const rawAltitude = parseFloat(flightAltitude);
+    if (!isFinite(rawAltitude) || rawAltitude <= 0) {
+      return NaN;
+    }
     const siteAltitude = siteId ? SiteModel.getLaunchAltitude(siteId) : 0;
-    flightAltitude = Altitude.getAltitudeInPilotUnits(parseFloat(flightAltitude));
-    return flightAltitude - siteAltitude;
+    const altitude = Altitude.getAltitudeInPilotUnits(rawAltitude);
+    const aboveLaunch = altitude - siteAltitude;
+    if (aboveLaunch < 0) {
+      return NaN;
+    }
+    return aboveLaunch;
   },
 
 

@@ -412,7 +412,12 @@ const chartService = {
 
     const rawMaxAltitude = toStatsNumber(flight.maxAltitude);
     const rawBaseAltitude = toStatsNumber(flight.altitude);
-    const maxAltitudeMeters = rawMaxAltitude !== null ? rawMaxAltitude : rawBaseAltitude;
+    let maxAltitudeMeters = rawMaxAltitude !== null ? rawMaxAltitude : rawBaseAltitude;
+    // Zero/missing altitude means no altitude info; don't turn it into a
+    // negative "above launch" value.
+    if (maxAltitudeMeters !== null && maxAltitudeMeters <= 0) {
+      maxAltitudeMeters = null;
+    }
     const maxAltitude = maxAltitudeMeters !== null
       ? Altitude.getAltitudeInPilotUnits(maxAltitudeMeters)
       : null;
@@ -422,7 +427,8 @@ const chartService = {
       const launchAltitude = launchMeters !== null
         ? Altitude.getAltitudeInPilotUnits(launchMeters)
         : 0;
-      altitudeAboveLaunch = maxAltitude - launchAltitude;
+      const aboveLaunch = maxAltitude - launchAltitude;
+      altitudeAboveLaunch = aboveLaunch < 0 ? null : aboveLaunch;
     }
 
     return {

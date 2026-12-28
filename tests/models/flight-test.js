@@ -3,6 +3,40 @@ import dataService from '../../src/services/data-service';
 import FlightModel from '../../src/models/flight';
 
 
+describe('FlightModel.getAltitudeAboveLaunch', () => {
+  let originalStore;
+
+  beforeEach(() => {
+    originalStore = dataService.store;
+    dataService.store = {
+      pilot: { altitudeUnit: 'meters' },
+      sites: {
+        10: { id: 10, launchAltitude: 1000 }
+      }
+    };
+  });
+
+  afterEach(() => {
+    dataService.store = originalStore;
+  });
+
+  it('subtracts site launch altitude from the flight altitude', () => {
+    expect(FlightModel.getAltitudeAboveLaunch(10, 1500)).to.equal(500);
+  });
+
+  it('returns NaN when the flight is below the site launch altitude', () => {
+    expect(Number.isNaN(FlightModel.getAltitudeAboveLaunch(10, 500))).to.equal(true);
+  });
+
+  it('returns NaN when no flight altitude information is available', () => {
+    expect(Number.isNaN(FlightModel.getAltitudeAboveLaunch(10, 0))).to.equal(true);
+    expect(Number.isNaN(FlightModel.getAltitudeAboveLaunch(10, null))).to.equal(true);
+    expect(Number.isNaN(FlightModel.getAltitudeAboveLaunch(10, undefined))).to.equal(true);
+    expect(Number.isNaN(FlightModel.getAltitudeAboveLaunch(10, ''))).to.equal(true);
+  });
+});
+
+
 describe('FlightModel.getDataForServer', () => {
   const originalPilot = dataService.store.pilot;
 
