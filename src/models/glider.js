@@ -494,29 +494,10 @@ let GliderModel = {
    * @returns {Array} - array of objects where value is glider id, text is glider name
    */
   getGliderValueTextList() {
-    const gliders = Object.values(this.getStoreContent() || {});
     const currentPilotId = dataService.store.pilot && dataService.store.pilot.id;
-
-    const own = [];
-    const buddy = [];
-
-    gliders.forEach(g => {
-      if (g.pilotId === currentPilotId) {
-        own.push({ value: g.id, text: g.name });
-      } else {
-        const label = g.pilotName || 'Unknown';
-        buddy.push({ value: g.id, text: g.name + ' (' + label + ')' });
-      }
-    });
-
-    const result = [];
-    own.forEach(o => result.push(o));
-    if (own.length > 0 && buddy.length > 0) {
-      result.push({ value: '--', text: '---', disabled: true });
-    }
-    buddy.forEach(b => result.push(b));
-
-    return result;
+    return Object.values(this.getStoreContent() || {})
+      .filter(glider => !currentPilotId || glider.pilotId === currentPilotId)
+      .map(Util.valueTextPairs('id', 'name'));
   }
 };
 

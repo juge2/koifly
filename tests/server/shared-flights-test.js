@@ -67,8 +67,7 @@ function sampleRows() {
       airtime: 60,
       visibility: 'groups',
       see: true,
-      igc: 'secret igc',
-      shareTokenHash: 'secret hash'
+      igc: 'secret igc'
     },
     {
       id: 11,
@@ -148,7 +147,6 @@ describe('shared flights handler', () => {
     expect(first.groupIds).to.deep.equal([ 5 ]);
     expect(first.gliderId).to.equal(undefined);
     expect(first.igc).to.equal(undefined);
-    expect(first.shareTokenHash).to.equal(undefined);
     expect(first.mediaCount).to.equal(0);
 
     const second = result.flights[1];

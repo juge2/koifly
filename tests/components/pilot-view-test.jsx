@@ -4,7 +4,6 @@ import React from 'react';
 import { cleanup, render } from '@testing-library/react';
 import { expect } from 'chai';
 import Sinon from 'sinon';
-import BuddyModel from '../../src/models/buddy';
 import GroupModel from '../../src/models/group';
 import mediaService from '../../src/services/media-service';
 import PilotModel from '../../src/models/pilot';
@@ -32,7 +31,6 @@ describe('PilotView media quota', () => {
       daysSinceLastFlight: 2
     });
     Sinon.stub(PilotModel, 'getEmailVerificationNoticeStatus').returns(false);
-    Sinon.stub(BuddyModel, 'getListOutput').returns(null);
     Sinon.stub(GroupModel, 'loadList').resolves({
       groups: [],
       pendingInvitations: []

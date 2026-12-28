@@ -35,9 +35,7 @@ function makeFlight(overrides = {}) {
     altitudeAboveGround: null,
     xcResults: null,
     tags: [],
-    remarks: 'Nice flight',
-    shareTokenHash: 'secret-hash',
-    shareSelector: 'secret-selector'
+    remarks: 'Nice flight'
   }, overrides);
   return Object.assign({}, data, {
     get() {
@@ -97,8 +95,6 @@ describe('anonymous public flight access', () => {
     expect(result.visibility).to.equal('public');
     expect(result.pilotId).to.equal(undefined);
     expect(result.gliderId).to.equal(undefined);
-    expect(result.shareTokenHash).to.equal(undefined);
-    expect(result.shareSelector).to.equal(undefined);
     expect(result.xcResults).to.equal(undefined);
     expect(result.igc).to.equal('IGC-CONTENT');
     expect(Pilot.findByPk.firstCall.args[1].attributes).to.deep.equal(['id', 'userName']);

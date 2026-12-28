@@ -286,18 +286,6 @@ const Flight = db.define(
       validate: { isIn: [ ['me', 'groups', 'public'] ] }
     },
 
-    shareSelector: {
-      type: Sequelize.STRING(64), // eslint-disable-line new-cap
-      allowNull: true,
-      defaultValue: null
-    },
-
-    shareTokenHash: {
-      type: Sequelize.STRING(255), // eslint-disable-line new-cap
-      allowNull: true,
-      defaultValue: null
-    },
-
     pilotId: {
       type: Sequelize.INTEGER,
       allowNull: false
@@ -319,7 +307,7 @@ const Flight = db.define(
           see: true
         },
         attributes: {
-          exclude: ['igc', 'igcFileName', 'xcResults', 'terrainProfile', 'notes', 'shareTokenHash']
+          exclude: ['igc', 'igcFileName', 'xcResults', 'terrainProfile', 'notes']
         }
       }
     },
@@ -392,11 +380,6 @@ const Flight = db.define(
       {
         name: 'flightVisibility',
         fields: [ 'visibility' ]
-      },
-      {
-        name: 'flightShareSelector',
-        unique: true,
-        fields: [ 'shareSelector' ]
       }
     ]
   }

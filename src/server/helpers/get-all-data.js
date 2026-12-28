@@ -21,8 +21,7 @@ const FLIGHT_LIST_EXCLUDED_ATTRIBUTES = [
   'igcFileName',
   'xcResults',
   'terrainProfile',
-  'notes',
-  'shareTokenHash'
+  'notes'
 ];
 const EMPTY_FLIGHT_STATS = {
   totalCount: 0,

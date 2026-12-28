@@ -58,8 +58,6 @@ async function buildSharedFlightResponse(flight, { publicView }) {
   ]);
   const publicSite = mapPublicSite(site);
 
-  delete values.shareTokenHash;
-  delete values.shareSelector;
   delete values.gliderId;
   delete values.xcResults;
   delete values.see;
@@ -108,8 +106,6 @@ function flightHandler(request) {
         return buildSharedFlightResponse(flight, { publicView: false });
       }
       const values = flight.get({ plain: true });
-      delete values.shareTokenHash;
-      delete values.shareSelector;
       const groupPromise = flight.visibility === 'groups'
         ? getFlightGroupIds(flight.id)
         : Promise.resolve([]);

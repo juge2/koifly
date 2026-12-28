@@ -124,8 +124,6 @@ describe('getAllData', () => {
       see: false,
       updatedAt: '2026-03-05T10:00:00.000Z'
     });
-    expect(result.buddies).to.equal(undefined);
-
     expect(result.sites.find(site => site.id === 7)).to.deep.equal({
       id: 7,
       see: false,

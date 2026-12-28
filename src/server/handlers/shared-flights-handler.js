@@ -18,9 +18,7 @@ const FLIGHT_LIST_EXCLUDED_ATTRIBUTES = [
   'igcFileName',
   'xcResults',
   'terrainProfile',
-  'notes',
-  'shareTokenHash',
-  'shareSelector'
+  'notes'
 ];
 
 
@@ -141,8 +139,6 @@ async function formatSharedFlights(rows, { groupIdsByFlight } = {}) {
     delete result.xcResults;
     delete result.terrainProfile;
     delete result.notes;
-    delete result.shareTokenHash;
-    delete result.shareSelector;
     delete result.gliderId;
 
     result.pilotName = pilot ? pilot.userName || pilot.email : null;
