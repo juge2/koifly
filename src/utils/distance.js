@@ -53,7 +53,8 @@ const Distance = {
    * @returns {string} name of current user's distance units
    */
   getUserDistanceUnit() {
-    return dataService.store.pilot.distanceUnit;
+    const pilot = dataService.store && dataService.store.pilot;
+    return (pilot && pilot.distanceUnit) || 'kilometers';
   },
 
   /**

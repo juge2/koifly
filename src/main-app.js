@@ -12,6 +12,7 @@ import Koifly from './components/koifly';
 const FlightEditView = React.lazy(() => import('./components/flight-views/flight-edit-view'));
 const FlightIgcEditView = React.lazy(() => import('./components/flight-views/flight-igc-edit-view'));
 const FlightListView = React.lazy(() => import('./components/flight-views/flight-list-view'));
+const FlightRoute = React.lazy(() => import('./components/flight-views/flight-route'));
 const FlightView = React.lazy(() => import('./components/flight-views/flight-view'));
 const XcRulesView = React.lazy(() => import('./components/flight-views/xc-rules-view'));
 const SiteEditView = React.lazy(() => import('./components/site-views/site-edit-view'));
@@ -60,7 +61,7 @@ function mainApp() {
                     path='/flight/:id/replay'
                     render={props => <FlightView {...props} isReplayOnly={true}/>}
                   />
-                  <Route path='/flight/:id' component={FlightView}/>
+                  <Route path='/flight/:id' component={FlightRoute}/>
                   <Route path='/xc-rules' component={XcRulesView}/>
                   <Route path='/sites/map' component={SiteListMapView}/>
                   <Route path='/sites' component={SiteListView}/>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { bool, shape, string } from 'prop-types';
+import { bool, object, shape, string } from 'prop-types';
 import { Link } from 'react-router-dom';
 import Altitude from '../../utils/altitude';
 import BreadCrumbs from '../common/bread-crumbs';
@@ -69,10 +69,12 @@ const XC_POLL_MAX_DURATION_MS = 90 * 1000;
 
 
 export default class FlightView extends React.Component {
-  constructor() {
-    super();
+  constructor(props) {
+    props = props || {};
+    super(props);
+    const publicItem = props.isPublicMode && props.publicItem ? props.publicItem : null;
     this.state = {
-      item: null, // no data received
+      item: publicItem, // no data received
       loadingError: null,
       selectedThermalIndex: null,
       xcProfiles: null,
@@ -146,6 +148,16 @@ export default class FlightView extends React.Component {
     this.handleMediaPointsVisibilityToggle = this.handleMediaPointsVisibilityToggle.bind(this);
     this.handleRetryMedia = this.handleRetryMedia.bind(this);
   }
+
+  componentDidMount() {
+    if (this.props.isPublicMode && this.state.item) {
+      const item = this.state.item;
+      this.loadMedia(item.id);
+      this.loadXcScores(item.id);
+      this.updateTerrainPolling(item);
+    }
+  }
+
   componentDidUpdate(prevProps) {
     if (prevProps.match.params.id !== this.props.match.params.id) {
       this.stopTerrainPolling();
@@ -166,6 +178,9 @@ export default class FlightView extends React.Component {
    * and updates component's state
    */
   handleStoreModified() {
+    if (this.props.isPublicMode) {
+      return;
+    }
     const storeContent = FlightModel.getItemOutput(this.props.match.params.id);
 
     if (storeContent && storeContent.error) {
@@ -605,20 +620,29 @@ export default class FlightView extends React.Component {
       });
   }
 
-  canEditMedia() {
+  isOwnFlight() {
     const item = this.state.item;
+    const pilot = dataService.store && dataService.store.pilot;
     return Boolean(
+      !this.props.isPublicMode &&
       item &&
-      dataService.store.pilot &&
-      item.pilotId === dataService.store.pilot.id
+      pilot &&
+      item.pilotId === pilot.id
+    );
+  }
+
+  canEditMedia() {
+    return Boolean(
+      this.isOwnFlight() &&
+      this.state.item
     );
   }
 
   canEditNotes() {
     const item = this.state.item;
     return Boolean(
+      this.isOwnFlight() &&
       item &&
-      item.pilotId === dataService.store.pilot.id &&
       item.notes !== undefined
     );
   }
@@ -676,6 +700,23 @@ export default class FlightView extends React.Component {
       .then(response => {
         if (this.terrainPollFlightId !== flightId) {
           return;
+        }
+        if (this.props.isPublicMode && response && !response.error) {
+          const item = this.state.item;
+          if (item && String(item.id) === String(flightId)) {
+            const updates = {
+              terrainRefinementProgress: response.progress
+            };
+            if (response.terrainProfile) {
+              updates.terrainProfile = response.terrainProfile;
+            }
+            if (response.altitudeAboveGround !== null &&
+              response.altitudeAboveGround !== undefined
+            ) {
+              updates.altitudeAboveGround = response.altitudeAboveGround;
+            }
+            this.setState({ item: Object.assign({}, item, updates) });
+          }
         }
         // Some flights have no usable profile; stop polling after a failure
         // and remember the flight so store events don't restart it.
@@ -860,7 +901,13 @@ export default class FlightView extends React.Component {
       }
     }
 
-    if (item.siteId) {
+    if (item.site && item.site.lat !== null && item.site.lat !== undefined &&
+      item.site.lng !== null && item.site.lng !== undefined
+    ) {
+      return { lat: Number(item.site.lat), lng: Number(item.site.lng) };
+    }
+
+    if (item.siteId && !this.props.isPublicMode) {
       return SiteModel.getLatLng(item.siteId);
     }
     return null;
@@ -880,6 +927,9 @@ export default class FlightView extends React.Component {
   }
 
   getNavigationState() {
+    if (this.props.isPublicMode && !this.props.isNavigationEnabled) {
+      return { isAvailable: false, hasPrev: false, hasNext: false };
+    }
     const ids = this.getNeighborFlightIds();
     const currentId = this.props.match.params.id;
     const idx = ids.indexOf(currentId);
@@ -911,10 +961,24 @@ export default class FlightView extends React.Component {
     };
   }
 
+  getViewComponent() {
+    return this.props.isPublicMode ? 'div' : View;
+  }
+
+  getViewProps(error) {
+    if (this.props.isPublicMode) {
+      return { className: 'public-flight-view' };
+    }
+    return {
+      onStoreModified: this.handleStoreModified,
+      error
+    };
+  }
+
   getVisibilityLabel(item) {
     const visibility = item.visibility || 'me';
     if (visibility === 'public') {
-      return 'Public (anyone with link)';
+      return 'Public';
     }
     if (visibility === 'groups') {
       const groupIds = item.groupIds || [];
@@ -934,19 +998,23 @@ export default class FlightView extends React.Component {
   }
 
   renderNavigationMenu() {
+    if (this.props.isPublicMode) {
+      return null;
+    }
     return <NavigationMenu currentView={FlightModel.getModelKey()}/>;
   }
 
   renderSimpleLayout(children) {
+    const ViewComponent = this.getViewComponent();
     return (
-      <View onStoreModified={this.handleStoreModified} error={this.state.loadingError}>
+      <ViewComponent {...this.getViewProps(this.state.loadingError)}>
         <MobileTopMenu
-          leftButtonCaption='Back'
-          onLeftClick={this.handleGoToListView}
+          leftButtonCaption={this.props.isPublicMode ? undefined : 'Back'}
+          onLeftClick={this.props.isPublicMode ? undefined : this.handleGoToListView}
         />
         {this.renderNavigationMenu()}
         {children}
-      </View>
+      </ViewComponent>
     );
   }
 
@@ -961,7 +1029,10 @@ export default class FlightView extends React.Component {
   }
 
   renderMobileTopMenu() {
-    const isOwnItem = this.state.item.pilotId === dataService.store.pilot.id;
+    if (this.props.isPublicMode) {
+      return <MobileTopMenu header='Flight'/>;
+    }
+    const isOwnItem = this.isOwnFlight();
     return (
       <MobileTopMenu
         leftButtonCaption='Back'
@@ -1177,6 +1248,9 @@ export default class FlightView extends React.Component {
   }
 
   renderBreadCrumbs(flightName) {
+    if (this.props.isPublicMode && !this.props.isNavigationEnabled) {
+      return null;
+    }
     return (
       <div className='flight-navigation'>
         {this.renderArrow('prev')}
@@ -1241,13 +1315,64 @@ export default class FlightView extends React.Component {
         : <div className='flight-replay-empty'>Unable to parse the flight track.</div>;
     }
 
+    const ViewComponent = this.getViewComponent();
     return (
-      <View onStoreModified={this.handleStoreModified} error={this.state.loadingError}>
+      <ViewComponent {...this.getViewProps(this.state.loadingError)}>
         <div className='flight-replay-only'>
           {content}
           {this.renderTerrainRefinementNotice()}
         </div>
-      </View>
+      </ViewComponent>
+    );
+  }
+
+  renderSiteDetails() {
+    const item = this.state.item;
+    const site = item && item.site;
+    if (!site) {
+      return null;
+    }
+    const hasCoords = site.lat !== null && site.lat !== undefined &&
+      site.lng !== null && site.lng !== undefined;
+    const coordinates = hasCoords
+      ? Util.coordinatesToString({ lat: Number(site.lat), lng: Number(site.lng) })
+      : '—';
+
+    return (
+      <React.Fragment>
+        <SectionRow>
+          <RowContent
+            label='Site location:'
+            value={Util.formatText(site.location)}
+          />
+        </SectionRow>
+        <SectionRow>
+          <RowContent
+            label='Launch altitude:'
+            value={Altitude.formatAltitude(
+              Altitude.getAltitudeInPilotUnits(site.launchAltitude)
+            )}
+          />
+        </SectionRow>
+        <SectionRow>
+          <RowContent
+            label='Launch type:'
+            value={site.launchType === 'winch' ? 'Winch tow' : 'Foot launch'}
+          />
+        </SectionRow>
+        <SectionRow>
+          <RowContent
+            label='Site coordinates:'
+            value={coordinates}
+          />
+        </SectionRow>
+        <SectionRow>
+          <RowContent
+            label='Site tags:'
+            value={<TagsValue tags={site.tags}/>}
+          />
+        </SectionRow>
+      </React.Fragment>
     );
   }
 
@@ -1281,6 +1406,8 @@ export default class FlightView extends React.Component {
               value={this.getVisibilityLabel(item)}
             />
           </SectionRow>
+
+          {this.renderSiteDetails()}
 
           <RemarksRow value={item.remarks} isMarkdown={true}/>
         </CollapsibleSection>
@@ -1405,13 +1532,16 @@ export default class FlightView extends React.Component {
     const flightName = `${date} (${flightNumDay}/${numOfFlightsThatDay})`;
     const circleAnalysis = this.getCircleAnalysis();
     const selectedXcProfile = this.getSelectedXcProfile();
+    const ViewComponent = this.getViewComponent();
+    const viewProps = this.getViewProps(this.state.loadingError);
+    const isOwnItem = this.isOwnFlight();
 
     return (
-      <View onStoreModified={this.handleStoreModified}>
+      <ViewComponent {...viewProps}>
         {this.renderMobileTopMenu()}
         {this.renderNavigationMenu()}
 
-        <Section onEditClick={this.state.item.pilotId === dataService.store.pilot.id ? this.handleEditItem : undefined}>
+        <Section onEditClick={isOwnItem ? this.handleEditItem : undefined}>
           {this.renderBreadCrumbs(flightName)}
 
           <SectionTitle>
@@ -1419,15 +1549,16 @@ export default class FlightView extends React.Component {
               {this.renderArrow('prev')}
               <div className='flight-title-text'>
                 <div>
-                  {this.state.item.pilotId !== dataService.store.pilot.id &&
+                  {!isOwnItem && this.state.item.pilotName &&
                     this.state.item.pilotName + ': '}
                   {Util.formatDateAndTime(this.state.item.date, this.state.item.time)}
                 </div>
                 <div>
                   {this.state.item.siteId && (
-                    this.state.item.pilotId === dataService.store.pilot.id ||
-                    !this.state.item.site ||
-                    this.state.item.site.visibility === 'public'
+                    !this.props.isPublicMode &&
+                    (isOwnItem ||
+                      !this.state.item.site ||
+                      this.state.item.site.visibility === 'public')
                   )
                     ? (
                       <Link
@@ -1462,6 +1593,7 @@ export default class FlightView extends React.Component {
             igc={this.state.item.igc}
             flightTime={this.state.item.time}
             siteId={this.state.item.siteId}
+            site={this.state.item.site}
             circleAnalysis={circleAnalysis}
             selectedThermalIndex={this.state.selectedThermalIndex}
             terrainProfile={this.state.item.terrainProfile}
@@ -1522,14 +1654,17 @@ export default class FlightView extends React.Component {
 
         {this.renderMobileButtons()}
 
-      </View>
+      </ViewComponent>
     );
   }
 }
 
 
 FlightView.defaultProps = {
-  isReplayOnly: false
+  isReplayOnly: false,
+  isPublicMode: false,
+  isNavigationEnabled: true,
+  publicItem: null
 };
 
 FlightView.propTypes = {
@@ -1538,5 +1673,8 @@ FlightView.propTypes = {
       id: string.isRequired // url args
     }).isRequired
   }).isRequired,
-  isReplayOnly: bool
+  isReplayOnly: bool,
+  isPublicMode: bool,
+  isNavigationEnabled: bool,
+  publicItem: object
 };

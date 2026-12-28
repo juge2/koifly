@@ -1,4 +1,5 @@
 import getAccessibleFlight from '../helpers/get-accessible-flight';
+import getOptionalPilotId from '../helpers/get-optional-pilot-id';
 import { getXcScoringQueue, scheduleFlightXcScoring } from '../helpers/xc-scoring-queue';
 import normalizeError from '../../errors/normalize-error';
 import Site from '../../orm/models/sites';
@@ -23,7 +24,7 @@ function getSiteLaunchType(siteId) {
  * @returns {Promise.<Object>} - profile scores or an error object
  */
 function flightXcHandler(request) {
-  const pilotId = request.auth.credentials.userId;
+  const pilotId = getOptionalPilotId(request);
   const flightId = request.params.flightId;
 
   return getAccessibleFlight(pilotId, flightId, {

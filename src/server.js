@@ -315,8 +315,11 @@ async function createServer(options = {}) {
     method: 'GET',
     path: '/api/flights/{flightId}/media',
     options: {
-      auth: 'session',
-      pre: [ checkCsrfToken ]
+      auth: {
+        strategy: 'session',
+        mode: 'try'
+      },
+      pre: [ rateLimits.publicFlightIp ]
     },
     handler: mediaHandler.listFlightMedia
   });
@@ -408,7 +411,11 @@ async function createServer(options = {}) {
     method: 'GET',
     path: '/api/media/{mediaId}/file',
     options: {
-      auth: 'session'
+      auth: {
+        strategy: 'session',
+        mode: 'try'
+      },
+      pre: [ rateLimits.publicFlightIp ]
     },
     handler: mediaHandler.getMediaFile
   });
@@ -433,11 +440,11 @@ async function createServer(options = {}) {
     method: 'GET',
     path: '/api/flights/{flightId}/xc',
     options: {
-      auth: 'session',
-      pre: [
-        rateLimits.xcUser,
-        checkCsrfToken
-      ]
+      auth: {
+        strategy: 'session',
+        mode: 'try'
+      },
+      pre: [ rateLimits.xcUser ]
     },
     handler: flightXcHandler
   });
@@ -446,11 +453,11 @@ async function createServer(options = {}) {
     method: 'GET',
     path: '/api/flights/{flightId}/terrain',
     options: {
-      auth: 'session',
-      pre: [
-        rateLimits.terrainUser,
-        checkCsrfToken
-      ]
+      auth: {
+        strategy: 'session',
+        mode: 'try'
+      },
+      pre: [ rateLimits.terrainUser ]
     },
     handler: flightTerrainHandler
   });
@@ -459,8 +466,11 @@ async function createServer(options = {}) {
     method: 'GET',
     path: '/api/flights/{flightId}',
     options: {
-      auth: 'session',
-      pre: [ checkCsrfToken ]
+      auth: {
+        strategy: 'session',
+        mode: 'try'
+      },
+      pre: [ rateLimits.publicFlightIp ]
     },
     handler: flightHandler
   });

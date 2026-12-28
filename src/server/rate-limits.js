@@ -25,6 +25,7 @@ export const RATE_LIMIT_POLICIES = {
   externalMetadataUser: { windowMs: 15 * MINUTE_MS, max: 30 },
   thirdPartyIp: { windowMs: 15 * MINUTE_MS, max: 120 },
   thirdPartyUser: { windowMs: 15 * MINUTE_MS, max: 60 },
+  publicFlightIp: { windowMs: 15 * MINUTE_MS, max: 600 },
   xcUser: { windowMs: 15 * MINUTE_MS, max: 60 },
   terrainUser: { windowMs: 15 * MINUTE_MS, max: 240 }
 };
@@ -73,6 +74,9 @@ export function createRateLimits({ trustedProxies = [], policies = {} } = {}) {
   const apiGuard = guard('api', request => `ip:${resolveClientIp(request)}`);
   const ipKey = request => `ip:${resolveClientIp(request)}`;
   const userKey = request => `user:${getUserId(request)}`;
+  const userOrIpKey = request => (
+    request.auth && request.auth.isAuthenticated ? userKey(request) : ipKey(request)
+  );
   const emailKey = request => `email:${getEmailAddress(request)}`;
 
   const guards = {
@@ -105,8 +109,9 @@ export function createRateLimits({ trustedProxies = [], policies = {} } = {}) {
     externalMetadataUser: guard('externalMetadataUser', userKey),
     thirdPartyIp: guard('thirdPartyIp', ipKey),
     thirdPartyUser: guard('thirdPartyUser', userKey),
-    xcUser: guard('xcUser', userKey),
-    terrainUser: guard('terrainUser', userKey)
+    publicFlightIp: guard('publicFlightIp', ipKey),
+    xcUser: guard('xcUser', userOrIpKey),
+    terrainUser: guard('terrainUser', userOrIpKey)
   };
 
   return guards;

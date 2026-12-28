@@ -18,6 +18,7 @@ import {
   parseByteRange
 } from '../../utils/media';
 import getAccessibleFlight from '../helpers/get-accessible-flight';
+import getOptionalPilotId from '../helpers/get-optional-pilot-id';
 import {
   getAccessibleMedia,
   getOwnedFlight,
@@ -129,23 +130,29 @@ async function getPilotForQuota(pilotId) {
  * GET /api/flights/{flightId}/media
  */
 async function listFlightMedia(request) {
-  const pilotId = request.auth.credentials.userId;
+  const pilotId = getOptionalPilotId(request);
   try {
     const flight = await getAccessibleFlight(pilotId, request.params.flightId, {
       attributes: ['id', 'pilotId']
     });
-    const [records, pilot] = await Promise.all([
-      Media.findAll({
-        where: { flightId: flight.id, see: true },
-        order: [['createdAt', 'ASC'], ['id', 'ASC']]
-      }),
-      getPilotForQuota(flight.pilotId)
-    ]);
-    const quota = await getMediaQuota(pilot);
-    return {
-      media: records.map(formatMediaForClient),
-      quota
-    };
+    const records = await Media.findAll({
+      where: { flightId: flight.id, see: true },
+      order: [['createdAt', 'ASC'], ['id', 'ASC']]
+    });
+    const isOwner = pilotId !== null && Number(pilotId) === Number(flight.pilotId);
+    let quota = null;
+    if (isOwner) {
+      const pilot = await getPilotForQuota(flight.pilotId);
+      quota = await getMediaQuota(pilot);
+    }
+    const media = records.map(record => {
+      const formatted = formatMediaForClient(record);
+      if (!isOwner) {
+        delete formatted.pilotId;
+      }
+      return formatted;
+    });
+    return { media, quota };
   } catch (error) {
     return { error: normalizeError(error) };
   }
@@ -476,7 +483,7 @@ async function getMediaQuotaHandler(request) {
  * Streams uploaded media with byte-range support for video seeking.
  */
 async function getMediaFile(request, h) {
-  const pilotId = request.auth.credentials.userId;
+  const pilotId = getOptionalPilotId(request);
   try {
     const media = await getAccessibleMedia(pilotId, request.params.mediaId);
     if (media.source !== 'upload' || !media.storageKey) {

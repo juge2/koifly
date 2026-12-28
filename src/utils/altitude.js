@@ -28,7 +28,8 @@ const Altitude = {
    * @returns {string} name of current user's altitude units
    */
   getUserAltitudeUnit() {
-    return dataService.store.pilot.altitudeUnit;
+    const pilot = dataService.store && dataService.store.pilot;
+    return (pilot && pilot.altitudeUnit) || 'meters';
   },
 
   /**

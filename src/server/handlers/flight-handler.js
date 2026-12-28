@@ -5,8 +5,13 @@ import {
 } from '../helpers/terrain-profile';
 import getAccessibleFlight from '../helpers/get-accessible-flight';
 import { getFlightGroupIds } from '../helpers/flight-sharing';
+import getOptionalPilotId from '../helpers/get-optional-pilot-id';
 import normalizeError from '../../errors/normalize-error';
 import terrainProfileService from '../../services/terrain-profile-service';
+import Glider from '../../orm/models/gliders';
+import Pilot from '../../orm/models/pilots';
+import Site from '../../orm/models/sites';
+import { normalizeTags } from '../../utils/tags';
 
 
 /**
@@ -21,22 +26,90 @@ function startTerrainLookup(flight) {
 }
 
 
+function mapPublicSite(site) {
+  if (!site) {
+    return null;
+  }
+  const data = typeof site.get === 'function' ? site.get({ plain: true }) : site;
+  return {
+    id: data.id,
+    name: data.name,
+    location: data.location,
+    lat: data.lat,
+    lng: data.lng,
+    launchAltitude: data.launchAltitude,
+    launchType: data.launchType,
+    remarks: data.remarks || '',
+    tags: normalizeTags(data.tags),
+    visibility: data.visibility || 'public'
+  };
+}
+
+
+async function buildSharedFlightResponse(flight, { publicView }) {
+  const values = flight.get({ plain: true });
+  const pilotAttributes = publicView ? ['id', 'userName'] : ['id', 'userName', 'email'];
+  const [site, glider, pilot] = await Promise.all([
+    values.siteId ? Site.findByPk(values.siteId) : Promise.resolve(null),
+    values.gliderId ? Glider.findByPk(values.gliderId, { attributes: ['id', 'name'] }) : Promise.resolve(null),
+    values.pilotId
+      ? Pilot.findByPk(values.pilotId, { attributes: pilotAttributes })
+      : Promise.resolve(null)
+  ]);
+  const publicSite = mapPublicSite(site);
+
+  delete values.shareTokenHash;
+  delete values.shareSelector;
+  delete values.gliderId;
+  delete values.xcResults;
+  delete values.see;
+
+  values.site = publicSite;
+  values.siteName = publicSite ? publicSite.name : null;
+  values.gliderName = glider ? glider.name : null;
+
+  if (publicView) {
+    delete values.pilotId;
+    values.visibility = 'public';
+    values.groupIds = [];
+    values.pilotName = pilot && pilot.userName ? pilot.userName : 'Pilot';
+  } else {
+    values.pilotName = pilot
+      ? pilot.userName || pilot.email || 'Pilot'
+      : null;
+    values.groupIds = values.visibility === 'groups'
+      ? await getFlightGroupIds(flight.id)
+      : [];
+  }
+  return values;
+}
+
+
 /**
  * Replies with the full record of a single flight (including igc and igcFileName)
- * which the requesting pilot owns or may access through a group share.
+ * which the requesting pilot owns or may access through a group share. Public
+ * flights are also available anonymously in a sanitized read-only shape.
  * Computes and caches the terrain profile in the background on first access.
  * @param {Object} request
  * @returns {Promise.<Object>} - the flight record or an error object
  */
 function flightHandler(request) {
-  const pilotId = request.auth.credentials.userId;
+  const pilotId = getOptionalPilotId(request);
   const flightId = request.params.flightId;
 
   return getAccessibleFlight(pilotId, flightId)
     .then(flight => {
       startTerrainLookup(flight);
+      if (pilotId === null) {
+        return buildSharedFlightResponse(flight, { publicView: true });
+      }
+      const isOwner = Number(flight.pilotId) === Number(pilotId);
+      if (!isOwner) {
+        return buildSharedFlightResponse(flight, { publicView: false });
+      }
       const values = flight.get({ plain: true });
       delete values.shareTokenHash;
+      delete values.shareSelector;
       const groupPromise = flight.visibility === 'groups'
         ? getFlightGroupIds(flight.id)
         : Promise.resolve([]);
@@ -59,7 +132,7 @@ function flightHandler(request) {
  * @returns {Promise.<Object>}
  */
 export function flightTerrainHandler(request) {
-  const pilotId = request.auth.credentials.userId;
+  const pilotId = getOptionalPilotId(request);
   const flightId = request.params.flightId;
 
   return getAccessibleFlight(pilotId, flightId, {

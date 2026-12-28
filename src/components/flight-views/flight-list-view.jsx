@@ -324,7 +324,7 @@ export default class FlightListView extends React.Component {
   }
 
   handleRowClick(itemId, orderedIds) {
-    if (this.state.scope === 'own') {
+    if (Array.isArray(orderedIds)) {
       try {
         localStorage.setItem('koifly-last-flight-list', JSON.stringify(orderedIds));
       } catch (e) { /* ignore */ }

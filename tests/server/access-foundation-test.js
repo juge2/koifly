@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import Sinon from 'sinon';
 import Sequelize from 'sequelize';
-import getAccessibleFlight, { getPublicSharedFlight } from '../../src/server/helpers/get-accessible-flight';
+import getAccessibleFlight from '../../src/server/helpers/get-accessible-flight';
 import {
   createAccessToken,
   decryptAccessToken,
@@ -133,32 +133,19 @@ describe('flight access foundation', () => {
     expect(error.type).to.equal(errorTypes.RECORD_NOT_FOUND);
   });
 
-  it('allows anonymous public flight access only with a valid share verifier', async () => {
-    const { selector, verifier, tokenHash } = await createAccessToken();
+  it('allows anonymous visitors to access public flights without a token', async () => {
     Sinon.stub(Flight, 'findOne').resolves({
       id: 10,
       pilotId: 2,
-      visibility: 'public',
-      shareSelector: selector,
-      shareTokenHash: tokenHash
+      visibility: 'public'
     });
 
-    const result = await getAccessibleFlight(null, 10, {
-      shareSelector: selector,
-      shareVerifier: verifier
-    });
+    const result = await getAccessibleFlight(null, 10);
+
     expect(result.id).to.equal(10);
-
-    let error;
-    try {
-      await getAccessibleFlight(null, 10, { shareVerifier: 'invalid' });
-    } catch (e) {
-      error = e;
-    }
-    expect(error.type).to.equal(errorTypes.RECORD_NOT_FOUND);
   });
 
-  it('allows authenticated pilots to open public flights discovered in shared lists', async () => {
+  it('allows authenticated pilots to open public flights', async () => {
     Sinon.stub(Flight, 'findOne').resolves({
       id: 10,
       pilotId: 2,
@@ -170,33 +157,16 @@ describe('flight access foundation', () => {
     expect(result.id).to.equal(10);
   });
 
-  it('loads a public flight by selector and verifier without exposing the hash', async () => {
-    const { selector, verifier, tokenHash } = await createAccessToken();
-    const flight = {
+  it('hides non-public flights from anonymous visitors', async () => {
+    Sinon.stub(Flight, 'findOne').resolves({
       id: 10,
       pilotId: 2,
-      visibility: 'public',
-      shareSelector: selector,
-      shareTokenHash: tokenHash,
-      dataValues: { shareTokenHash: tokenHash }
-    };
-    const findStub = Sinon.stub(Flight, 'findOne').resolves(flight);
-
-    const result = await getPublicSharedFlight(selector, verifier, {
-      attributes: ['date', 'airtime']
+      visibility: 'me'
     });
-
-    expect(result).to.equal(flight);
-    expect(findStub.firstCall.args[0].where).to.deep.equal({
-      shareSelector: selector,
-      visibility: 'public',
-      see: true
-    });
-    expect(flight.dataValues.shareTokenHash).to.equal(undefined);
 
     let error;
     try {
-      await getPublicSharedFlight(selector, 'invalid');
+      await getAccessibleFlight(null, 10);
     } catch (e) {
       error = e;
     }

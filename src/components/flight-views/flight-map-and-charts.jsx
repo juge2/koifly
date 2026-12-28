@@ -1,5 +1,6 @@
 import React from 'react';
 import { arrayOf, bool, func, number, object, oneOfType, string } from 'prop-types';
+import Altitude from '../../utils/altitude';
 import CesiumFlightMap from '../common/maps/cesium-flight-map';
 import dataService from '../../services/data-service';
 import ErrorBoundary from '../common/error-boundary';
@@ -13,6 +14,7 @@ import StaticMap from '../common/maps/static-map';
 import SiteModel from '../../models/site';
 import TrackMap from '../common/maps/track-map';
 import { parseNotes, sortNotesByTrackTime } from '../../utils/flight-notes';
+import Util from '../../utils/util';
 
 require('./flight-map-and-charts.less');
 
@@ -193,6 +195,33 @@ export default class FightMapAndCharts extends React.Component {
   }
 
   renderSiteMap() {
+    if (this.props.site) {
+      const rawSite = this.props.site;
+      if (rawSite.lat === null || rawSite.lat === undefined ||
+        rawSite.lng === null || rawSite.lng === undefined
+      ) {
+        return null;
+      }
+      const latLng = { lat: Number(rawSite.lat), lng: Number(rawSite.lng) };
+      const site = {
+        id: rawSite.id,
+        name: rawSite.name,
+        location: rawSite.location || '',
+        launchAltitude: Altitude.getAltitudeInPilotUnits(rawSite.launchAltitude || 0),
+        altitudeUnit: Altitude.getUserAltitudeUnit(),
+        coordinates: Util.coordinatesToString(latLng),
+        latLng
+      };
+      return (
+        <StaticMap
+          key={`site-${rawSite.id}`}
+          center={latLng}
+          zoomLevel={mapConstants.ZOOM_LEVEL.site}
+          sites={[ site ]}
+        />
+      );
+    }
+
     const siteCoordinates = SiteModel.getLatLng(this.props.siteId);
     // this flight has no site or the site has no coordinates
     if (siteCoordinates === null) {
@@ -476,6 +505,7 @@ FightMapAndCharts.defaultProps = {
   onTrackClick: null,
   renderSections: null,
   selectedThermalIndex: null,
+  site: null,
   terrainProfile: null,
   terrainRefinementProgress: null,
   towTime: null,
@@ -506,6 +536,7 @@ FightMapAndCharts.propTypes = {
   onPointClick: func,
   onPointHover: func,
   selectedThermalIndex: number,
+  site: object,
   siteId: oneOfType([number, string]),
   terrainProfile: object,
   terrainRefinementProgress: number,

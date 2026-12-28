@@ -46,7 +46,7 @@ require('./flight-edit-view.less');
 const VISIBILITY_OPTIONS = [
   { value: 'me', text: 'Me only' },
   { value: 'groups', text: 'Groups' },
-  { value: 'public', text: 'Public (anyone with link)' }
+  { value: 'public', text: 'Public' }
 ];
 
 
@@ -814,7 +814,7 @@ export default class FlightEditView extends React.Component {
         </div>
         {visibility === 'public' && (
           <Description>
-            Anyone with the public link will be able to view this flight.
+            Anyone with the flight URL will be able to view this flight without logging in.
           </Description>
         )}
       </SectionRow>

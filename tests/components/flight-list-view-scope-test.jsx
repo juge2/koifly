@@ -45,8 +45,23 @@ function sharedFlight(overrides = {}) {
 }
 
 
+function createStorage() {
+  const data = {};
+  return {
+    getItem: key => (key in data ? data[key] : null),
+    setItem: (key, value) => {
+      data[key] = String(value);
+    },
+    removeItem: key => {
+      delete data[key];
+    }
+  };
+}
+
+
 describe('FlightListView sharing scopes', () => {
   let originalPilot;
+  let originalLocalStorage;
 
   const createView = () => {
     const view = new FlightListView({
@@ -62,6 +77,8 @@ describe('FlightListView sharing scopes', () => {
 
   beforeEach(() => {
     uiStateService.reset();
+    originalLocalStorage = global.localStorage;
+    global.localStorage = createStorage();
     originalPilot = dataService.store.pilot;
     dataService.store.pilot = {
       id: 1,
@@ -75,6 +92,7 @@ describe('FlightListView sharing scopes', () => {
   afterEach(() => {
     cleanup();
     uiStateService.reset();
+    global.localStorage = originalLocalStorage;
     dataService.store.pilot = originalPilot;
     Sinon.restore();
   });
@@ -154,14 +172,30 @@ describe('FlightListView sharing scopes', () => {
     expect(container.querySelector('select[aria-label="Filter by pilot"]')).to.equal(null);
   });
 
-  it('opens shared flight rows in the detail view', () => {
+  it('opens shared flight rows in the detail view and remembers list order', () => {
     const goToItemView = Sinon.stub(navigationService, 'goToItemView');
+    localStorage.removeItem('koifly-last-flight-list');
     const view = createView();
     view.state.scope = 'groups';
 
-    view.handleRowClick(10, [ 10 ]);
+    view.handleRowClick(10, [11, 10, 12]);
 
     expect(goToItemView.calledOnceWithExactly('flight', 10)).to.equal(true);
+    expect(JSON.parse(localStorage.getItem('koifly-last-flight-list')))
+      .to.deep.equal([11, 10, 12]);
+  });
+
+  it('remembers the displayed overview list order for own flights', () => {
+    const goToItemView = Sinon.stub(navigationService, 'goToItemView');
+    localStorage.removeItem('koifly-last-flight-list');
+    const view = createView();
+    view.state.scope = 'own';
+
+    view.handleRowClick(10, [12, 10, 11]);
+
+    expect(goToItemView.calledOnceWithExactly('flight', 10)).to.equal(true);
+    expect(JSON.parse(localStorage.getItem('koifly-last-flight-list')))
+      .to.deep.equal([12, 10, 11]);
   });
 
   it('saves, applies and persists scope filters through views', async () => {
