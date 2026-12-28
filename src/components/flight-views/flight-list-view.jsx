@@ -3,19 +3,22 @@ import { func, shape, string } from 'prop-types';
 import Altitude from '../../utils/altitude';
 import Button from '../common/buttons/button';
 import dataService from '../../services/data-service';
-import DesktopTopGrid from '../common/grids/desktop-top-grid';
 import Distance from '../../utils/distance';
 import EmptyList from '../common/empty-list';
 import ErrorBox from '../common/notice/error-box';
 import FlightModel from '../../models/flight';
 import FlightListColumnsMenu from './flight-list-columns-menu';
 import FilterSummary from '../common/filter-summary';
+import GroupModel from '../../models/group';
+import Notice from '../common/notice/notice';
 import ViewPresetsMenu from '../common/view-presets-menu';
 import {
   buildFlightListPreset,
   getDefaultPresetName,
   getNextPresetId,
+  normalizeFlightListFilterId,
   normalizeFlightListPresets,
+  normalizeFlightListScope,
   resolvePresetFilters
 } from '../../utils/flight-list-presets';
 import { formatByteSize } from '../../utils/media';
@@ -99,6 +102,15 @@ export default class FlightListView extends React.Component {
       presets.some(preset => preset.id === storedActivePreset)
       ? storedActivePreset
       : null;
+    const storedScope = normalizeFlightListScope(
+      uiStateService.getSetting('flightListScope', 'own')
+    );
+    const initialScope = (siteName || gliderName) ? 'own' : storedScope;
+    const storedGroupId = normalizeFlightListFilterId(
+      uiStateService.getSetting('flightListGroupId', null)
+    );
+    const groupsOutput = GroupModel.getListOutput();
+    const groups = groupsOutput && !groupsOutput.error ? groupsOutput.groups : [];
 
     this.state = {
       items: null,
@@ -107,7 +119,13 @@ export default class FlightListView extends React.Component {
       hiddenColumns,
       columnOrder,
       presets,
-      activePresetId
+      activePresetId,
+      scope: initialScope,
+      groupId: storedGroupId,
+      groups,
+      sharedFlightsByScope: { groups: null, public: null },
+      sharedLoadingByScope: { groups: false, public: false },
+      sharedErrorsByScope: { groups: null, public: null }
     };
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
@@ -119,10 +137,26 @@ export default class FlightListView extends React.Component {
     this.handlePresetUpdate = this.handlePresetUpdate.bind(this);
     this.handlePresetDelete = this.handlePresetDelete.bind(this);
     this.handleRowClick = this.handleRowClick.bind(this);
+    this.handleScopeChange = this.handleScopeChange.bind(this);
+    this.handleSharedGroupChange = this.handleSharedGroupChange.bind(this);
+    this.loadGroups = this.loadGroups.bind(this);
+    this.loadSharedFlights = this.loadSharedFlights.bind(this);
 
     this.columnsCache = null;
     this.rowsCache = null;
     this.orderedColumnsCache = null;
+    this.sharedMappedCache = null;
+    this.sharedRequestPromises = {};
+    this.groupsRequested = false;
+  }
+
+  componentDidMount() {
+    if (this.state.scope !== 'own') {
+      this.loadSharedFlights(this.state.scope);
+      if (this.state.scope === 'groups') {
+        this.loadGroups();
+      }
+    }
   }
 
   componentDidUpdate(prevProps) {
@@ -142,6 +176,30 @@ export default class FlightListView extends React.Component {
       uiStateService.setSetting('flightListActivePreset', null);
       return { columnFilters, activePresetId: null };
     });
+  }
+
+  handleScopeChange(scope) {
+    const nextScope = normalizeFlightListScope(scope);
+    if (nextScope === this.state.scope) {
+      return;
+    }
+
+    uiStateService.setSetting('flightListScope', nextScope);
+    uiStateService.setSetting('flightListActivePreset', null);
+    this.setState({ scope: nextScope, activePresetId: null });
+    if (nextScope !== 'own') {
+      this.loadSharedFlights(nextScope);
+      if (nextScope === 'groups') {
+        this.loadGroups();
+      }
+    }
+  }
+
+  handleSharedGroupChange(event) {
+    const groupId = normalizeFlightListFilterId(event.target.value);
+    uiStateService.setSetting('flightListGroupId', groupId);
+    uiStateService.setSetting('flightListActivePreset', null);
+    this.setState({ groupId, activePresetId: null });
   }
 
   handleHiddenColumnsChange(hiddenColumns) {
@@ -165,18 +223,30 @@ export default class FlightListView extends React.Component {
     const columnFilters = resolvePresetFilters(preset.columnFilters, this.getCurrentPilotName());
     const hiddenColumns = Array.isArray(preset.hiddenColumns) ? preset.hiddenColumns.slice() : null;
     const columnOrder = Array.isArray(preset.columnOrder) ? preset.columnOrder.slice() : [];
+    const scope = normalizeFlightListScope(preset.scope);
+    const groupId = normalizeFlightListFilterId(preset.groupId);
 
     this.clearLocationFiltersFromUrl();
     uiStateService.setSetting('flightListFilters', columnFilters);
     uiStateService.setSetting('flightListHiddenColumns', hiddenColumns);
     uiStateService.setSetting('flightListColumnOrder', columnOrder);
+    uiStateService.setSetting('flightListScope', scope);
+    uiStateService.setSetting('flightListGroupId', groupId);
     uiStateService.setSetting('flightListActivePreset', preset.id);
     this.setState({
       columnFilters,
       hiddenColumns,
       columnOrder,
+      scope,
+      groupId,
       activePresetId: preset.id
     });
+    if (scope !== 'own') {
+      this.loadSharedFlights(scope);
+      if (scope === 'groups') {
+        this.loadGroups();
+      }
+    }
   }
 
   handlePresetSave(name) {
@@ -185,6 +255,8 @@ export default class FlightListView extends React.Component {
       const preset = buildFlightListPreset({
         id: getNextPresetId(prev.presets),
         name: trimmedName || getDefaultPresetName(prev.presets),
+        scope: prev.scope,
+        groupId: prev.groupId,
         hiddenColumns: prev.hiddenColumns,
         columnOrder: prev.columnOrder,
         columnFilters: prev.columnFilters
@@ -205,6 +277,8 @@ export default class FlightListView extends React.Component {
       const updated = buildFlightListPreset({
         id: existing.id,
         name: existing.name,
+        scope: prev.scope,
+        groupId: prev.groupId,
         hiddenColumns: prev.hiddenColumns,
         columnOrder: prev.columnOrder,
         columnFilters: prev.columnFilters
@@ -250,10 +324,85 @@ export default class FlightListView extends React.Component {
   }
 
   handleRowClick(itemId, orderedIds) {
-    try {
-      localStorage.setItem('koifly-last-flight-list', JSON.stringify(orderedIds));
-    } catch (e) { /* ignore */ }
+    if (this.state.scope === 'own') {
+      try {
+        localStorage.setItem('koifly-last-flight-list', JSON.stringify(orderedIds));
+      } catch (e) { /* ignore */ }
+    }
     navigationService.goToItemView(FlightModel.keys.single, itemId);
+  }
+
+  loadGroups() {
+    if (this.groupsRequested) {
+      return Promise.resolve();
+    }
+    this.groupsRequested = true;
+    return GroupModel.loadList()
+      .then(response => {
+        this.setState({ groups: (response && response.groups) || [] });
+      })
+      .catch(() => {
+        this.groupsRequested = false;
+      });
+  }
+
+  loadSharedFlights(scope, force = false) {
+    const normalizedScope = normalizeFlightListScope(scope);
+    if (normalizedScope === 'own') {
+      return Promise.resolve();
+    }
+    if (!force &&
+      this.state.sharedFlightsByScope[normalizedScope] !== null &&
+      !this.state.sharedErrorsByScope[normalizedScope]
+    ) {
+      return Promise.resolve();
+    }
+    if (this.sharedRequestPromises[normalizedScope]) {
+      return this.sharedRequestPromises[normalizedScope];
+    }
+
+    this.setState(prev => ({
+      sharedLoadingByScope: Object.assign({}, prev.sharedLoadingByScope, {
+        [normalizedScope]: true
+      }),
+      sharedErrorsByScope: Object.assign({}, prev.sharedErrorsByScope, {
+        [normalizedScope]: null
+      })
+    }));
+
+    const promise = dataService.fetchSharedFlights({ scope: normalizedScope })
+      .then(response => {
+        if (response && response.error) {
+          throw response.error;
+        }
+        this.sharedRequestPromises[normalizedScope] = null;
+        this.setState(prev => ({
+          sharedFlightsByScope: Object.assign({}, prev.sharedFlightsByScope, {
+            [normalizedScope]: (response && response.flights) || []
+          }),
+          sharedLoadingByScope: Object.assign({}, prev.sharedLoadingByScope, {
+            [normalizedScope]: false
+          }),
+          sharedErrorsByScope: Object.assign({}, prev.sharedErrorsByScope, {
+            [normalizedScope]: null
+          })
+        }));
+        return response;
+      })
+      .catch(error => {
+        this.sharedRequestPromises[normalizedScope] = null;
+        this.setState(prev => ({
+          sharedLoadingByScope: Object.assign({}, prev.sharedLoadingByScope, {
+            [normalizedScope]: false
+          }),
+          sharedErrorsByScope: Object.assign({}, prev.sharedErrorsByScope, {
+            [normalizedScope]: error
+          })
+        }));
+      });
+
+    this.sharedRequestPromises[normalizedScope] = promise;
+    return promise;
   }
 
   getCurrentPilotName() {
@@ -729,8 +878,44 @@ export default class FlightListView extends React.Component {
     return orderedColumns;
   }
 
+  getDisplayItems() {
+    const scope = this.state.scope;
+    if (scope === 'own') {
+      return this.state.items;
+    }
+
+    const rawFlights = this.state.sharedFlightsByScope[scope];
+    if (rawFlights === null || rawFlights === undefined) {
+      return null;
+    }
+
+    const groupId = scope === 'groups' ? this.state.groupId : null;
+    const cache = this.sharedMappedCache;
+    if (cache && cache.raw === rawFlights && cache.scope === scope &&
+      cache.groupId === groupId
+    ) {
+      return cache.output;
+    }
+
+    let filtered = rawFlights;
+    if (groupId !== null) {
+      filtered = filtered.filter(flight => (
+        (flight.groupIds || []).map(Number).indexOf(Number(groupId)) !== -1
+      ));
+    }
+
+    const output = FlightModel.getSharedListOutput(filtered);
+    this.sharedMappedCache = {
+      raw: rawFlights,
+      scope,
+      groupId,
+      output
+    };
+    return output;
+  }
+
   getRows() {
-    const items = this.state.items || [];
+    const items = this.getDisplayItems() || [];
     if (this.rowsCache && this.rowsCache.items === items) {
       return this.rowsCache.rows;
     }
@@ -782,13 +967,113 @@ export default class FlightListView extends React.Component {
   }
 
   renderLoader() {
-    return (this.state.items === null) ? <SectionLoader/> : null;
+    if (this.state.scope === 'own') {
+      return this.state.items === null ? <SectionLoader/> : null;
+    }
+    const scope = this.state.scope;
+    const loading = this.state.sharedLoadingByScope[scope];
+    const loaded = this.state.sharedFlightsByScope[scope] !== null;
+    return loading && !loaded ? <SectionLoader/> : null;
   }
 
   renderEmptyList() {
-    if (this.state.items && this.state.items.length === 0) {
-      return <EmptyList ofWhichItems={FlightModel.keys.plural} onAdding={this.handleAddItem}/>;
+    const scope = this.state.scope;
+    if (scope === 'own') {
+      if (this.state.items && this.state.items.length === 0) {
+        return <EmptyList ofWhichItems={FlightModel.keys.plural} onAdding={this.handleAddItem}/>;
+      }
+      return null;
     }
+
+    const rawFlights = this.state.sharedFlightsByScope[scope];
+    if (rawFlights && rawFlights.length === 0 &&
+      !this.state.sharedLoadingByScope[scope] &&
+      !this.state.sharedErrorsByScope[scope]
+    ) {
+      return (
+        <EmptyList
+          ofWhichItems={scope === 'groups' ? 'group flights' : 'public flights'}
+        />
+      );
+    }
+    return null;
+  }
+
+  renderScopeControls() {
+    const scope = this.state.scope;
+    const tabs = [
+      { value: 'own', text: 'Own' },
+      { value: 'groups', text: 'Groups' },
+      { value: 'public', text: 'Public' }
+    ];
+    const groups = this.state.groups || [];
+
+    return (
+      <React.Fragment>
+        <div className='flight-scope-tabs' role='tablist' aria-label='Flight scope'>
+          {tabs.map(tab => (
+            <button
+              key={tab.value}
+              type='button'
+              role='tab'
+              aria-selected={scope === tab.value}
+              className={'flight-scope-tab' + (scope === tab.value ? ' x-active' : '')}
+              onClick={() => this.handleScopeChange(tab.value)}
+            >
+              {tab.text}
+            </button>
+          ))}
+        </div>
+
+        <div className='flight-scope-filters'>
+          {scope === 'groups' && (
+            <label className='flight-scope-filter'>
+              <span>Group:</span>
+              <select
+                className='flight-scope-select'
+                aria-label='Filter by group'
+                value={this.state.groupId === null ? '' : String(this.state.groupId)}
+                onChange={this.handleSharedGroupChange}
+              >
+                <option value=''>All my groups</option>
+                {groups.map(group => (
+                  <option key={group.id} value={String(group.id)}>{group.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      </React.Fragment>
+    );
+  }
+
+  renderScopeBar() {
+    return (
+      <div className='flight-scope-bar'>
+        {this.renderScopeControls()}
+      </div>
+    );
+  }
+
+  renderSharedError() {
+    const scope = this.state.scope;
+    if (scope === 'own') {
+      return null;
+    }
+    const error = this.state.sharedErrorsByScope[scope];
+    if (!error) {
+      return null;
+    }
+    return (
+      <Notice
+        type='error'
+        text={error.message || 'Could not load shared flights'}
+        isPadded={false}
+        isScrollToTopEnabled={false}
+        buttonText='Try again'
+        onClick={() => this.loadSharedFlights(scope, true)}
+      />
+    );
   }
 
   renderMobileTopMenu() {
@@ -870,7 +1155,8 @@ export default class FlightListView extends React.Component {
   }
 
   renderFilterSummary() {
-    if (!this.state.items || this.state.items.length === 0) {
+    const displayItems = this.getDisplayItems();
+    if (!displayItems || displayItems.length === 0) {
       return null;
     }
 
@@ -926,21 +1212,26 @@ export default class FlightListView extends React.Component {
         {this.renderNavigationMenu()}
 
         <Section>
-          <DesktopTopGrid
-            leftElement={this.renderAddItemButton()}
-            rightElement={(
-              <div className='flight-list-top-right'>
-                {this.renderPresetsMenu()}
-                {this.renderColumnsMenu()}
-                {this.renderFlightCounter()}
-              </div>
-            )}
-          />
+          <div className='flight-list-top-grid'>
+            <div className='flight-list-top-left'>
+              {this.renderAddItemButton()}
+              {this.renderScopeControls()}
+            </div>
+            <div className='flight-list-top-right'>
+              {this.renderPresetsMenu()}
+              {this.renderColumnsMenu()}
+              {this.renderFlightCounter()}
+            </div>
+          </div>
           <div className='flight-count-row'>
             {this.renderFlightCounter()}
             {this.renderPresetsMenu()}
             {this.renderColumnsMenu()}
           </div>
+          <div className='flight-scope-mobile'>
+            {this.renderScopeBar()}
+          </div>
+          {this.renderSharedError()}
           {this.renderFilterSummary()}
           {content}
           {this.renderLoader()}

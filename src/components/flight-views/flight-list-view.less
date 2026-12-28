@@ -1,13 +1,123 @@
 @import (reference) '../constants';
 
+.flight-list-top-grid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 0 (@row-height * 0.5);
+  margin-bottom: @row-height * 0.2;
+
+  @media (max-width: (@medium-viewport - 1)) {
+    display: none;
+  }
+}
+
+.flight-list-top-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+
+  .button {
+    width: auto;
+    padding: 0 1em;
+  }
+}
+
 .flight-list-top-right {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 12px;
+  margin-left: auto;
 
   .flight-count {
     line-height: @row-height;
+  }
+}
+
+.flight-scope-mobile {
+  @media (min-width: @medium-viewport) {
+    display: none;
+  }
+}
+
+.flight-scope-bar {
+  padding: 4px (@row-height * 0.3) 8px;
+}
+
+.flight-scope-tabs,
+.flight-scope-filters {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: @font-mini;
+}
+
+.flight-list-top-left .flight-scope-tabs,
+.flight-list-top-left .flight-scope-filters {
+  gap: 4px 8px;
+}
+
+.flight-scope-filters {
+  margin-left: 10px;
+}
+
+.flight-scope-bar .flight-scope-filters {
+  margin-left: 0;
+}
+
+.flight-scope-tab {
+  padding: 4px 8px;
+  border: 1px solid @mild-base;
+  border-radius: 3px;
+  background: transparent;
+  color: @dark-base;
+  font-size: 1em;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover,
+  &:focus {
+    border-color: @main-blue;
+    color: @main-blue;
+    outline: none;
+  }
+
+  &.x-active {
+    border-color: @main-blue;
+    background-color: fade(@main-blue, 8%);
+    color: @main-blue;
+  }
+}
+
+.flight-scope-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: @dark-base;
+  font-size: 1em;
+}
+
+.flight-scope-select {
+  padding: 3px 8px;
+  border: 1px solid @mild-base;
+  border-radius: 3px;
+  background: transparent;
+  color: @dark-base;
+  font-size: 1em;
+  cursor: pointer;
+
+  &:hover,
+  &:focus {
+    border-color: @main-blue;
+    color: @main-blue;
+    outline: none;
   }
 }
 
@@ -42,6 +152,8 @@
 }
 
 .flight-count-row {
+  display: none;
+
   @media (max-width: (@medium-viewport - 1)) {
     display: flex;
     align-items: center;

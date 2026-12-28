@@ -17,6 +17,7 @@ import FlightMedia from './flight-media';
 import FlightMediaViewer from './flight-media-viewer';
 import FlightXcAnalysis from './flight-xc-analysis';
 import FlightModel from '../../models/flight';
+import GroupModel from '../../models/group';
 import igcService from '../../services/igc-service';
 import MetricIcon from './metric-icon';
 import MobileButton from '../common/buttons/mobile-button';
@@ -91,8 +92,10 @@ export default class FlightView extends React.Component {
       mediaQuota: null,
       mediaLoading: false,
       mediaError: null,
-      mediaViewerId: null
+      mediaViewerId: null,
+      groups: []
     };
+    this.groupsRequested = false;
     this.circleAnalysis = null;
     this.circleAnalysisIgc = null;
     this.xcLoadedFor = null;
@@ -168,6 +171,14 @@ export default class FlightView extends React.Component {
     if (storeContent && storeContent.error) {
       this.setState({ loadingError: storeContent.error });
     } else {
+      if (storeContent && storeContent.visibility === 'groups' && !this.groupsRequested) {
+        this.groupsRequested = true;
+        GroupModel.loadList()
+          .then(response => {
+            this.setState({ groups: (response && response.groups) || [] });
+          })
+          .catch(() => {});
+      }
       // Keep the selected thermal across terrain refinement updates.
       const isSameItem = this.state.item && storeContent &&
         this.state.item.id === storeContent.id;
@@ -900,6 +911,28 @@ export default class FlightView extends React.Component {
     };
   }
 
+  getVisibilityLabel(item) {
+    const visibility = item.visibility || 'me';
+    if (visibility === 'public') {
+      return 'Public (anyone with link)';
+    }
+    if (visibility === 'groups') {
+      const groupIds = item.groupIds || [];
+      const groupsById = {};
+      (this.state.groups || []).forEach(group => {
+        groupsById[String(group.id)] = group.name;
+      });
+      const names = groupIds
+        .map(groupId => groupsById[String(groupId)])
+        .filter(Boolean);
+      if (names.length) {
+        return `Groups: ${names.join(', ')}`;
+      }
+      return groupIds.length ? `Groups (${groupIds.length})` : 'Groups';
+    }
+    return 'Me only';
+  }
+
   renderNavigationMenu() {
     return <NavigationMenu currentView={FlightModel.getModelKey()}/>;
   }
@@ -1242,6 +1275,13 @@ export default class FlightView extends React.Component {
             />
           </SectionRow>
 
+          <SectionRow>
+            <RowContent
+              label='Visibility:'
+              value={this.getVisibilityLabel(item)}
+            />
+          </SectionRow>
+
           <RemarksRow value={item.remarks} isMarkdown={true}/>
         </CollapsibleSection>
       ),
@@ -1384,7 +1424,11 @@ export default class FlightView extends React.Component {
                   {Util.formatDateAndTime(this.state.item.date, this.state.item.time)}
                 </div>
                 <div>
-                  {this.state.item.siteId
+                  {this.state.item.siteId && (
+                    this.state.item.pilotId === dataService.store.pilot.id ||
+                    !this.state.item.site ||
+                    this.state.item.site.visibility === 'public'
+                  )
                     ? (
                       <Link
                         className='flight-detail-link'

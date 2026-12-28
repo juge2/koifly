@@ -165,6 +165,7 @@ async function loadGroupScopeFlights(pilotId, requestedGroupId, requestedPilotId
     where: { pilotId },
     attributes: [ 'groupId' ]
   });
+
   let allowedGroupIds = (memberships || []).map(membership => Number(membership.groupId));
 
   if (requestedGroupId) {
@@ -204,12 +205,7 @@ async function loadGroupScopeFlights(pilotId, requestedGroupId, requestedPilotId
     see: true
   };
   if (requestedPilotId) {
-    if (Number(requestedPilotId) === Number(pilotId)) {
-      return [];
-    }
     where.pilotId = requestedPilotId;
-  } else {
-    where.pilotId = { [Op.ne]: pilotId };
   }
 
   const rows = await Flight.findAll({
@@ -221,18 +217,13 @@ async function loadGroupScopeFlights(pilotId, requestedGroupId, requestedPilotId
 }
 
 
-async function loadPublicScopeFlights(pilotId, requestedPilotId) {
+async function loadPublicScopeFlights(requestedPilotId) {
   const where = {
     visibility: 'public',
     see: true
   };
   if (requestedPilotId) {
-    if (Number(requestedPilotId) === Number(pilotId)) {
-      return [];
-    }
     where.pilotId = requestedPilotId;
-  } else {
-    where.pilotId = { [Op.ne]: pilotId };
   }
 
   const rows = await Flight.findAll({
@@ -265,7 +256,7 @@ export default async function sharedFlightsHandler(request) {
 
     const flights = scope === 'groups'
       ? await loadGroupScopeFlights(pilotId, requestedGroupId, requestedPilotId)
-      : await loadPublicScopeFlights(pilotId, requestedPilotId);
+      : await loadPublicScopeFlights(requestedPilotId);
 
     return { flights };
   } catch (error) {

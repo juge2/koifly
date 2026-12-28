@@ -155,6 +155,120 @@ let FlightModel = {
   },
 
   /**
+   * Converts raw shared-flight summaries from the server to the same row shape
+   * used by the own-flight list.
+   * @param {Array<object>} flights
+   * @returns {Array<object>}
+   */
+  getSharedListOutput(flights) {
+    return (flights || []).map(flight => {
+      const maxAltitudeOrLaunch = flight.maxAltitude !== null && flight.maxAltitude !== undefined
+        ? flight.maxAltitude
+        : flight.altitude;
+      const rawMaxAltitude = parseFloat(maxAltitudeOrLaunch);
+      const site = flight.site || null;
+      let altitudeAboveLaunch = NaN;
+      if (isFinite(rawMaxAltitude) && rawMaxAltitude > 0) {
+        const altitude = Altitude.getAltitudeInPilotUnits(rawMaxAltitude);
+        const launchAltitude = site && site.launchAltitude !== null && site.launchAltitude !== undefined
+          ? Altitude.getAltitudeInPilotUnits(site.launchAltitude)
+          : 0;
+        const aboveLaunch = altitude - launchAltitude;
+        if (aboveLaunch >= 0) {
+          altitudeAboveLaunch = aboveLaunch;
+        }
+      }
+
+      return {
+        id: flight.id,
+        date: flight.date.substring(0, 10),
+        time: flight.time ? flight.time.substring(0, 5) : '',
+        siteId: flight.siteId,
+        siteName: flight.siteName || (site && site.name) || null,
+        gliderName: flight.gliderName || null,
+        altitude: Altitude.getAltitudeInPilotUnits(maxAltitudeOrLaunch),
+        maxAltitude: flight.maxAltitude !== null && flight.maxAltitude !== undefined ? Altitude.getAltitudeInPilotUnits(flight.maxAltitude) : null,
+        minAltitude: flight.minAltitude !== null && flight.minAltitude !== undefined ? Altitude.getAltitudeInPilotUnits(flight.minAltitude) : null,
+        altitudeAboveLaunch,
+        altitudeAboveGround: (flight.altitudeAboveGround !== null && flight.altitudeAboveGround !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.altitudeAboveGround) : null,
+        airtime: flight.airtime,
+        xcDistance: (flight.xcDistance !== null && flight.xcDistance !== undefined) ? Distance.getDistanceInPilotUnits(flight.xcDistance) : null,
+        xcCategory: flight.xcCategory || null,
+        xcScoreXcontest: (flight.xcScoreXcontest !== null && flight.xcScoreXcontest !== undefined) ? flight.xcScoreXcontest : null,
+        xcScoreDhvxc: (flight.xcScoreDhvxc !== null && flight.xcScoreDhvxc !== undefined) ? flight.xcScoreDhvxc : null,
+        xcScoreOlcphg: (flight.xcScoreOlcphg !== null && flight.xcScoreOlcphg !== undefined) ? flight.xcScoreOlcphg : null,
+        xcScoreFfvl: (flight.xcScoreFfvl !== null && flight.xcScoreFfvl !== undefined) ? flight.xcScoreFfvl : null,
+        groundDistance: (flight.groundDistance !== null && flight.groundDistance !== undefined) ? Distance.getDistanceInPilotUnits(flight.groundDistance) : null,
+        averageGroundSpeed: (flight.averageGroundSpeed !== null && flight.averageGroundSpeed !== undefined) ? Distance.getSpeedInPilotUnits(flight.averageGroundSpeed) : null,
+        altitudeGain: (flight.altitudeGain !== null && flight.altitudeGain !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.altitudeGain) : null,
+        towClimb: (flight.towClimb !== null && flight.towClimb !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.towClimb) : null,
+        towTime: (flight.towTime !== null && flight.towTime !== undefined) ? flight.towTime : null,
+        circleCount: (flight.circleCount !== null && flight.circleCount !== undefined) ? flight.circleCount : null,
+        leftCircleCount: (flight.leftCircleCount !== null && flight.leftCircleCount !== undefined) ? flight.leftCircleCount : null,
+        rightCircleCount: (flight.rightCircleCount !== null && flight.rightCircleCount !== undefined) ? flight.rightCircleCount : null,
+        flatCircleCount: (flight.flatCircleCount !== null && flight.flatCircleCount !== undefined) ? flight.flatCircleCount : null,
+        thermalCircleCount: (flight.thermalCircleCount !== null && flight.thermalCircleCount !== undefined) ? flight.thermalCircleCount : null,
+        downCircleCount: (flight.downCircleCount !== null && flight.downCircleCount !== undefined) ? flight.downCircleCount : null,
+        spiralCircleCount: (flight.spiralCircleCount !== null && flight.spiralCircleCount !== undefined) ? flight.spiralCircleCount : null,
+        thermalEventCount: (flight.thermalEventCount !== null && flight.thermalEventCount !== undefined) ? flight.thermalEventCount : null,
+        thermalGainAvg: (flight.thermalGainAvg !== null && flight.thermalGainAvg !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainAvg) : null,
+        thermalGainMax: (flight.thermalGainMax !== null && flight.thermalGainMax !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainMax) : null,
+        pilotId: flight.pilotId,
+        pilotName: flight.pilotName || null,
+        visibility: flight.visibility || 'me',
+        groupIds: flight.groupIds || [],
+        tags: normalizeTags(flight.tags),
+        mediaCount: flight.mediaCount || 0,
+        mediaSize: flight.mediaSize || 0,
+        mediaCaptions: flight.mediaCaptions || '',
+        mediaCaptionsList: flight.mediaCaptionsList || [],
+        noteCount: flight.noteCount || 0,
+        noteTitles: flight.noteTitles || '',
+        notesText: flight.notesText || '',
+        noteTitlesList: flight.noteTitlesList || [],
+        noteTextsList: flight.noteTextsList || [],
+        createdAt: flight.createdAt
+      };
+    });
+  },
+
+  /**
+   * Converts a raw shared-flight record to the flight detail shape used by
+   * FlightView.
+   * @param {object} flight
+   * @returns {object}
+   */
+  getSharedItemOutput(flight) {
+    const row = this.getSharedListOutput([ flight ])[0];
+    if (!row) {
+      return null;
+    }
+    const site = flight.site || null;
+    return Object.assign({}, row, {
+      flightNum: 1,
+      flightNumYear: 1,
+      flightNumDay: 1,
+      numOfFlightsThatDay: 1,
+      siteId: flight.siteId,
+      site,
+      launchType: site && site.launchType ? site.launchType : 'foot',
+      gliderId: null,
+      remarks: flight.remarks || '',
+      notes: flight.notes === undefined ? undefined : parseNotes(flight.notes),
+      igc: flight.igc,
+      igcFileName: flight.igcFileName,
+      terrainProfile: flight.terrainProfile || null,
+      terrainRefinementProgress: flight.terrainRefinementProgress !== undefined
+        ? flight.terrainRefinementProgress
+        : null,
+      pilotName: flight.pilotName || null,
+      pilotId: flight.pilotId,
+      visibility: flight.visibility || 'me',
+      groupIds: flight.groupIds || []
+    });
+  },
+
+  /**
    * Prepare data to show to user
    * @param {string|number} flightId
    * @returns {object|null} - flight
@@ -163,7 +277,18 @@ let FlightModel = {
    * or there is no flight with such id
    */
   getItemOutput(flightId) {
-    const flight = this.getStoreContent(flightId);
+    let flight = this.getStoreContent(flightId);
+    let isShared = false;
+    if (!flight || flight.error) {
+      const ownFlights = dataService.getStoreContent('flights');
+      const sharedFlights = dataService.getStoreContent('sharedFlights');
+      if (ownFlights && !ownFlights[flightId] &&
+        sharedFlights && sharedFlights[flightId]
+      ) {
+        flight = sharedFlights[flightId];
+        isShared = true;
+      }
+    }
     if (!flight || flight.error) {
       return flight;
     }
@@ -171,6 +296,10 @@ let FlightModel = {
     // Igc/igcFileName are stripped from the list load, fetch the full record on demand
     if (flight.igc === undefined && !flight._igcLoadFailed) {
       dataService.fetchFlightDetails(flightId);
+    }
+
+    if (isShared) {
+      return this.getSharedItemOutput(flight);
     }
 
     const flightNumbers = this.getFlightNumbers(flight);

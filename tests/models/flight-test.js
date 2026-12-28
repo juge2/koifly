@@ -37,6 +37,93 @@ describe('FlightModel.getAltitudeAboveLaunch', () => {
 });
 
 
+describe('FlightModel.getSharedListOutput', () => {
+  const originalPilot = dataService.store.pilot;
+
+  beforeEach(() => {
+    dataService.store.pilot = {
+      altitudeUnit: 'meters',
+      distanceUnit: 'kilometers'
+    };
+  });
+
+  afterEach(() => {
+    dataService.store.pilot = originalPilot;
+  });
+
+  it('formats shared flight summaries with site, glider and pilot details', () => {
+    const output = FlightModel.getSharedListOutput([ {
+      id: 10,
+      pilotId: 2,
+      pilotName: 'Bob',
+      siteId: 3,
+      siteName: 'Alpha',
+      site: {
+        id: 3,
+        name: 'Alpha',
+        launchAltitude: 500,
+        visibility: 'private'
+      },
+      gliderName: 'Wing',
+      date: '2026-01-02',
+      time: '10:30:00',
+      maxAltitude: 1500,
+      minAltitude: 900,
+      airtime: 60,
+      xcDistance: 10,
+      visibility: 'groups',
+      groupIds: [ 5 ],
+      tags: [ 'xc' ]
+    } ]);
+
+    expect(output).to.have.lengthOf(1);
+    expect(output[0]).to.include({
+      id: 10,
+      pilotName: 'Bob',
+      siteName: 'Alpha',
+      gliderName: 'Wing',
+      altitude: 1500,
+      altitudeAboveLaunch: 1000,
+      visibility: 'groups'
+    });
+    expect(output[0].groupIds).to.deep.equal([ 5 ]);
+    expect(output[0].date).to.equal('2026-01-02');
+    expect(output[0].time).to.equal('10:30');
+  });
+
+  it('builds shared flight detail data for opening a shared row', () => {
+    const item = FlightModel.getSharedItemOutput({
+      id: 10,
+      pilotId: 2,
+      pilotName: 'Bob',
+      siteId: 3,
+      siteName: 'Alpha',
+      site: { id: 3, name: 'Alpha', launchAltitude: 500, visibility: 'private' },
+      gliderName: 'Wing',
+      date: '2026-01-02',
+      time: '10:30:00',
+      maxAltitude: 1500,
+      airtime: 60,
+      remarks: 'Nice flight',
+      tags: [ 'xc' ],
+      visibility: 'groups',
+      groupIds: [ 5 ],
+      igc: 'igc content'
+    });
+
+    expect(item).to.include({
+      id: 10,
+      siteName: 'Alpha',
+      gliderName: 'Wing',
+      visibility: 'groups',
+      igc: 'igc content'
+    });
+    expect(item.site).to.include({ id: 3, name: 'Alpha' });
+    expect(item.groupIds).to.deep.equal([ 5 ]);
+  });
+});
+
+
 describe('FlightModel.getDataForServer', () => {
   const originalPilot = dataService.store.pilot;
 
@@ -62,6 +149,16 @@ describe('FlightModel.getDataForServer', () => {
     igc: null,
     igcFileName: null
   }, overrides);
+
+  it('sends visibility and valid group ids', () => {
+    const data = FlightModel.getDataForServer(newFlight({
+      visibility: 'groups',
+      groupIds: ['5', 7, 'bad']
+    }));
+
+    expect(data.visibility).to.equal('groups');
+    expect(data.groupIds).to.deep.equal([5, 7]);
+  });
 
   it('sends the no-site/no-glider zero placeholder as null', () => {
     const data = FlightModel.getDataForServer(newFlight({

@@ -50,6 +50,8 @@ describe('FlightListView saved presets', () => {
       formattedDate: { shortcut: 'thisYearSoFar' },
       pilotName: [ CURRENT_PILOT_MARKER ]
     });
+    expect(view.state.presets[0].scope).to.equal('own');
+    expect(view.state.presets[0].groupId).to.equal(null);
     expect(uiStateService.getSetting('flightListPresets')).to.deep.equal(view.state.presets);
   });
 

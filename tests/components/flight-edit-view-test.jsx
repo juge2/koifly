@@ -57,6 +57,45 @@ describe('FlightEditView track handling', () => {
 });
 
 
+describe('FlightEditView visibility controls', () => {
+  afterEach(() => {
+    Sinon.restore();
+  });
+
+  it('preselects all groups when visibility switches to groups', () => {
+    const view = createViewWithItem({
+      visibility: 'me',
+      groupIds: []
+    });
+    view.state.groups = [
+      { id: 5, name: 'Club' },
+      { id: 6, name: 'Friends' }
+    ];
+
+    view.handleVisibilityChange('visibility', 'groups');
+    expect(view.state.item.visibility).to.equal('groups');
+    expect(view.state.item.groupIds).to.deep.equal([5, 6]);
+    expect(view.getValidationErrors(true)).to.equal(null);
+
+    view.handleGroupToggle(5, { target: { checked: false } });
+    expect(view.state.item.groupIds).to.deep.equal([ 6 ]);
+  });
+
+  it('requires at least one selected group when visibility is groups', () => {
+    const view = createViewWithItem({
+      visibility: 'groups',
+      groupIds: []
+    });
+    view.state.groups = [ { id: 5, name: 'Club' } ];
+
+    expect(view.getValidationErrors(true)).to.have.property('groupIds');
+    view.handleGroupToggle(5, { target: { checked: true } });
+    expect(view.state.item.groupIds).to.deep.equal([ 5 ]);
+    expect(view.getValidationErrors(true)).to.equal(null);
+  });
+});
+
+
 describe('FlightEditView saving and inline notices', () => {
   afterEach(() => {
     Sinon.restore();

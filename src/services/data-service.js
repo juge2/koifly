@@ -22,6 +22,7 @@ const DataService = function() {
     buddies: null,
     groups: null,
     groupInvitations: null,
+    sharedFlights: null,
     tagSuggestions: null
   };
 };
@@ -71,28 +72,33 @@ DataService.prototype.requestServerData = function(isRetry = false) {
  * @returns {Promise} - whether the request was successful
  */
 DataService.prototype.fetchFlightDetails = function(flightId) {
-  if (!this.store.flights ||
-    !this.store.flights[flightId] ||
+  const ownFlight = this.store.flights && this.store.flights[flightId];
+  const sharedFlight = this.store.sharedFlights && this.store.sharedFlights[flightId];
+  if ((!ownFlight && !sharedFlight) ||
     this.pendingFlightDetailFetches.has(flightId)
   ) {
     return Promise.resolve();
   }
 
+  const targetStore = ownFlight ? 'flights' : 'sharedFlights';
   this.pendingFlightDetailFetches.add(flightId);
   return ajaxService
     .get('/api/flights/' + flightId)
     .then(serverResponse => {
       this.pendingFlightDetailFetches.delete(flightId);
 
-      const merged = Object.assign({}, this.store.flights[flightId], serverResponse);
+      const existing = this.store[targetStore][flightId] || {};
+      const merged = Object.assign({}, existing, serverResponse);
       delete merged._igcLoadFailed;
-      this.store.flights[flightId] = merged;
+      this.store[targetStore][flightId] = merged;
       this.emit();
     })
     .catch(() => {
       this.pendingFlightDetailFetches.delete(flightId);
       // Mark the record so the flight won't be re-fetched every render
-      this.store.flights[flightId]._igcLoadFailed = true;
+      if (this.store[targetStore] && this.store[targetStore][flightId]) {
+        this.store[targetStore][flightId]._igcLoadFailed = true;
+      }
       this.emit();
     });
 };
@@ -443,7 +449,22 @@ DataService.prototype.fetchSharedFlights = function(params = {}) {
   if (params.pilotId !== undefined && params.pilotId !== null && params.pilotId !== '') {
     queryParams.pilotId = params.pilotId;
   }
-  return ajaxService.get('/api/shared/flights', queryParams);
+  return ajaxService
+    .get('/api/shared/flights', queryParams)
+    .then(serverResponse => {
+      if (serverResponse && Array.isArray(serverResponse.flights)) {
+        this.store.sharedFlights = this.store.sharedFlights || {};
+        serverResponse.flights.forEach(flight => {
+          if (!flight || flight.id === undefined || flight.id === null) {
+            return;
+          }
+          const existing = this.store.sharedFlights[flight.id] || {};
+          this.store.sharedFlights[flight.id] = Object.assign({}, existing, flight);
+        });
+        this.emit();
+      }
+      return serverResponse;
+    });
 };
 
 DataService.prototype.fetchGroupDetail = function(groupId) {

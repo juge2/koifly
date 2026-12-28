@@ -133,7 +133,7 @@ describe('flight access foundation', () => {
     expect(error.type).to.equal(errorTypes.RECORD_NOT_FOUND);
   });
 
-  it('allows public flight access only with a valid share verifier', async () => {
+  it('allows anonymous public flight access only with a valid share verifier', async () => {
     const { selector, verifier, tokenHash } = await createAccessToken();
     Sinon.stub(Flight, 'findOne').resolves({
       id: 10,
@@ -143,7 +143,7 @@ describe('flight access foundation', () => {
       shareTokenHash: tokenHash
     });
 
-    const result = await getAccessibleFlight(1, 10, {
+    const result = await getAccessibleFlight(null, 10, {
       shareSelector: selector,
       shareVerifier: verifier
     });
@@ -151,11 +151,23 @@ describe('flight access foundation', () => {
 
     let error;
     try {
-      await getAccessibleFlight(1, 10, { shareVerifier: 'invalid' });
+      await getAccessibleFlight(null, 10, { shareVerifier: 'invalid' });
     } catch (e) {
       error = e;
     }
     expect(error.type).to.equal(errorTypes.RECORD_NOT_FOUND);
+  });
+
+  it('allows authenticated pilots to open public flights discovered in shared lists', async () => {
+    Sinon.stub(Flight, 'findOne').resolves({
+      id: 10,
+      pilotId: 2,
+      visibility: 'public'
+    });
+
+    const result = await getAccessibleFlight(1, 10);
+
+    expect(result.id).to.equal(10);
   });
 
   it('loads a public flight by selector and verifier without exposing the hash', async () => {

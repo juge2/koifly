@@ -127,6 +127,9 @@ export default function getAccessibleFlight(pilotId, flightId, options = {}) {
       }
 
       if (visibility === 'public') {
+        if (pilotId !== null && pilotId !== undefined) {
+          return flight;
+        }
         return hasValidPublicShareToken(
           flight,
           options.shareVerifier,

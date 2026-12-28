@@ -4,6 +4,7 @@ import AltitudeInput from '../common/inputs/altitude-input';
 import Button from '../common/buttons/button';
 import dataService from '../../services/data-service';
 import DateInput from '../common/inputs/date-input';
+import Description from '../common/section/description';
 import DesktopBottomGrid from '../common/grids/desktop-bottom-grid';
 import DomUtil from '../../utils/dom-util';
 import DropdownInput from '../common/inputs/dropdown-input';
@@ -15,7 +16,9 @@ import FlightNotesEditor from './flight-notes-editor';
 import FlightStagedMediaEditor from './flight-staged-media-editor';
 import FightTrackUpload from './flight-track-upload';
 import GliderModel from '../../models/glider';
+import GroupModel from '../../models/group';
 import isEqual from 'lodash.isequal';
+import Label from '../common/section/label';
 import MobileButton from '../common/buttons/mobile-button';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
@@ -33,9 +36,18 @@ import SiteModel from '../../models/site';
 import AirtimeInput from '../common/inputs/airtime-input';
 import Util from '../../utils/util';
 import Validation from '../../utils/validation';
+import ValidationError from '../common/section/validation-error';
 import View from '../common/view';
 import { validateNotes } from '../../utils/flight-notes';
 import mediaService from '../../services/media-service';
+
+require('./flight-edit-view.less');
+
+const VISIBILITY_OPTIONS = [
+  { value: 'me', text: 'Me only' },
+  { value: 'groups', text: 'Groups' },
+  { value: 'public', text: 'Public (anyone with link)' }
+];
 
 
 export default class FlightEditView extends React.Component {
@@ -52,7 +64,9 @@ export default class FlightEditView extends React.Component {
       notes: null,
       tags: null,
       hours: null,
-      minutes: null
+      minutes: null,
+      visibility: null,
+      groupIds: null
     };
 
     this.state = {
@@ -69,12 +83,15 @@ export default class FlightEditView extends React.Component {
       mediaSaveStatus: null,
       mediaSavePercent: 0,
       mediaUploadErrors: [],
-      isUploadingMedia: false
+      isUploadingMedia: false,
+      groups: []
     };
     this.newlyCreatedFlightId = null;
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.handleInputChange = this.handleInputChange.bind(this);
+    this.handleVisibilityChange = this.handleVisibilityChange.bind(this);
+    this.handleGroupToggle = this.handleGroupToggle.bind(this);
     this.handleInputFocus = this.handleInputFocus.bind(this);
     this.handleInputBlur = this.handleInputBlur.bind(this);
     this.handleCancelEdit = this.handleCancelEdit.bind(this);
@@ -85,6 +102,32 @@ export default class FlightEditView extends React.Component {
     this.handleEditIGC = this.handleEditIGC.bind(this);
     this.handleStagedMediaChange = this.handleStagedMediaChange.bind(this);
     this.handleRetryStagedMedia = this.handleRetryStagedMedia.bind(this);
+  }
+
+  componentDidMount() {
+    GroupModel.loadList()
+      .then(response => {
+        const groups = (response && response.groups) || [];
+        this.setState(prev => {
+          const item = prev.item;
+          const shouldSelectAll = item && item.visibility === 'groups' &&
+            (!Array.isArray(item.groupIds) || !item.groupIds.length) &&
+            groups.length > 0;
+          return {
+            groups,
+            item: shouldSelectAll
+              ? Object.assign({}, item, {
+                groupIds: groups.map(group => Number(group.id))
+              })
+              : item
+          };
+        }, () => {
+          if (this.state.item) {
+            this.updateValidationErrors(this.getValidationErrors(true));
+          }
+        });
+      })
+      .catch(() => {});
   }
 
   /**
@@ -166,6 +209,41 @@ export default class FlightEditView extends React.Component {
    */
   handleInputChange(inputName, inputValue) {
     const newItem = Object.assign({}, this.state.item, { [inputName]: inputValue });
+    this.setState({ item: newItem }, () => {
+      this.updateValidationErrors(this.getValidationErrors(true));
+    });
+  }
+
+  handleVisibilityChange(inputName, value) {
+    const current = this.state.item || {};
+    const updates = { visibility: value };
+    if (value === 'groups') {
+      const selectedIds = Array.isArray(current.groupIds)
+        ? current.groupIds
+          .map(id => Number(id))
+          .filter(id => Number.isInteger(id) && id > 0)
+        : [];
+      if (!selectedIds.length && this.state.groups.length) {
+        updates.groupIds = this.state.groups.map(group => Number(group.id));
+      } else if (!Array.isArray(current.groupIds)) {
+        updates.groupIds = selectedIds;
+      }
+    }
+    const newItem = Object.assign({}, current, updates);
+    this.setState({ item: newItem }, () => {
+      this.updateValidationErrors(this.getValidationErrors(true));
+    });
+  }
+
+  handleGroupToggle(groupId, event) {
+    const numericId = Number(groupId);
+    const selectedIds = (this.state.item.groupIds || [])
+      .map(id => Number(id))
+      .filter(id => Number.isInteger(id));
+    const nextGroupIds = event.target.checked
+      ? selectedIds.concat([ numericId ]).filter((id, index, list) => list.indexOf(id) === index)
+      : selectedIds.filter(id => id !== numericId);
+    const newItem = Object.assign({}, this.state.item, { groupIds: nextGroupIds });
     this.setState({ item: newItem }, () => {
       this.updateValidationErrors(this.getValidationErrors(true));
     });
@@ -478,6 +556,12 @@ export default class FlightEditView extends React.Component {
       }
     }
 
+    if (this.state.item && this.state.item.visibility === 'groups' &&
+      (!Array.isArray(this.state.item.groupIds) || !this.state.item.groupIds.length)
+    ) {
+      validationErrors.groupIds = 'Select at least one group';
+    }
+
     return Object.keys(validationErrors).length ? validationErrors : null;
   }
 
@@ -668,6 +752,75 @@ export default class FlightEditView extends React.Component {
     }
   }
 
+  renderVisibilityControls() {
+    const visibility = this.state.item.visibility || 'me';
+    const selectedGroupIds = (this.state.item.groupIds || []).map(id => Number(id));
+
+    return (
+      <SectionRow>
+        {!!this.state.validationErrors.groupIds && (
+          <ValidationError message={this.state.validationErrors.groupIds}/>
+        )}
+        <div className='flight-visibility-row'>
+          <Label>Visibility:</Label>
+          <div className='flight-visibility-controls'>
+            <div className='flight-visibility-switch' role='radiogroup' aria-label='Visibility'>
+              {VISIBILITY_OPTIONS.map(option => (
+                <label
+                  key={option.value}
+                  className={
+                    'flight-visibility-switch-option' +
+                    (visibility === option.value ? ' x-active' : '')
+                  }
+                >
+                  <input
+                    type='radio'
+                    name='flight-visibility'
+                    value={option.value}
+                    checked={visibility === option.value}
+                    onChange={() => this.handleVisibilityChange('visibility', option.value)}
+                    onFocus={this.handleInputFocus}
+                    onBlur={this.handleInputBlur}
+                  />
+                  <span>{option.text}</span>
+                </label>
+              ))}
+            </div>
+
+            {visibility === 'groups' && (
+              <div className='flight-visibility-groups flight-visibility-groups-inline'>
+                {this.state.groups.length === 0 ? (
+                  <span className='flight-visibility-empty'>
+                    No groups yet — manage groups in Pilot.
+                  </span>
+                ) : this.state.groups.map(group => (
+                  <label
+                    key={group.id}
+                    className='flight-visibility-group-option'
+                  >
+                    <input
+                      type='checkbox'
+                      checked={selectedGroupIds.indexOf(Number(group.id)) !== -1}
+                      onChange={event => this.handleGroupToggle(group.id, event)}
+                      onFocus={this.handleInputFocus}
+                      onBlur={this.handleInputBlur}
+                    />
+                    <span>{group.name}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+        {visibility === 'public' && (
+          <Description>
+            Anyone with the public link will be able to view this flight.
+          </Description>
+        )}
+      </SectionRow>
+    );
+  }
+
   render() {
     if (this.state.loadingError) {
       return this.renderLoadingError();
@@ -841,6 +994,8 @@ export default class FlightEditView extends React.Component {
                 onBlur={this.handleInputBlur}
               />
             </SectionRow>
+
+            {this.renderVisibilityControls()}
 
             <SectionRow isMobileLast={true}>
               {this.state.item.notes === undefined ? (

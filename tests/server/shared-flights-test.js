@@ -32,6 +32,7 @@ function stubFlightList(rows) {
 
 function stubRelatedData() {
   Sinon.stub(Pilot, 'findAll').resolves([
+    { id: 1, userName: 'Alice', email: 'alice@example.com' },
     { id: 2, userName: 'Bob', email: 'bob@example.com' },
     { id: 3, userName: null, email: 'carol@example.com' }
   ]);
@@ -78,6 +79,16 @@ function sampleRows() {
       airtime: 30,
       visibility: 'groups',
       see: true
+    },
+    {
+      id: 12,
+      pilotId: 1,
+      siteId: null,
+      gliderId: null,
+      date: '2025-12-31',
+      airtime: 20,
+      visibility: 'groups',
+      see: true
     }
   ];
 }
@@ -94,11 +105,12 @@ describe('shared flights handler', () => {
     expect(result.error.type).to.equal(errorTypes.BAD_REQUEST);
   });
 
-  it('loads group-shared flights excluding own flights with safe summaries', async () => {
+  it('loads group-shared flights including own flights with safe summaries', async () => {
     Sinon.stub(GroupMember, 'findAll').resolves([ { groupId: 5 } ]);
     const linksStub = Sinon.stub(FlightGroup, 'findAll').resolves([
       { flightId: 10, groupId: 5 },
-      { flightId: 11, groupId: 5 }
+      { flightId: 11, groupId: 5 },
+      { flightId: 12, groupId: 5 }
     ]);
     const flightFindStub = stubFlightList(sampleRows());
     stubRelatedData();
@@ -111,11 +123,11 @@ describe('shared flights handler', () => {
     const flightWhere = flightFindStub.firstCall.args[0].where;
     expect(flightWhere.visibility).to.equal('groups');
     expect(flightWhere.see).to.equal(true);
-    expect(flightWhere.pilotId).to.be.an('object');
+    expect(flightWhere.pilotId).to.equal(undefined);
     expect(flightWhere.id[Object.getOwnPropertySymbols(flightWhere.id)[0]])
-      .to.deep.equal([10, 11]);
+      .to.deep.equal([10, 11, 12]);
 
-    expect(result.flights).to.have.lengthOf(2);
+    expect(result.flights).to.have.lengthOf(3);
     const first = result.flights[0];
     expect(first.pilotName).to.equal('Bob');
     expect(first.siteName).to.equal('Alpha');
@@ -143,6 +155,10 @@ describe('shared flights handler', () => {
     expect(second.pilotName).to.equal('carol@example.com');
     expect(second.siteName).to.equal(null);
     expect(second.gliderName).to.equal(null);
+
+    const own = result.flights[2];
+    expect(own.pilotName).to.equal('Alice');
+    expect(own.groupIds).to.deep.equal([ 5 ]);
   });
 
   it('applies group and pilot filters for group-shared flights', async () => {
@@ -203,15 +219,21 @@ describe('shared flights handler', () => {
     expect(result.flights[0].siteName).to.equal('Alpha');
   });
 
-  it('does not include the requesting pilot in shared scopes', async () => {
-    const flightFindStub = Sinon.stub(Flight, 'findAll');
+  it('includes the requesting pilot own public flights without a pilot filter', async () => {
+    const ownPublicFlight = Object.assign({}, sampleRows()[2], {
+      id: 30,
+      pilotId: 1,
+      visibility: 'public'
+    });
+    const flightFindStub = stubFlightList([ ownPublicFlight ]);
+    stubRelatedData();
 
-    const result = await sharedFlightsHandler(request({
-      scope: 'public',
-      pilotId: 1
-    }));
+    const result = await sharedFlightsHandler(request({ scope: 'public' }));
 
-    expect(result).to.deep.equal({ flights: [] });
-    expect(flightFindStub.called).to.equal(false);
+    expect(result.error).to.equal(undefined);
+    expect(flightFindStub.firstCall.args[0].where.pilotId).to.equal(undefined);
+    expect(result.flights).to.have.lengthOf(1);
+    expect(result.flights[0].id).to.equal(30);
+    expect(result.flights[0].pilotName).to.equal('Alice');
   });
 });
