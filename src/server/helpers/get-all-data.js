@@ -11,6 +11,7 @@ import Flight from '../../orm/models/flights';
 import Site from '../../orm/models/sites';
 import Glider from '../../orm/models/gliders';
 import GliderInspection from '../../orm/models/glider-inspections';
+import { attachGroupIdsToFlights } from './flight-sharing';
 import { getVisibleSiteWhere } from './site-access';
 
 
@@ -300,7 +301,8 @@ function getAllData(pilot, dateFromInput) {
       addPilotName(result.flights, ownName);
       addPilotName(result.gliders, ownName);
 
-      return attachFlightListSummaries(result.flights)
+      return attachGroupIdsToFlights(result.flights)
+        .then(() => attachFlightListSummaries(result.flights))
         .then(() => addGliderInspections(result))
         .then(() => finalizeResult(result, maxLastModified, pilot));
     })

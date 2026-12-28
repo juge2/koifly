@@ -137,6 +137,8 @@ let FlightModel = {
         thermalGainAvg: (flight.thermalGainAvg !== null && flight.thermalGainAvg !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainAvg) : null,
         thermalGainMax: (flight.thermalGainMax !== null && flight.thermalGainMax !== undefined) ? Altitude.getAltitudeInPilotUnits(flight.thermalGainMax) : null,
         pilotName: flight.pilotName,
+        visibility: flight.visibility || 'me',
+        groupIds: flight.groupIds || [],
         tags: normalizeTags(flight.tags),
         mediaCount: flight.mediaCount || 0,
         mediaSize: flight.mediaSize || 0,
@@ -223,7 +225,9 @@ let FlightModel = {
         ? flight.terrainRefinementProgress
         : null,
       pilotName: flight.pilotName,
-      pilotId: flight.pilotId
+      pilotId: flight.pilotId,
+      visibility: flight.visibility || 'me',
+      groupIds: flight.groupIds || []
     };
   },
 
@@ -273,7 +277,9 @@ let FlightModel = {
       igcFileName: flight.igcFileName,
       terrainProfile: flight.terrainProfile || null,
       maxAltitude: flight.maxAltitude !== null && flight.maxAltitude !== undefined ? Altitude.getAltitudeInPilotUnits(flight.maxAltitude) : null,
-      minAltitude: flight.minAltitude !== null && flight.minAltitude !== undefined ? Altitude.getAltitudeInPilotUnits(flight.minAltitude) : null
+      minAltitude: flight.minAltitude !== null && flight.minAltitude !== undefined ? Altitude.getAltitudeInPilotUnits(flight.minAltitude) : null,
+      visibility: flight.visibility || 'me',
+      groupIds: flight.groupIds || []
     };
   },
 
@@ -313,6 +319,8 @@ let FlightModel = {
       remarks: '',
       notes: { version: 1, sections: [] },
       tags: [],
+      visibility: 'me',
+      groupIds: [],
       igc: null,
       igcFileName: null
     };
@@ -342,6 +350,17 @@ let FlightModel = {
       igc: newFlight.igc,
       igcFileName: newFlight.igcFileName
     };
+
+    if (newFlight.visibility !== undefined) {
+      flight.visibility = newFlight.visibility;
+    }
+    if (newFlight.groupIds !== undefined) {
+      flight.groupIds = Array.isArray(newFlight.groupIds)
+        ? newFlight.groupIds
+          .map(groupId => parseInt(groupId))
+          .filter(groupId => Number.isInteger(groupId) && groupId > 0)
+        : [];
+    }
 
     // Keep notes untouched when the flight details haven't finished loading.
     if (newFlight.notes !== undefined) {

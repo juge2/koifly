@@ -6,6 +6,13 @@ import { invalidateTagSuggestions } from '../helpers/tag-suggestions';
 import errorTypes from '../../errors/error-types';
 import getAllData from '../helpers/get-all-data';
 import { deleteMediaFiles, deleteMediaForFlight } from '../helpers/media-access';
+import {
+  getFlightGroupIds,
+  normalizeFlightVisibility,
+  normalizeGroupIds,
+  replaceFlightGroups,
+  validateGroupMemberships
+} from '../helpers/flight-sharing';
 import getFlightMetrics from '../helpers/get-flight-metrics';
 import { canDeleteSite, canEditSite } from '../helpers/site-access';
 import KoiflyError from '../../errors/error';
@@ -181,6 +188,8 @@ function saveFlight(data, pilot) {
             mediaRecords = records;
             return flight;
           }))
+        .then(flight => replaceFlightGroups(flight.id, [], { transaction: t })
+          .then(() => flight))
     )).then(flight => {
       deleteMediaFiles(mediaRecords).catch(() => {});
       return flight;
@@ -199,6 +208,14 @@ function saveFlight(data, pilot) {
   }
 
   const hasIgcField = data.igc !== undefined;
+  const hasVisibilityField = data.visibility !== undefined;
+  const requestedVisibility = hasVisibilityField
+    ? normalizeFlightVisibility(data.visibility)
+    : undefined;
+  const hasGroupIdsField = data.groupIds !== undefined;
+  const requestedGroupIds = hasGroupIdsField
+    ? normalizeGroupIds(data.groupIds)
+    : undefined;
 
   // Make sure that we updating the information that user is allowed to update
   data = {
@@ -215,6 +232,7 @@ function saveFlight(data, pilot) {
     notes,
     // Undefined tags mean a partial save (e.g. notes only); keep existing tags.
     tags: data.tags === undefined ? undefined : normalizeValidatedTags(data.tags),
+    visibility: hasVisibilityField ? requestedVisibility : undefined,
     igc: data.igc,
     igcFileName: data.igcFileName
   };
@@ -227,64 +245,156 @@ function saveFlight(data, pilot) {
       const igcChanged = hasIgcField && data.igc !== previousIgc;
       const previousSiteId = existingFlight ? existingFlight.siteId : null;
       const nextSiteId = data.siteId !== undefined ? data.siteId : previousSiteId;
+      const hasSharingFields = hasVisibilityField || hasGroupIdsField;
 
-      return getSiteLaunchTypePair(previousSiteId, nextSiteId)
-        .then(([previousLaunchType, nextLaunchType]) => {
-          const launchTypeChanged = Boolean(existingFlight && previousLaunchType !== nextLaunchType);
+      return prepareFlightSharing({
+        isNew,
+        existingFlight,
+        pilotId: pilot.id,
+        hasVisibilityField,
+        requestedVisibility,
+        hasGroupIdsField,
+        requestedGroupIds
+      }).then(sharingPlan => (
+        getSiteLaunchTypePair(previousSiteId, nextSiteId)
+          .then(([previousLaunchType, nextLaunchType]) => {
+            const launchTypeChanged = Boolean(existingFlight && previousLaunchType !== nextLaunchType);
 
-          if (hasIgcField && data.igc === null) {
-            clearDerivedFlightMetrics(data);
-          } else {
-            if (igcChanged) {
-              // A changed track invalidates cached terrain and XC results.
-              data.terrainProfile = null;
-              data.altitudeAboveGround = null;
-              clearXcMetrics(data);
-            } else if (launchTypeChanged) {
-              clearXcMetrics(data);
-            }
-
-            if (typeof nextIgc === 'string' && nextIgc &&
-              (isNew || igcChanged || launchTypeChanged)
-            ) {
-              try {
-                Object.assign(data, getFlightMetrics(nextIgc, {
-                  altitudeUnit: pilot.altitudeUnit,
-                  launchType: nextLaunchType,
-                  excludeTowClimb: pilot.excludeTowClimb
-                }));
-              } catch (error) {
-                // Keep existing metrics if the IGC file can't be parsed.
-              }
-            }
-          }
-
-          const shouldScheduleScoring = typeof nextIgc === 'string' && Boolean(nextIgc) && (
-            isNew ||
-            igcChanged ||
-            launchTypeChanged ||
-            !(existingFlight && existingFlight.xcResults)
-          );
-
-          return saveFlightRecord(data, existingFlight, pilot.id)
-            .then(flight => {
-              // Terrain profiles need external elevation lookups, so don't make
-              // the save wait for them. Compute in the background.
-              ensureTerrainProfile(flight).catch(() => {});
-
-              if (shouldScheduleScoring) {
-                scheduleFlightXcScoring({
-                  flightId: flight.id,
-                  pilotId: flight.pilotId || pilot.id,
-                  igc: nextIgc,
-                  launchType: nextLaunchType
-                });
+            if (hasIgcField && data.igc === null) {
+              clearDerivedFlightMetrics(data);
+            } else {
+              if (igcChanged) {
+                // A changed track invalidates cached terrain and XC results.
+                data.terrainProfile = null;
+                data.altitudeAboveGround = null;
+                clearXcMetrics(data);
+              } else if (launchTypeChanged) {
+                clearXcMetrics(data);
               }
 
-              return flight;
-            });
-        });
+              if (typeof nextIgc === 'string' && nextIgc &&
+                (isNew || igcChanged || launchTypeChanged)
+              ) {
+                try {
+                  Object.assign(data, getFlightMetrics(nextIgc, {
+                    altitudeUnit: pilot.altitudeUnit,
+                    launchType: nextLaunchType,
+                    excludeTowClimb: pilot.excludeTowClimb
+                  }));
+                } catch (error) {
+                  // Keep existing metrics if the IGC file can't be parsed.
+                }
+              }
+            }
+
+            const shouldScheduleScoring = typeof nextIgc === 'string' && Boolean(nextIgc) && (
+              isNew ||
+              igcChanged ||
+              launchTypeChanged ||
+              !(existingFlight && existingFlight.xcResults)
+            );
+
+            const shouldUpdateGroups = isNew
+              ? sharingPlan.groupIds.length > 0
+              : sharingPlan.shouldReplaceGroups;
+            const needsTransaction = hasSharingFields &&
+              (Boolean(existingFlight) || sharingPlan.groupIds.length > 0);
+            const saveFlightAndSharing = options => (
+              saveFlightRecord(data, existingFlight, pilot.id, options)
+                .then(flight => {
+                  if (!shouldUpdateGroups) {
+                    return flight;
+                  }
+                  return replaceFlightGroups(
+                    flight.id,
+                    sharingPlan.groupIds,
+                    options
+                  ).then(() => flight);
+                })
+            );
+
+            const savePromise = needsTransaction
+              ? db.transaction(t => saveFlightAndSharing({ transaction: t }))
+              : saveFlightAndSharing({});
+
+            return savePromise
+              .then(flight => {
+                if (hasSharingFields && flight && flight.visibility === undefined) {
+                  flight.visibility = sharingPlan.visibility;
+                }
+                // Terrain profiles need external elevation lookups, so don't make
+                // the save wait for them. Compute in the background.
+                ensureTerrainProfile(flight).catch(() => {});
+
+                if (shouldScheduleScoring) {
+                  scheduleFlightXcScoring({
+                    flightId: flight.id,
+                    pilotId: flight.pilotId || pilot.id,
+                    igc: nextIgc,
+                    launchType: nextLaunchType
+                  });
+                }
+
+                return flight;
+              });
+          })
+      ));
     });
+}
+
+
+/**
+ * Resolves the final visibility and group links for a flight save.
+ * Partial saves that do not touch sharing leave existing links untouched.
+ * @param {object} params
+ * @returns {Promise.<{visibility: string, groupIds: Array<number>, shouldReplaceGroups: boolean}>}
+ */
+async function prepareFlightSharing({
+  isNew,
+  existingFlight,
+  pilotId,
+  hasVisibilityField,
+  requestedVisibility,
+  hasGroupIdsField,
+  requestedGroupIds
+}) {
+  if (!isNew && !hasVisibilityField && !hasGroupIdsField) {
+    return {
+      visibility: existingFlight.visibility || 'me',
+      groupIds: [],
+      shouldReplaceGroups: false
+    };
+  }
+
+  const currentVisibility = existingFlight
+    ? normalizeFlightVisibility(existingFlight.visibility)
+    : 'me';
+  const visibility = hasVisibilityField ? requestedVisibility : currentVisibility;
+
+  if (visibility !== 'groups') {
+    return {
+      visibility,
+      groupIds: [],
+      shouldReplaceGroups: isNew || hasVisibilityField || hasGroupIdsField
+    };
+  }
+
+  let groupIds;
+  if (hasGroupIdsField) {
+    groupIds = requestedGroupIds;
+  } else if (existingFlight && existingFlight.id) {
+    groupIds = await getFlightGroupIds(existingFlight.id);
+  } else {
+    groupIds = [];
+  }
+
+  await validateGroupMemberships(pilotId, groupIds);
+
+  return {
+    visibility,
+    groupIds,
+    shouldReplaceGroups: isNew || hasGroupIdsField
+  };
 }
 
 
@@ -315,13 +425,17 @@ function findFlightForUpdate(data, pilotId) {
  * @param {number} pilotId
  * @returns {Promise.<flight>} - sequelize flight instance
  */
-function saveFlightRecord(data, existingFlight, pilotId) {
+function saveFlightRecord(data, existingFlight, pilotId, options = {}) {
   if (existingFlight) {
-    return existingFlight.update(data);
+    return options.transaction
+      ? existingFlight.update(data, { transaction: options.transaction })
+      : existingFlight.update(data);
   }
 
   data.pilotId = pilotId;
-  return Flight.create(data);
+  return options.transaction
+    ? Flight.create(data, { transaction: options.transaction })
+    : Flight.create(data);
 }
 
 

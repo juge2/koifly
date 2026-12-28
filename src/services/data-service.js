@@ -435,6 +435,17 @@ DataService.prototype.fetchGroups = function() {
     .then(serverResponse => this.applyGroupsResponse(serverResponse));
 };
 
+DataService.prototype.fetchSharedFlights = function(params = {}) {
+  const queryParams = { scope: params.scope };
+  if (params.groupId !== undefined && params.groupId !== null && params.groupId !== '') {
+    queryParams.groupId = params.groupId;
+  }
+  if (params.pilotId !== undefined && params.pilotId !== null && params.pilotId !== '') {
+    queryParams.pilotId = params.pilotId;
+  }
+  return ajaxService.get('/api/shared/flights', queryParams);
+};
+
 DataService.prototype.fetchGroupDetail = function(groupId) {
   return ajaxService
     .get('/api/groups/detail', { groupId })

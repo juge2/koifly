@@ -39,6 +39,7 @@ const timeZoneHandler = require('./server/handlers/time-zone-handler').default;
 const resendAuthTokenHandler = require('./server/handlers/resend-auth-token-handler').default;
 const resetPasswordHandler = require('./server/handlers/reset-password-handler').default;
 const sendAuthTokenHandler = require('./server/handlers/send-auth-token-handler').default;
+const sharedFlightsHandler = require('./server/handlers/shared-flights-handler').default;
 const signupHandler = require('./server/handlers/signup-handler').default;
 const siteProposalHandler = require('./server/handlers/site-proposal-handler').default;
 const uiStateHandler = require('./server/handlers/ui-state-handler').default;
@@ -520,6 +521,16 @@ async function createServer(options = {}) {
       }
     },
     handler: importFlightsHandler
+  });
+
+  server.route({
+    method: 'GET',
+    path: '/api/shared/flights',
+    options: {
+      auth: 'session',
+      pre: [ checkCsrfToken ]
+    },
+    handler: sharedFlightsHandler
   });
 
   server.route({

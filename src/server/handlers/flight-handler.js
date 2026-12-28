@@ -4,6 +4,7 @@ import {
   shouldRefineTerrainProfile
 } from '../helpers/terrain-profile';
 import getAccessibleFlight from '../helpers/get-accessible-flight';
+import { getFlightGroupIds } from '../helpers/flight-sharing';
 import normalizeError from '../../errors/normalize-error';
 import terrainProfileService from '../../services/terrain-profile-service';
 
@@ -36,7 +37,13 @@ function flightHandler(request) {
       startTerrainLookup(flight);
       const values = flight.get({ plain: true });
       delete values.shareTokenHash;
-      return values;
+      const groupPromise = flight.visibility === 'groups'
+        ? getFlightGroupIds(flight.id)
+        : Promise.resolve([]);
+      return groupPromise.then(groupIds => {
+        values.groupIds = groupIds;
+        return values;
+      });
     })
     .catch(error => {
       return { error: normalizeError(error) };
