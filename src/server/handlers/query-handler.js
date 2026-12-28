@@ -7,6 +7,7 @@ import errorTypes from '../../errors/error-types';
 import getAllData from '../helpers/get-all-data';
 import { deleteMediaFiles, deleteMediaForFlight } from '../helpers/media-access';
 import getFlightMetrics from '../helpers/get-flight-metrics';
+import { canDeleteSite, canEditSite } from '../helpers/site-access';
 import KoiflyError from '../../errors/error';
 import normalizeError from '../../errors/normalize-error';
 import { normalizeLastModified, parseLastModifiedQuery } from '../helpers/last-modified';
@@ -394,6 +395,7 @@ function getSiteLaunchTypePair(previousSiteId, nextSiteId) {
  */
 function saveSite(data, pilotId) {
   const isDelete = data.see === false;
+  const visibility = data.visibility;
 
   // if new data have property see and it's falsy
   if (isDelete) {
@@ -414,6 +416,9 @@ function saveSite(data, pilotId) {
       tags: normalizeValidatedTags(data.tags),
       launchType: data.launchType
     };
+    if (visibility !== undefined) {
+      data.visibility = visibility;
+    }
   }
 
   if (!data.id) {
@@ -424,16 +429,18 @@ function saveSite(data, pilotId) {
   // Start transaction
   // in order to delete site with all its references in flight records
   return db.transaction(t => {
-    // Sites are shared: any pilot may edit a visible site, but only the
-    // owner may delete it.
-    const where = isDelete
-      ? { id: data.id, pilotId: pilotId, see: true }
-      : { id: data.id, see: true };
-
     return Site
-      .findOne({ where, transaction: t })
+      .findOne({ where: { id: data.id, see: true }, transaction: t })
       .then(site => {
         if (!site || site.id.toString() !== data.id.toString()) {
+          throw new KoiflyError(errorTypes.RECORD_NOT_FOUND);
+        }
+
+        const isAllowed = isDelete
+          ? canDeleteSite(site, pilotId)
+          : canEditSite(site, pilotId);
+
+        if (!isAllowed) {
           throw new KoiflyError(errorTypes.RECORD_NOT_FOUND);
         }
 

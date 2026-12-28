@@ -23,7 +23,7 @@ describe('lightweight flight access helpers', () => {
     await getAccessibleFlight(1, 5, { attributes: ['siteId', 'igc'] });
 
     expect(findStub.firstCall.args[0].attributes).to.deep.equal([
-      'id', 'pilotId', 'siteId', 'igc'
+      'id', 'pilotId', 'visibility', 'siteId', 'igc'
     ]);
   });
 
@@ -33,7 +33,7 @@ describe('lightweight flight access helpers', () => {
     const flight = await getOwnedFlight(1, 5);
 
     expect(flight.id).to.equal(5);
-    expect(findStub.firstCall.args[0].attributes).to.deep.equal(['id', 'pilotId']);
+    expect(findStub.firstCall.args[0].attributes).to.deep.equal(['id', 'pilotId', 'visibility']);
   });
 
   it('touchFlight loads only the date for light records', async () => {

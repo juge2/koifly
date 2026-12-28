@@ -393,8 +393,6 @@ export default class PilotView extends React.Component {
           )}
         </Section>
 
-        {this.renderBuddiesSection()}
-
         <Section>
           <SectionTitle>Settings</SectionTitle>
 

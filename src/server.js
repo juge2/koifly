@@ -16,7 +16,6 @@ const secrets = require('./secrets');
 const Vision = require('@hapi/vision');
 const Url = require('url');
 
-const buddyHandler = require('./server/handlers/buddy-handler').default;
 const setAuthCookie = require('./server/helpers/set-auth-cookie').default;
 const checkCsrfToken = require('./server/auth-handlers/check-csrf-token').default;
 const { CookieAuth, SESSION_COOKIE_NAME, createSessionScheme } = require('./server/auth-handlers/session-auth');
@@ -520,26 +519,6 @@ async function createServer(options = {}) {
       }
     },
     handler: importFlightsHandler
-  });
-
-  server.route({
-    method: 'GET',
-    path: '/api/buddies/{action}',
-    options: {
-      auth: 'session',
-      pre: [ checkCsrfToken ]
-    },
-    handler: buddyHandler
-  });
-
-  server.route({
-    method: 'POST',
-    path: '/api/buddies/{action}',
-    options: {
-      auth: 'session',
-      pre: [ checkCsrfToken ]
-    },
-    handler: buddyHandler
   });
 
   server.route({

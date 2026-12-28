@@ -22,7 +22,7 @@ function startTerrainLookup(flight) {
 
 /**
  * Replies with the full record of a single flight (including igc and igcFileName)
- * which the requesting pilot owns or for which there is an accepted buddy relation.
+ * which the requesting pilot owns or may access through a group share.
  * Computes and caches the terrain profile in the background on first access.
  * @param {Object} request
  * @returns {Promise.<Object>} - the flight record or an error object
@@ -34,7 +34,9 @@ function flightHandler(request) {
   return getAccessibleFlight(pilotId, flightId)
     .then(flight => {
       startTerrainLookup(flight);
-      return flight.get({ plain: true });
+      const values = flight.get({ plain: true });
+      delete values.shareTokenHash;
+      return values;
     })
     .catch(error => {
       return { error: normalizeError(error) };

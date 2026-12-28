@@ -126,6 +126,13 @@ const Site = db.define(
       validate: { isIn: [ [0, 1, true, false] ] }
     },
 
+    visibility: {
+      type: Sequelize.ENUM('public', 'private'), // eslint-disable-line new-cap
+      allowNull: false,
+      defaultValue: 'public',
+      validate: { isIn: [ ['public', 'private'] ] }
+    },
+
     pilotId: {
       type: Sequelize.INTEGER,
       allowNull: false
@@ -182,6 +189,10 @@ const Site = db.define(
       {
         name: 'siteUpdatedAt',
         fields: [ 'updatedAt' ]
+      },
+      {
+        name: 'siteVisibility',
+        fields: [ 'visibility' ]
       }
     ]
   }

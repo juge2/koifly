@@ -14,6 +14,10 @@ require('./models/sites');
 require('./models/gliders');
 require('./models/glider-inspections');
 require('./models/flights');
+require('./models/groups');
+require('./models/group-members');
+require('./models/group-invitations');
+require('./models/flight-groups');
 
 // You can use this script for synchronizing tables' and models' indexes, but better create a proper migration for it.
 // For database initialization and consequent updates run migration script: "npm run db_migrate"

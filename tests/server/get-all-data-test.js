@@ -3,7 +3,6 @@ import { expect } from 'chai';
 import Sequelize from 'sequelize';
 import Sinon from 'sinon';
 import getAllData from '../../src/server/helpers/get-all-data';
-import Buddy from '../../src/orm/models/buddies';
 import Flight from '../../src/orm/models/flights';
 import Glider from '../../src/orm/models/gliders';
 import GliderInspection from '../../src/orm/models/glider-inspections';
@@ -48,24 +47,6 @@ describe('getAllData', () => {
         updatedAt: '2026-03-05T10:00:00.000Z'
       }
     ];
-    const buddyFlights = [
-      {
-        id: 20,
-        pilotId: 2,
-        date: '2026-04-01',
-        airtime: 45,
-        siteId: 3,
-        gliderId: 5,
-        see: true,
-        updatedAt: '2026-03-03T10:00:00.000Z'
-      },
-      {
-        id: 21,
-        pilotId: 2,
-        see: false,
-        updatedAt: '2026-03-04T10:00:00.000Z'
-      }
-    ];
     const sites = [
       {
         id: 3,
@@ -77,6 +58,13 @@ describe('getAllData', () => {
         id: 7,
         see: false,
         updatedAt: '2026-02-02T10:00:00.000Z'
+      },
+      {
+        id: 8,
+        pilotId: 2,
+        visibility: 'private',
+        see: true,
+        updatedAt: '2026-02-02T11:00:00.000Z'
       }
     ];
     const ownGliders = [
@@ -88,36 +76,9 @@ describe('getAllData', () => {
         updatedAt: '2026-02-03T10:00:00.000Z'
       }
     ];
-    const buddyGliders = [
-      {
-        id: 5,
-        pilotId: 2,
-        name: 'Buddy glider',
-        see: true,
-        updatedAt: '2026-02-04T10:00:00.000Z'
-      },
-      {
-        id: 6,
-        pilotId: 2,
-        see: false,
-        updatedAt: '2026-02-05T10:00:00.000Z'
-      }
-    ];
-
-    const buddy = {
-      id: 30,
-      requesterId: 1,
-      addresseeId: 2,
-      status: 'accepted',
-      createdAt: '2026-01-10T10:00:00.000Z',
-      updatedAt: '2026-01-11T10:00:00.000Z',
-      Addressee: { id: 2, userName: 'Bob', email: 'bob@example.com' }
-    };
-
     const scopeStub = Sinon.stub(Flight, 'scope').throws(new Error('incremental loads must not use scopes'));
     Sinon.stub(Site, 'scope').throws(new Error('incremental loads must not use scopes'));
     Sinon.stub(Glider, 'scope').throws(new Error('incremental loads must not use scopes'));
-    Sinon.stub(Buddy, 'findAll').resolves([ buddy ]);
     Sinon.stub(Site, 'findAll').resolves(sites);
     Sinon.stub(GliderInspection, 'findAll').resolves([]);
     Sinon.stub(Media, 'findAll').resolves([]);
@@ -127,23 +88,9 @@ describe('getAllData', () => {
       if (Array.isArray(options.attributes) && options.attributes.indexOf('notes') !== -1) {
         return Promise.resolve([]);
       }
-      const pilotIdWhere = options.where && options.where.pilotId;
-      if (pilotIdWhere && typeof pilotIdWhere === 'object' &&
-        pilotIdWhere[Sequelize.Op.in]
-      ) {
-        return Promise.resolve(buddyFlights);
-      }
       return Promise.resolve(ownFlights);
     });
-    Sinon.stub(Glider, 'findAll').callsFake(options => {
-      const pilotIdWhere = options.where && options.where.pilotId;
-      if (pilotIdWhere && typeof pilotIdWhere === 'object' &&
-        pilotIdWhere[Sequelize.Op.in]
-      ) {
-        return Promise.resolve(buddyGliders);
-      }
-      return Promise.resolve(ownGliders);
-    });
+    Sinon.stub(Glider, 'findAll').resolves(ownGliders);
 
     const countStub = Sinon.stub(Flight, 'count').callsFake(options => {
       if (options.distinct) {
@@ -170,24 +117,26 @@ describe('getAllData', () => {
     expect(ownQuery.args[0].attributes.exclude).to.include('terrainProfile');
     expect(ownQuery.args[0].attributes.exclude).to.include('xcResults');
 
-    expect(result.flights.map(flight => flight.id)).to.deep.equal([10, 11, 20, 21]);
+    expect(result.flights.map(flight => flight.id)).to.deep.equal([10, 11]);
     expect(result.flights.find(flight => flight.id === 10).pilotName).to.equal('Alice');
     expect(result.flights.find(flight => flight.id === 11)).to.deep.equal({
       id: 11,
       see: false,
       updatedAt: '2026-03-05T10:00:00.000Z'
     });
-    expect(result.flights.find(flight => flight.id === 20).pilotName).to.equal('Bob');
-    expect(result.flights.find(flight => flight.id === 21).see).to.equal(false);
-    expect(result.flights.find(flight => flight.id === 21).pilotName).to.equal(undefined);
+    expect(result.buddies).to.equal(undefined);
 
     expect(result.sites.find(site => site.id === 7)).to.deep.equal({
       id: 7,
       see: false,
       updatedAt: '2026-02-02T10:00:00.000Z'
     });
-    expect(result.gliders.find(glider => glider.id === 5).pilotName).to.equal('Bob');
-    expect(result.gliders.find(glider => glider.id === 6).see).to.equal(false);
+    expect(result.sites.find(site => site.id === 8)).to.deep.equal({
+      id: 8,
+      see: false,
+      updatedAt: '2026-02-02T11:00:00.000Z'
+    });
+    expect(result.gliders.map(glider => glider.id)).to.deep.equal([ 4 ]);
 
     expect(result.flightStats).to.deep.equal({
       totalCount: 3,

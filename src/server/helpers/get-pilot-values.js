@@ -26,7 +26,7 @@ export default function getPilotValuesForFrontend(pilot) {
 
 /**
  * Computes pilot stats from flight records
- * @param {Array} flights - array of flight records (including buddy flights)
+ * @param {Array} flights - array of flight records
  * @param {object} pilot - pilot instance
  * @returns {object} - computed stats
  */

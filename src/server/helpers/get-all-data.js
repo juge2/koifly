@@ -7,16 +7,22 @@ import { normalizeLastModified } from './last-modified';
 import ormConstants from '../../constants/orm-constants';
 import Sequelize from 'sequelize';
 
-import Buddy from '../../orm/models/buddies';
 import Flight from '../../orm/models/flights';
 import Site from '../../orm/models/sites';
 import Glider from '../../orm/models/gliders';
 import GliderInspection from '../../orm/models/glider-inspections';
-import Pilot from '../../orm/models/pilots';
+import { getVisibleSiteWhere } from './site-access';
 
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const FLIGHT_LIST_EXCLUDED_ATTRIBUTES = ['igc', 'igcFileName', 'xcResults', 'terrainProfile', 'notes'];
+const FLIGHT_LIST_EXCLUDED_ATTRIBUTES = [
+  'igc',
+  'igcFileName',
+  'xcResults',
+  'terrainProfile',
+  'notes',
+  'shareTokenHash'
+];
 const EMPTY_FLIGHT_STATS = {
   totalCount: 0,
   totalAirtime: 0,
@@ -99,7 +105,7 @@ function finalizeResult(result, maxLastModified, pilot) {
   let latest = toDate(maxLastModified);
 
   // Only iterate over known array fields, not flightStats object
-  ['flights', 'sites', 'gliders', 'buddies', 'gliderInspections'].forEach(key => {
+  ['flights', 'sites', 'gliders', 'gliderInspections'].forEach(key => {
     (result[key] || []).forEach(record => {
       const updatedAt = record ? toDate(record.updatedAt) : null;
       if (updatedAt && (!latest || updatedAt > latest)) {
@@ -138,50 +144,6 @@ function finalizeResult(result, maxLastModified, pilot) {
     result.pilot = { ...pilotValues, ...pilotStats };
     return result;
   });
-}
-
-
-/**
- * Returns buddy relationships for a given pilot, with other pilot info attached.
- * @param {number} pilotId
- * @returns {Promise<Array>}
- */
-function getBuddyRecords(pilotId) {
-  return Buddy
-    .findAll({
-      where: {
-        [Sequelize.Op.or]: [
-          { requesterId: pilotId },
-          { addresseeId: pilotId }
-        ]
-      },
-      include: [
-        { model: Pilot, as: 'Requester', attributes: ['id', 'userName', 'email'] },
-        { model: Pilot, as: 'Addressee', attributes: ['id', 'userName', 'email'] }
-      ]
-    })
-    .then(buddies => {
-      return buddies.map(b => {
-        const otherPilot = b.requesterId === pilotId
-          ? b.Addressee
-          : b.Requester;
-        return {
-          id: b.id,
-          see: true,
-          requesterId: b.requesterId,
-          addresseeId: b.addresseeId,
-          status: b.status,
-          otherPilot: {
-            id: otherPilot.id,
-            userName: otherPilot.userName,
-            email: otherPilot.email
-          },
-          isIncoming: b.addresseeId === pilotId,
-          createdAt: b.createdAt,
-          updatedAt: b.updatedAt
-        };
-      });
-    });
 }
 
 
@@ -299,105 +261,44 @@ function getAllData(pilot, dateFromInput) {
     });
   const sitesPromise = isIncremental
     ? Site.findAll({ where: siteWhereQuery })
-    : Site.scope(ormConstants.SCOPES.visible).findAll({ where: siteWhereQuery });
+    : Site.scope(ormConstants.SCOPES.visible).findAll({
+      where: Object.assign({}, siteWhereQuery, getVisibleSiteWhere(pilot.id))
+    });
   const glidersPromise = isIncremental
     ? Glider.findAll({ where: whereQuery })
     : Glider.scope(ormConstants.SCOPES.visible).findAll({ where: whereQuery });
 
-  // Build promises array - always include flights, sites, gliders, buddies, stats
+  // Build promises array - own flights, sites, gliders, stats
   const promises = [
     ownFlightsPromise,
     sitesPromise,
     glidersPromise,
-    getBuddyRecords(pilot.id),
     computeFlightStats(pilot.id)
   ];
 
-  // Promise.all resolves only if every promises in the given list resolves
+  // Promise.all resolves only if every promise in the given list resolves
   return Promise
     .all(promises)
     .then(recordsSet => {
       // Values appear in the same order as we requested for them
-      const ownFlights = getRecordsValues(recordsSet[0]);
-      result.flights = ownFlights;
-      result.sites = getRecordsValues(recordsSet[1]);
+      result.flights = getRecordsValues(recordsSet[0]);
+      result.sites = getRecordsValues(recordsSet[1]).map(site => {
+        if (site && site.see !== false && site.visibility === 'private' &&
+          Number(site.pilotId) !== Number(pilot.id)
+        ) {
+          // Incremental loads can observe a site becoming private; remove it
+          // from the other pilot's store without exposing its details.
+          return { id: site.id, see: false, updatedAt: site.updatedAt };
+        }
+        return site;
+      });
       result.gliders = getRecordsValues(recordsSet[2]);
-      result.buddies = recordsSet[3];
-      result.flightStats = recordsSet[4];
+      result.flightStats = recordsSet[3];
 
       // Add pilotName to own items
       const ownName = pilot.userName || pilot.email;
       addPilotName(result.flights, ownName);
       addPilotName(result.gliders, ownName);
-
-      // Fetch accepted buddies' flights and gliders and merge in
-      const acceptedBuddies = recordsSet[3].filter(b => b.status === 'accepted');
-
-      if (acceptedBuddies.length > 0) {
-        // Batch fetch all buddy flights/gliders in single query using IN clause
-        const buddyPilotIds = acceptedBuddies.map(b => b.otherPilot.id);
-        const buddyWhere = { pilotId: { [Sequelize.Op.in]: buddyPilotIds } };
-        if (isIncremental) {
-          buddyWhere.updatedAt = { [Sequelize.Op.gt]: dateFrom };
-        }
-
-        // Limit initial buddy data load to prevent timeout (incremental loads use updatedAt filter)
-        const buddyLimit = isIncremental ? null : 100;
-
-        const buddyFlightsPromise = isIncremental
-          ? Flight.findAll({
-            where: buddyWhere,
-            attributes: { exclude: FLIGHT_LIST_EXCLUDED_ATTRIBUTES },
-            order: [ ['updatedAt', 'DESC'] ]
-          })
-          : Flight.scope(ormConstants.SCOPES.list).findAll({
-            where: buddyWhere,
-            limit: buddyLimit,
-            order: [ ['updatedAt', 'DESC'] ]
-          });
-        const buddyGlidersPromise = isIncremental
-          ? Glider.findAll({ where: buddyWhere })
-          : Glider.scope(ormConstants.SCOPES.visible).findAll({ where: buddyWhere });
-
-        return Promise.all([
-          buddyFlightsPromise,
-          buddyGlidersPromise
-        ]).then(([buddyFlights, buddyGliders]) => {
-          // Group by pilotId for efficient merging
-          const flightsByPilot = {};
-          const glidersByPilot = {};
-          buddyFlights.forEach(f => {
-            (flightsByPilot[f.pilotId] = flightsByPilot[f.pilotId] || []).push(f);
-          });
-          buddyGliders.forEach(g => {
-            (glidersByPilot[g.pilotId] = glidersByPilot[g.pilotId] || []).push(g);
-          });
-
-          acceptedBuddies.forEach(buddy => {
-            const buddyName = buddy.otherPilot.userName || buddy.otherPilot.email;
-            const pilotId = buddy.otherPilot.id;
-
-            (flightsByPilot[pilotId] || []).forEach(f => {
-              const record = getRecordsValues([ f ])[0];
-              if (record.see !== false) {
-                record.pilotName = buddyName;
-              }
-              result.flights.push(record);
-            });
-            (glidersByPilot[pilotId] || []).forEach(g => {
-              const record = getRecordsValues([ g ])[0];
-              if (record.see !== false) {
-                record.pilotName = buddyName;
-              }
-              result.gliders.push(record);
-            });
-          });
-
-          return attachFlightListSummaries(result.flights)
-            .then(() => addGliderInspections(result))
-            .then(() => finalizeResult(result, maxLastModified, pilot));
-        });
-      }
 
       return attachFlightListSummaries(result.flights)
         .then(() => addGliderInspections(result))
