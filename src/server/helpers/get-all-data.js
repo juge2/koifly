@@ -13,6 +13,7 @@ import Glider from '../../orm/models/gliders';
 import GliderInspection from '../../orm/models/glider-inspections';
 import { attachGroupIdsToFlights } from './flight-sharing';
 import { getVisibleSiteWhere } from './site-access';
+import getSiteStats from './site-stats';
 
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -105,7 +106,7 @@ function finalizeResult(result, maxLastModified, pilot) {
   let latest = toDate(maxLastModified);
 
   // Only iterate over known array fields, not flightStats object
-  ['flights', 'sites', 'gliders', 'gliderInspections'].forEach(key => {
+  ['flights', 'sites', 'gliders', 'gliderInspections', 'siteStats'].forEach(key => {
     (result[key] || []).forEach(record => {
       const updatedAt = record ? toDate(record.updatedAt) : null;
       if (updatedAt && (!latest || updatedAt > latest)) {
@@ -273,7 +274,8 @@ function getAllData(pilot, dateFromInput) {
     ownFlightsPromise,
     sitesPromise,
     glidersPromise,
-    computeFlightStats(pilot.id)
+    computeFlightStats(pilot.id),
+    getSiteStats(pilot)
   ];
 
   // Promise.all resolves only if every promise in the given list resolves
@@ -294,6 +296,7 @@ function getAllData(pilot, dateFromInput) {
       });
       result.gliders = getRecordsValues(recordsSet[2]);
       result.flightStats = recordsSet[3];
+      result.siteStats = recordsSet[4];
 
       // Add pilotName to own items
       const ownName = pilot.userName || pilot.email;

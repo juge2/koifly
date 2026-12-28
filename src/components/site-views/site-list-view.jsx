@@ -14,6 +14,7 @@ import SectionLoader from '../common/section/section-loader';
 import SiteModel from '../../models/site';
 import Table from '../common/table';
 import TagsValue from '../common/section/tags-value';
+import Util from '../../utils/util';
 import View from '../common/view';
 import uiStateService from '../../services/ui-state-service';
 import {
@@ -123,11 +124,28 @@ export default class SiteListView extends React.Component {
         filter: { type: 'select' }
       },
       {
-        key: 'flownByMe',
-        label: 'Flown by me',
+        key: 'pilots',
+        label: 'Pilots',
         group: 'base',
         defaultSortingDirection: true,
-        filter: { type: 'select' }
+        filter: { type: 'tags', dataKey: 'pilotNames' },
+        renderCell: row => Util.formatText(row.pilots)
+      },
+      {
+        key: 'startCountAll',
+        label: 'Start count (all)',
+        group: 'base',
+        defaultSortingDirection: false,
+        filter: { type: 'range' },
+        renderCell: row => String(row.startCountAll)
+      },
+      {
+        key: 'startCountMy',
+        label: 'Start count (my)',
+        group: 'base',
+        defaultSortingDirection: false,
+        filter: { type: 'range' },
+        renderCell: row => String(row.startCountMy)
       },
       {
         key: 'tags',

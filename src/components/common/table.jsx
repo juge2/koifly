@@ -30,7 +30,7 @@ export function getFilteredRows(rows, columns, columnFilters) {
       const selected = Array.isArray(filterValue) ? filterValue : [ filterValue ];
       filtered = filtered.filter(row => selected.includes(String(row[dataKey])));
     } else if (column.filter.type === 'tags') {
-      const dataKey = column.sortingKey || column.key;
+      const dataKey = column.filter.dataKey || column.sortingKey || column.key;
       const selected = (Array.isArray(filterValue) ? filterValue : [ filterValue ])
         .map(tag => String(tag).toLowerCase());
       filtered = filtered.filter(row => {

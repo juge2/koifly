@@ -1,6 +1,5 @@
 import { expect } from 'chai';
 import Sinon from 'sinon';
-import FlightModel from '../../src/models/flight';
 import SiteListMapView from '../../src/components/site-views/site-list-map-view';
 import SiteModel from '../../src/models/site';
 import uiStateService from '../../src/services/ui-state-service';
@@ -25,6 +24,9 @@ function siteRows() {
       launchAltitude: 1000,
       launchType: 'foot',
       tags: [],
+      pilotNames: ['Alice', 'Bob'],
+      startCountAll: 5,
+      startCountMy: 2,
       latLng: { lat: 45, lng: 10 }
     },
     {
@@ -34,6 +36,9 @@ function siteRows() {
       launchAltitude: 500,
       launchType: 'winch',
       tags: [],
+      pilotNames: [ 'Carol' ],
+      startCountAll: 1,
+      startCountMy: 0,
       latLng: { lat: 44, lng: 9 }
     }
   ];
@@ -43,9 +48,6 @@ function siteRows() {
 describe('SiteListMapView filtering', () => {
   beforeEach(() => {
     uiStateService.reset();
-    Sinon.stub(FlightModel, 'getFlightsByPilot').returns([
-      { id: 10, siteId: 1 }
-    ]);
     Sinon.stub(SiteModel, 'getListOutput').callsFake(() => siteRows());
   });
 
@@ -62,14 +64,26 @@ describe('SiteListMapView filtering', () => {
     expect(view.state.items.map(site => site.id)).to.deep.equal([1, 2]);
   });
 
-  it('honors the saved site list filters', () => {
-    uiStateService.setSetting('siteListFilters', { flownByMe: 'Flown' });
+  it('honors saved pilot filters and keeps rows enriched', () => {
+    uiStateService.setSetting('siteListFilters', { pilots: [ 'bob' ] });
     const view = createMapView();
 
     view.handleStoreModified();
 
     expect(view.state.items.map(site => site.id)).to.deep.equal([ 1 ]);
-    expect(view.state.items[0].flownByMe).to.equal('Flown');
+    expect(view.state.items[0].pilots).to.equal('Alice, Bob');
+  });
+
+  it('honors saved start count filters', () => {
+    uiStateService.setSetting('siteListFilters', {
+      startCountAll: { from: '2', to: '5' },
+      startCountMy: { from: '1', to: '5' }
+    });
+    const view = createMapView();
+
+    view.handleStoreModified();
+
+    expect(view.state.items.map(site => site.id)).to.deep.equal([ 1 ]);
   });
 
   it('handles site name and launch type filters', () => {

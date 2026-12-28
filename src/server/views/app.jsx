@@ -10,7 +10,7 @@ export default class App extends React.Component {
       .replace(/</g, '\\u003c');
 
     return (
-      <html>
+      <html lang='en'>
         <head>
           <meta charSet='utf-8'/>
           <meta name='author' content='Anastasia Kaplina'/>

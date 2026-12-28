@@ -22,6 +22,7 @@ const DataService = function() {
     groups: null,
     groupInvitations: null,
     sharedFlights: null,
+    siteStats: null,
     tagSuggestions: null
   };
 };
@@ -650,6 +651,18 @@ DataService.prototype.populateStore = function(serverResponse) {
       }
 
       if (key === 'tagSuggestions') {
+        return;
+      }
+
+      // Site stats are always sent as a complete list so removed sites /
+      // revoked shares are cleared rather than merged incrementally.
+      if (key === 'siteStats') {
+        this.store.siteStats = {};
+        (serverResponse.siteStats || []).forEach(stats => {
+          if (stats && stats.see !== false && stats.id !== undefined && stats.id !== null) {
+            this.store.siteStats[stats.id] = stats;
+          }
+        });
         return;
       }
 

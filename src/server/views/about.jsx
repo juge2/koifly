@@ -9,7 +9,7 @@ import trackingCodeSnippet from '../../constants/tracking-code-snippet';
 export default class About extends React.Component {
   render() {
     return (
-      <html>
+      <html lang='en'>
         <head>
           <meta charSet='utf-8'/>
           <meta name='author' content='Anastasia Kaplina'/>

@@ -6,6 +6,7 @@ import getAllData from '../../src/server/helpers/get-all-data';
 import Flight from '../../src/orm/models/flights';
 import Glider from '../../src/orm/models/gliders';
 import GliderInspection from '../../src/orm/models/glider-inspections';
+import GroupMember from '../../src/orm/models/group-members';
 import Media from '../../src/orm/models/media';
 import Pilot from '../../src/orm/models/pilots';
 import Site from '../../src/orm/models/sites';
@@ -82,6 +83,7 @@ describe('getAllData', () => {
     Sinon.stub(Site, 'findAll').resolves(sites);
     Sinon.stub(GliderInspection, 'findAll').resolves([]);
     Sinon.stub(Media, 'findAll').resolves([]);
+    Sinon.stub(GroupMember, 'findAll').resolves([]);
     Sinon.stub(Pilot, 'findAll').resolves([]);
 
     const flightFindAll = Sinon.stub(Flight, 'findAll').callsFake(options => {
@@ -150,6 +152,16 @@ describe('getAllData', () => {
     expect(result.pilot.siteNum).to.equal(2);
     expect(result.pilot.gliderNum).to.equal(1);
     expect(result.pilot.daysSinceLastFlight).to.be.a('number');
+    expect(result.siteStats).to.deep.equal([
+      {
+        id: 3,
+        see: true,
+        pilotNames: [ 'Alice' ],
+        startCountAll: 1,
+        startCountMy: 1,
+        updatedAt: '2026-03-02T10:00:00.000Z'
+      }
+    ]);
     expect(result.lastModified).to.be.instanceOf(Date);
     expect(result.lastModified.toISOString()).to.equal('2026-03-05T10:00:00.000Z');
 

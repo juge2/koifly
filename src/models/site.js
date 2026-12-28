@@ -1,5 +1,6 @@
 import Altitude from '../utils/altitude';
 import BaseModel from './base-model';
+import dataService from '../services/data-service';
 import Util from '../utils/util';
 import { normalizeTags } from '../utils/tags';
 
@@ -95,8 +96,11 @@ let SiteModel = {
       return storeContent;
     }
 
+    const siteStats = dataService.getStoreContent('siteStats') || {};
+
     return Object.values(storeContent).map(site => {
       const latLng = Util.getLatLngObj(site.lat, site.lng);
+      const stats = siteStats[site.id] || siteStats[String(site.id)] || {};
       return {
         id: site.id,
         name: site.name,
@@ -106,7 +110,10 @@ let SiteModel = {
         launchType: site.launchType,
         tags: normalizeTags(site.tags),
         latLng: latLng,
-        coordinates: Util.coordinatesToString(latLng)
+        coordinates: Util.coordinatesToString(latLng),
+        pilotNames: normalizeTags(stats.pilotNames || []),
+        startCountAll: stats.startCountAll || 0,
+        startCountMy: stats.startCountMy || 0
       };
     });
   },

@@ -1,5 +1,5 @@
 import Altitude from './altitude';
-import FlightModel from '../models/flight';
+import { normalizeTags } from './tags';
 
 export const DEFAULT_VISIBLE_SITE_COLUMN_KEYS = [
   'name',
@@ -10,30 +10,32 @@ export const DEFAULT_VISIBLE_SITE_COLUMN_KEYS = [
 ];
 
 
+function toCount(value) {
+  const count = Number(value);
+  if (!Number.isFinite(count) || count < 0) {
+    return 0;
+  }
+  return Math.floor(count);
+}
+
+
 /**
  * Builds the row shape shared by the Sites list and Sites map views.
  * @param {Array<object>} items - site list items from SiteModel.getListOutput
  * @returns {Array<object>}
  */
 export function buildSiteListRows(items) {
-  const visitedSiteIds = new Set(
-    FlightModel.getFlightsByPilot()
-      .filter(flight => (
-        flight.siteId !== null &&
-        flight.siteId !== undefined &&
-        flight.siteId !== 0 &&
-        flight.siteId !== '0'
-      ))
-      .map(flight => String(flight.siteId))
-  );
-
-  return (items || []).map(site => (
-    Object.assign({}, site, {
+  return (items || []).map(site => {
+    const pilotNames = normalizeTags(site.pilotNames || []);
+    return Object.assign({}, site, {
       formattedAltitude: Altitude.formatAltitudeShort(site.launchAltitude),
       launchType: site.launchType === 'winch' ? 'Winch' : 'Foot',
-      flownByMe: visitedSiteIds.has(String(site.id)) ? 'Flown' : 'Not flown'
-    })
-  ));
+      pilotNames,
+      pilots: pilotNames.join(', '),
+      startCountAll: toCount(site.startCountAll),
+      startCountMy: toCount(site.startCountMy)
+    });
+  });
 }
 
 
@@ -69,10 +71,22 @@ export function getSiteListFilterColumns() {
       filter: { type: 'select' }
     },
     {
-      key: 'flownByMe',
-      label: 'Flown by me',
+      key: 'pilots',
+      label: 'Pilots',
       defaultSortingDirection: true,
-      filter: { type: 'select' }
+      filter: { type: 'tags', dataKey: 'pilotNames' }
+    },
+    {
+      key: 'startCountAll',
+      label: 'Start count (all)',
+      defaultSortingDirection: false,
+      filter: { type: 'range' }
+    },
+    {
+      key: 'startCountMy',
+      label: 'Start count (my)',
+      defaultSortingDirection: false,
+      filter: { type: 'range' }
     },
     {
       key: 'tags',
