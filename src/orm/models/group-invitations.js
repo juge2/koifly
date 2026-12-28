@@ -50,6 +50,13 @@ const GroupInvitation = db.define(
       allowNull: false
     },
 
+    encryptedVerifier: {
+      type: Sequelize.STRING(255),
+      allowNull: true,
+      defaultValue: null,
+      comment: 'Encrypted invite link verifier for redisplaying reusable links'
+    },
+
     type: {
       type: Sequelize.ENUM('email', 'link'),
       allowNull: false,

@@ -34,7 +34,8 @@ export default class Signup extends React.Component {
       isInputInFocus: false,
       isSending: false
     };
-
+    this.hasRedirected = false;
+    this.redirectAfterSignup = this.redirectAfterSignup.bind(this);
     this.handleInputChange = this.handleInputChange.bind(this);
     this.handleInputFocus = this.handleInputFocus.bind(this);
     this.handleInputBlur = this.handleInputBlur.bind(this);
@@ -52,7 +53,7 @@ export default class Signup extends React.Component {
 
   handleStoreModified() {
     if (PilotModel.isLoggedIn()) {
-      navigationService.goToFlightLog();
+      this.redirectAfterSignup();
     }
   }
 
@@ -97,8 +98,16 @@ export default class Signup extends React.Component {
 
     dataService
       .createPilot(pilotCredentials)
-      .then(() => navigationService.goToPilotView())
+      .then(() => this.redirectAfterSignup())
       .catch(error => this.updateError(error));
+  }
+
+  redirectAfterSignup() {
+    if (this.hasRedirected) {
+      return;
+    }
+    this.hasRedirected = true;
+    navigationService.goToAfterAuth('/pilot');
   }
 
   getValidationError() {

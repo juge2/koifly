@@ -2,6 +2,8 @@ import browserHistory from './browser-history';
 import FlightDraftService from './flight-draft-service';
 
 
+const RETURN_PATH_KEY = 'koifly-return-path';
+
 const navigationService = {
   goBack() {
     browserHistory.goBack();
@@ -89,6 +91,36 @@ const navigationService = {
 
   goToStatsView() {
     browserHistory.push('/stats');
+  },
+
+  goToGroupView(groupId) {
+    browserHistory.push(`/group/${encodeURIComponent(groupId)}`);
+  },
+
+  goToGroupInvite(selector, verifier, isSignup) {
+    const path = `/groups/invite/${encodeURIComponent(selector)}/${encodeURIComponent(verifier)}`;
+    browserHistory.push(isSignup ? `${path}?signup=1` : path);
+  },
+
+  setReturnPath(path) {
+    try {
+      window.sessionStorage.setItem(RETURN_PATH_KEY, path);
+    } catch (e) { /* ignore */ }
+  },
+
+  consumeReturnPath() {
+    try {
+      const path = window.sessionStorage.getItem(RETURN_PATH_KEY);
+      window.sessionStorage.removeItem(RETURN_PATH_KEY);
+      return path || null;
+    } catch (e) {
+      return null;
+    }
+  },
+
+  goToAfterAuth(fallbackPath) {
+    const returnPath = this.consumeReturnPath();
+    browserHistory.push(returnPath || fallbackPath);
   }
 };
 

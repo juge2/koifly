@@ -2,7 +2,12 @@ import { expect } from 'chai';
 import Sinon from 'sinon';
 import Sequelize from 'sequelize';
 import getAccessibleFlight, { getPublicSharedFlight } from '../../src/server/helpers/get-accessible-flight';
-import { createAccessToken, verifyAccessToken } from '../../src/server/helpers/access-tokens';
+import {
+  createAccessToken,
+  decryptAccessToken,
+  encryptAccessToken,
+  verifyAccessToken
+} from '../../src/server/helpers/access-tokens';
 import { canDeleteSite, canEditSite, canViewSite, getVisibleSiteWhere } from '../../src/server/helpers/site-access';
 import queryHandler from '../../src/server/handlers/query-handler';
 import * as getAllDataModule from '../../src/server/helpers/get-all-data';
@@ -39,6 +44,16 @@ describe('access token helper', () => {
     expect(await verifyAccessToken(verifier, tokenHash)).to.equal(true);
     expect(await verifyAccessToken('wrong-verifier', tokenHash)).to.equal(false);
     expect(await verifyAccessToken(null, tokenHash)).to.equal(false);
+  });
+
+  it('encrypts and decrypts reusable link verifiers', () => {
+    const encrypted = encryptAccessToken('secret-verifier');
+
+    expect(encrypted).to.be.a('string');
+    expect(encrypted).to.not.contain('secret-verifier');
+    expect(decryptAccessToken(encrypted)).to.equal('secret-verifier');
+    expect(decryptAccessToken('not-encrypted')).to.equal(null);
+    expect(decryptAccessToken(null)).to.equal(null);
   });
 });
 

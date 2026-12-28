@@ -32,7 +32,8 @@ export default class Login extends React.Component {
       isInputInFocus: false,
       isSending: false
     };
-
+    this.hasRedirected = false;
+    this.redirectAfterLogin = this.redirectAfterLogin.bind(this);
     this.handleInputChange = this.handleInputChange.bind(this);
     this.handleInputFocus = this.handleInputFocus.bind(this);
     this.handleInputBlur = this.handleInputBlur.bind(this);
@@ -50,7 +51,7 @@ export default class Login extends React.Component {
 
   handleStoreModified() {
     if (PilotModel.isLoggedIn()) {
-      navigationService.goToFlightLog();
+      this.redirectAfterLogin();
     }
   }
 
@@ -98,9 +99,17 @@ export default class Login extends React.Component {
       });
   }
 
+  redirectAfterLogin() {
+    if (this.hasRedirected) {
+      return;
+    }
+    this.hasRedirected = true;
+    navigationService.goToAfterAuth('/flights');
+  }
+
   login() {
     if (!this.props.isStayOnThisPage) {
-      navigationService.goToFlightLog();
+      this.redirectAfterLogin();
     }
   }
 

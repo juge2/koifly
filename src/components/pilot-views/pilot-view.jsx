@@ -3,6 +3,7 @@ import AppLink from '../common/app-link';
 import Button from '../common/buttons/button';
 import DaysSinceLastFlight from '../common/days-since-last-flight';
 import ErrorBox from '../common/notice/error-box';
+import GroupListSection from '../group-views/group-list-section';
 import SectionLoader from '../common/section/section-loader';
 import MobileButton from '../common/buttons/mobile-button';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
@@ -447,6 +448,8 @@ export default class PilotView extends React.Component {
             />
           </SectionRow>
         </Section>
+
+        <GroupListSection/>
 
         {this.renderMobileButtons()}
       </View>

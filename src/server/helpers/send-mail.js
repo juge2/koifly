@@ -24,8 +24,12 @@ export default function sendMail(emailAddress, message, templateData) {
     if (templateData) {
       Object.keys(templateData).forEach(key => {
         const rex = new RegExp('%' + key, 'g');
-        message.text = message.text.replace(rex, templateData[key]);
-        message.html = message.html.replace(rex, templateData[key]);
+        const replaceValue = () => templateData[key];
+        message.text = message.text.replace(rex, replaceValue);
+        message.html = message.html.replace(rex, replaceValue);
+        if (typeof message.subject === 'string') {
+          message.subject = message.subject.replace(rex, replaceValue);
+        }
       });
     }
 

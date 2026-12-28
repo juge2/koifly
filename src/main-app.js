@@ -22,6 +22,8 @@ const GliderEditView = React.lazy(() => import('./components/glider-views/glider
 const GliderListView = React.lazy(() => import('./components/glider-views/glider-list-view'));
 const GliderView = React.lazy(() => import('./components/glider-views/glider-view'));
 const StatsView = React.lazy(() => import('./components/stats-views/stats-view'));
+const GroupView = React.lazy(() => import('./components/group-views/group-view'));
+const GroupInviteView = React.lazy(() => import('./components/group-views/group-invite-view'));
 const PilotFlightsUpload = React.lazy(() => import('./components/pilot-views/pilot-flights-upload'));
 const PilotChangePassword = React.lazy(() => import('./components/pilot-views/pilot-change-password'));
 const PilotEditView = React.lazy(() => import('./components/pilot-views/pilot-edit-view'));
@@ -70,6 +72,8 @@ function mainApp() {
                   <Route path='/glider/:id/edit' component={GliderEditView}/>
                   <Route path='/glider/:id' component={GliderView}/>
                   <Route path='/stats' component={StatsView}/>
+                  <Route path='/groups/invite/:selector/:verifier' component={GroupInviteView}/>
+                  <Route path='/group/:id' component={GroupView}/>
                   <Route path='/pilot/edit/change-password' component={PilotChangePassword}/>
                   <Route path='/pilot/edit/flights-upload' component={PilotFlightsUpload}/>
                   <Route path='/pilot/edit' component={PilotEditView}/>

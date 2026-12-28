@@ -35,6 +35,42 @@ const emailMessageTemplates = {
     ].join('\n')
   },
 
+  GROUP_INVITATION: {
+    from: 'Koifly <noreply@koifly.com>',
+    subject: '%inviterName invited you to join %groupName on Koifly',
+    text: [
+      '%inviterName has invited you to join the group "%groupName" on Koifly.',
+      'Follow the link to view the group and accept the invitation:',
+      '%url',
+      'Fly safe!'
+    ].join('\n'),
+
+    html: [
+      '<p><b>%inviterName</b> has invited you to join the group <b>%groupName</b> on Koifly.</p>',
+      '<p>Follow the link to view the group and accept the invitation:</p>',
+      '<p><a href="%url">%url</a></p><br/>',
+      '<p>Fly safe!</p>'
+    ].join('\n')
+  },
+
+  GROUP_INVITATION_SIGNUP: {
+    from: 'Koifly <noreply@koifly.com>',
+    subject: '%inviterName invited you to join %groupName on Koifly',
+    text: [
+      '%inviterName has invited you to join the group "%groupName" on Koifly.',
+      'Create your Koifly account and accept the invitation using the link:',
+      '%url',
+      'Fly safe!'
+    ].join('\n'),
+
+    html: [
+      '<p><b>%inviterName</b> has invited you to join the group <b>%groupName</b> on Koifly.</p>',
+      '<p>Create your Koifly account and accept the invitation using the link:</p>',
+      '<p><a href="%url">%url</a></p><br/>',
+      '<p>Fly safe!</p>'
+    ].join('\n')
+  },
+
   PASSWORD_RESET: {
     from: 'Koifly <noreply@koifly.com>',
     subject: 'Koifly password reset',

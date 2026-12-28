@@ -28,6 +28,7 @@ const flightHandler = require('./server/handlers/flight-handler').default;
 const flightTerrainHandler = require('./server/handlers/flight-handler').flightTerrainHandler;
 const flightXcHandler = require('./server/handlers/flight-xc-handler').default;
 const importFlightsHandler = require('./server/handlers/import-flights-handler').default;
+const groupHandler = require('./server/handlers/group-handler').default;
 const locationHandler = require('./server/handlers/location-handler').default;
 const mediaHandler = require('./server/handlers/media-handler').default;
 const { getMediaConfig } = require('./server/helpers/media-config');
@@ -519,6 +520,29 @@ async function createServer(options = {}) {
       }
     },
     handler: importFlightsHandler
+  });
+
+  server.route({
+    method: 'GET',
+    path: '/api/groups/{action*}',
+    options: {
+      auth: 'session',
+      pre: [ checkCsrfToken ]
+    },
+    handler: groupHandler
+  });
+
+  server.route({
+    method: 'POST',
+    path: '/api/groups/{action*}',
+    options: {
+      auth: 'session',
+      pre: [ checkCsrfToken ],
+      payload: {
+        maxBytes: 262144
+      }
+    },
+    handler: groupHandler
   });
 
   server.route({

@@ -5,6 +5,7 @@ import { cleanup, render } from '@testing-library/react';
 import { expect } from 'chai';
 import Sinon from 'sinon';
 import BuddyModel from '../../src/models/buddy';
+import GroupModel from '../../src/models/group';
 import mediaService from '../../src/services/media-service';
 import PilotModel from '../../src/models/pilot';
 import PilotView from '../../src/components/pilot-views/pilot-view';
@@ -32,6 +33,10 @@ describe('PilotView media quota', () => {
     });
     Sinon.stub(PilotModel, 'getEmailVerificationNoticeStatus').returns(false);
     Sinon.stub(BuddyModel, 'getListOutput').returns(null);
+    Sinon.stub(GroupModel, 'loadList').resolves({
+      groups: [],
+      pendingInvitations: []
+    });
     Sinon.stub(mediaService, 'fetchQuota').resolves({
       quota: {
         usedBytes: 1024,
@@ -46,5 +51,8 @@ describe('PilotView media quota', () => {
     expect(getByText('Media storage:')).to.be.ok;
     expect(container.querySelector('[data-testid=media-quota]').textContent)
       .to.contain('1 KB used of 2 KB');
+    expect(getByText('Groups')).to.be.ok;
+    expect(container.textContent.indexOf('Groups'))
+      .to.be.above(container.textContent.indexOf('Settings'));
   });
 });

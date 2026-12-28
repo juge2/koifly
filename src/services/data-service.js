@@ -20,6 +20,8 @@ const DataService = function() {
     gliders: null,
     gliderInspections: null,
     buddies: null,
+    groups: null,
+    groupInvitations: null,
     tagSuggestions: null
   };
 };
@@ -384,6 +386,135 @@ DataService.prototype.importFlights = function(dataUri) {
       this.requestServerData();
       return res;
     });
+};
+
+DataService.prototype.applyGroupsResponse = function(serverResponse) {
+  if (!serverResponse) {
+    return serverResponse;
+  }
+
+  let isModified = false;
+
+  if (serverResponse.group && !Array.isArray(serverResponse.groups)) {
+    this.store.groups = this.store.groups || {};
+    const current = this.store.groups[serverResponse.group.id] || {};
+    this.store.groups[serverResponse.group.id] = Object.assign({}, current, serverResponse.group);
+    isModified = true;
+  }
+
+  if (Array.isArray(serverResponse.groups)) {
+    this.store.groups = {};
+    serverResponse.groups.forEach(group => {
+      this.store.groups[group.id] = group;
+    });
+    isModified = true;
+  }
+
+  if (Array.isArray(serverResponse.pendingInvitations)) {
+    this.store.groupInvitations = {};
+    serverResponse.pendingInvitations.forEach(invitation => {
+      this.store.groupInvitations[invitation.id] = invitation;
+    });
+    isModified = true;
+  }
+
+  if (serverResponse.deletedGroupId && this.store.groups) {
+    delete this.store.groups[serverResponse.deletedGroupId];
+    isModified = true;
+  }
+
+  if (isModified) {
+    this.emit();
+  }
+  return serverResponse;
+};
+
+DataService.prototype.fetchGroups = function() {
+  return ajaxService
+    .get('/api/groups/list')
+    .then(serverResponse => this.applyGroupsResponse(serverResponse));
+};
+
+DataService.prototype.fetchGroupDetail = function(groupId) {
+  return ajaxService
+    .get('/api/groups/detail', { groupId })
+    .then(serverResponse => this.applyGroupsResponse(serverResponse));
+};
+
+DataService.prototype.createGroup = function(name, description) {
+  return ajaxService
+    .post('/api/groups/create', { name, description })
+    .then(serverResponse => this.applyGroupsResponse(serverResponse));
+};
+
+DataService.prototype.updateGroup = function(groupId, name, description) {
+  return ajaxService
+    .post('/api/groups/update', { groupId, name, description })
+    .then(serverResponse => this.applyGroupsResponse(serverResponse));
+};
+
+DataService.prototype.deleteGroup = function(groupId) {
+  return ajaxService
+    .post('/api/groups/delete', { groupId })
+    .then(serverResponse => this.applyGroupsResponse(serverResponse));
+};
+
+DataService.prototype.inviteGroupMember = function(groupId, email) {
+  return ajaxService
+    .post('/api/groups/invite/email', { groupId, email })
+    .then(serverResponse => this.applyGroupsResponse(serverResponse));
+};
+
+DataService.prototype.createGroupInviteLink = function(groupId, expiresInDays) {
+  return ajaxService
+    .post('/api/groups/invite/link/create', { groupId, expiresInDays })
+    .then(serverResponse => this.applyGroupsResponse(serverResponse));
+};
+
+DataService.prototype.revokeGroupInvitation = function(invitationId) {
+  return ajaxService
+    .post('/api/groups/invite/revoke', { invitationId })
+    .then(serverResponse => this.applyGroupsResponse(serverResponse));
+};
+
+DataService.prototype.getGroupInvitationInfo = function(selector, verifier) {
+  return ajaxService.get('/api/groups/invite/info', { selector, verifier });
+};
+
+DataService.prototype.acceptGroupInvitation = function(data) {
+  return ajaxService
+    .post('/api/groups/invite/accept', data)
+    .then(serverResponse => this.applyGroupsResponse(serverResponse));
+};
+
+DataService.prototype.declineGroupInvitation = function(invitationId) {
+  return ajaxService
+    .post('/api/groups/invite/decline', { invitationId })
+    .then(serverResponse => this.applyGroupsResponse(serverResponse));
+};
+
+DataService.prototype.removeGroupMember = function(groupId, pilotId) {
+  return ajaxService
+    .post('/api/groups/members/remove', { groupId, pilotId })
+    .then(serverResponse => this.applyGroupsResponse(serverResponse));
+};
+
+DataService.prototype.promoteGroupMember = function(groupId, pilotId) {
+  return ajaxService
+    .post('/api/groups/members/promote', { groupId, pilotId })
+    .then(serverResponse => this.applyGroupsResponse(serverResponse));
+};
+
+DataService.prototype.demoteGroupMember = function(groupId, pilotId) {
+  return ajaxService
+    .post('/api/groups/members/demote', { groupId, pilotId })
+    .then(serverResponse => this.applyGroupsResponse(serverResponse));
+};
+
+DataService.prototype.leaveGroup = function(groupId) {
+  return ajaxService
+    .post('/api/groups/leave', { groupId })
+    .then(serverResponse => this.applyGroupsResponse(serverResponse));
 };
 
 DataService.prototype.getBuddies = function() {
