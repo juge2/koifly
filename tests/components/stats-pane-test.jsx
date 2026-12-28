@@ -37,6 +37,54 @@ describe('StatsPane component', () => {
     expect(container.querySelector('.stats-pane-remove')).to.not.be.ok;
   });
 
+  it('renders an aggregation selector and summary stats when provided', () => {
+    const onAggregationChange = Sinon.spy();
+    const { container } = render(
+      <StatsPane
+        paneId='airtimeBySite'
+        title='Total airtime'
+        aggregation='avg'
+        aggregationOptions={[
+          { value: 'sum', label: 'Total' },
+          { value: 'avg', label: 'Average' },
+          { value: 'max', label: 'Max' },
+          { value: 'min', label: 'Min' }
+        ]}
+        onAggregationChange={onAggregationChange}
+        summary={(
+          <span className='stats-pane-summary-item'>
+            <span className='stats-pane-summary-label'>Total</span>
+            <span className='stats-pane-summary-value'>3 h</span>
+          </span>
+        )}
+      >
+        <div>chart</div>
+      </StatsPane>
+    );
+
+    const select = container.querySelector('.stats-pane-aggregation');
+    expect(select.value).to.equal('avg');
+    fireEvent.change(select, { target: { value: 'max' } });
+    expect(onAggregationChange.calledOnceWithExactly('airtimeBySite', 'max')).to.equal(true);
+    expect(container.querySelector('.stats-pane-summary').textContent).to.contain('Total');
+    expect(container.querySelector('.stats-pane-summary').textContent).to.contain('3 h');
+  });
+
+  it('hides the aggregation selector when there is only one option', () => {
+    const { container } = render(
+      <StatsPane
+        paneId='flightsBySite'
+        title='Total number of flights'
+        aggregation='sum'
+        aggregationOptions={[ { value: 'sum', label: 'Total' } ]}
+      >
+        <div>chart</div>
+      </StatsPane>
+    );
+
+    expect(container.querySelector('.stats-pane-aggregation')).to.not.be.ok;
+  });
+
   it('notifies when its body is resized', () => {
     const originalResizeObserver = global.ResizeObserver;
     const observers = [];

@@ -42,70 +42,24 @@ describe('StatsGrid component', () => {
     expect(container.querySelectorAll('.stats-pane-placeholder')).to.have.lengthOf(8);
   });
 
-  it('adds a missing pane from the Add pane dropdown', () => {
-    const onChangeLayout = Sinon.spy();
-    const { container } = renderGrid({ onChangeLayout });
-
-    fireEvent.click(container.querySelector('.stats-add-pane-button'));
-    const options = Array.from(container.querySelectorAll('.stats-add-pane-option'));
-    expect(options.map(option => option.textContent.trim()))
-      .to.include('Airtime by glider');
-
-    const option = options.find(item => item.textContent.trim() === 'Airtime by glider');
-    fireEvent.click(option);
-
-    expect(onChangeLayout.calledOnce).to.equal(true);
-    const nextLayout = onChangeLayout.firstCall.args[0];
-    const added = nextLayout.find(item => item.i === 'airtimeByGlider');
-    expect(added).to.be.ok;
-    expect(added.w).to.equal(6);
-    expect(added.h).to.equal(4);
-    expect(container.querySelector('.stats-add-pane-dropdown')).to.not.be.ok;
-  });
-
-  it('shows an empty state when all panes are added', () => {
-    const fullLayout = STATS_PANE_CATALOG.map((pane, index) => ({
-      i: pane.id,
-      x: 0,
-      y: index * 4,
-      w: 6,
-      h: 4
-    }));
-    const { container } = renderGrid({ layout: fullLayout });
-
-    fireEvent.click(container.querySelector('.stats-add-pane-button'));
-    expect(container.querySelector('.stats-add-pane-empty').textContent)
-      .to.contain('All panes added');
-  });
-
-  it('removes a pane and resets the layout', () => {
+  it('removes a pane without mutating the source layout', () => {
     const onChangeLayout = Sinon.spy();
     const layout = [
       { i: 'flightsBySite', x: 0, y: 0, w: 6, h: 4 }
     ];
-    const { container, rerender } = renderGrid({ layout, onChangeLayout });
+    const { container } = renderGrid({ layout, onChangeLayout });
 
     fireEvent.click(container.querySelector('.stats-pane-remove'));
     expect(onChangeLayout.calledOnce).to.equal(true);
     expect(onChangeLayout.firstCall.args[0]).to.deep.equal([]);
-
-    rerender(
-      <StatsGrid
-        layout={layout}
-        onChangeLayout={onChangeLayout}
-        renderPaneContent={pane => <div>{pane.id}</div>}
-      />
-    );
-    fireEvent.click(container.querySelector('.stats-reset-layout-button'));
-    expect(onChangeLayout.secondCall.args[0]).to.deep.equal(createDefaultStatsLayout());
+    expect(layout).to.have.lengthOf(1);
   });
 
-  it('does not fire layout changes when resetting an already default layout', () => {
-    const onChangeLayout = Sinon.spy();
-    const { container } = renderGrid({ onChangeLayout });
+  it('does not render the grid toolbar inside the grid', () => {
+    const { container } = renderGrid();
 
-    fireEvent.click(container.querySelector('.stats-reset-layout-button'));
-    expect(onChangeLayout.called).to.equal(false);
+    expect(container.querySelector('.stats-add-pane-button')).to.not.be.ok;
+    expect(container.querySelector('.stats-reset-layout-button')).to.not.be.ok;
   });
 
   it('renders an empty message for an empty layout', () => {
@@ -138,17 +92,16 @@ describe('StatsGrid component', () => {
     window.innerWidth = originalInnerWidth;
   });
 
-  it('closes the Add pane dropdown on Escape and outside clicks', () => {
-    const { container } = renderGrid();
-    const button = container.querySelector('.stats-add-pane-button');
+  it('still renders all catalog panes when added to the layout', () => {
+    const layout = STATS_PANE_CATALOG.map((pane, index) => ({
+      i: pane.id,
+      x: 0,
+      y: index * 4,
+      w: 6,
+      h: 4
+    }));
+    const { container } = renderGrid({ layout });
 
-    fireEvent.click(button);
-    expect(container.querySelector('.stats-add-pane-dropdown')).to.be.ok;
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(container.querySelector('.stats-add-pane-dropdown')).to.not.be.ok;
-
-    fireEvent.click(button);
-    fireEvent.mouseDown(document.body);
-    expect(container.querySelector('.stats-add-pane-dropdown')).to.not.be.ok;
+    expect(container.querySelectorAll('.stats-pane')).to.have.lengthOf(STATS_PANE_CATALOG.length);
   });
 });

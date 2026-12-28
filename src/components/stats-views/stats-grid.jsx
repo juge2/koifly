@@ -1,79 +1,78 @@
 import React from 'react';
-import { arrayOf, func, number, shape, string } from 'prop-types';
-import { Responsive, WidthProvider } from 'react-grid-layout';
+import { arrayOf, func, number, object, shape, string } from 'prop-types';
+import ReactGridLayout from 'react-grid-layout';
 import StatsPane from './stats-pane';
 import {
   STATS_PANE_CATALOG,
-  createDefaultStatsLayout,
-  getAvailableStatsPanes,
   getStatsPane
 } from './stats-pane-catalog';
 import {
-  addStatsPane,
+  STATS_GRID_MARGIN,
   areStatsLayoutsEqual,
   buildMobileStatsLayout,
+  getStatsGridMetrics,
+  getStatsGridWidth,
   isStatsMobileViewport,
   removeStatsPane
 } from './stats-layout';
+import {
+  getStatsAggregationOptions,
+  resolveStatsAggregation
+} from '../../utils/stats-aggregation';
 
 require('./stats-grid.less');
 
-// eslint-disable-next-line new-cap
-const ResponsiveGridLayout = WidthProvider(Responsive);
-const GRID_BREAKPOINTS = { lg: 730 };
-const GRID_COLS = { lg: 12 };
+const GRID_ROW_HEIGHT = 70;
+
+
+function getViewportMetrics() {
+  const docWidth = typeof document !== 'undefined' && document.documentElement
+    ? document.documentElement.clientWidth
+    : 0;
+  const width = docWidth || (typeof window !== 'undefined' && window.innerWidth) || 1024;
+  let isLarge = width >= 1040;
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    isLarge = window.matchMedia('(min-width: 1040px)').matches;
+  }
+  return getStatsGridMetrics(width, isLarge);
+}
+
+
+function getUsedColumns(layout) {
+  return (layout || []).reduce((max, item) => (
+    Math.max(max, (Number(item.x) || 0) + (Number(item.w) || 0))
+  ), 0);
+}
 
 
 export default class StatsGrid extends React.Component {
   constructor(props) {
     super(props);
     this.state = {
-      addOpen: false,
-      isMobile: isStatsMobileViewport()
+      isMobile: isStatsMobileViewport(),
+      metrics: getViewportMetrics()
     };
-    this.addWrapperRef = React.createRef();
-    this.handleClickOutside = this.handleClickOutside.bind(this);
-    this.handleKeyDown = this.handleKeyDown.bind(this);
     this.handleWindowResize = this.handleWindowResize.bind(this);
     this.handleLayoutChange = this.handleLayoutChange.bind(this);
-    this.handleAddPane = this.handleAddPane.bind(this);
     this.handleRemovePane = this.handleRemovePane.bind(this);
-    this.handleResetLayout = this.handleResetLayout.bind(this);
-    this.toggleAddOpen = this.toggleAddOpen.bind(this);
-    this.closeAddMenu = this.closeAddMenu.bind(this);
   }
 
   componentDidMount() {
-    document.addEventListener('mousedown', this.handleClickOutside);
-    document.addEventListener('touchstart', this.handleClickOutside);
-    document.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('resize', this.handleWindowResize);
   }
 
   componentWillUnmount() {
-    document.removeEventListener('mousedown', this.handleClickOutside);
-    document.removeEventListener('touchstart', this.handleClickOutside);
-    document.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('resize', this.handleWindowResize);
   }
 
   handleWindowResize() {
     const isMobile = isStatsMobileViewport();
-    if (isMobile !== this.state.isMobile) {
-      this.setState({ isMobile, addOpen: false });
-    }
-  }
-
-  handleClickOutside(e) {
-    if (this.state.addOpen && this.addWrapperRef.current &&
-      !this.addWrapperRef.current.contains(e.target)) {
-      this.closeAddMenu();
-    }
-  }
-
-  handleKeyDown(e) {
-    if (e.key === 'Escape' && this.state.addOpen) {
-      this.closeAddMenu();
+    const metrics = getViewportMetrics();
+    const previous = this.state.metrics;
+    if (isMobile !== this.state.isMobile ||
+      metrics.defaultGridWidth !== previous.defaultGridWidth ||
+      metrics.maxCols !== previous.maxCols) {
+      this.setState({ isMobile, metrics });
     }
   }
 
@@ -95,79 +94,11 @@ export default class StatsGrid extends React.Component {
     }
   }
 
-  handleAddPane(paneId) {
-    const nextLayout = addStatsPane(this.props.layout, paneId, this.props.catalog);
-    this.closeAddMenu();
-    if (!areStatsLayoutsEqual(nextLayout, this.props.layout)) {
-      this.props.onChangeLayout(nextLayout);
-    }
-  }
-
   handleRemovePane(paneId) {
     const nextLayout = removeStatsPane(this.props.layout, paneId);
     if (!areStatsLayoutsEqual(nextLayout, this.props.layout)) {
       this.props.onChangeLayout(nextLayout);
     }
-  }
-
-  handleResetLayout() {
-    const nextLayout = createDefaultStatsLayout();
-    if (!areStatsLayoutsEqual(nextLayout, this.props.layout)) {
-      this.props.onChangeLayout(nextLayout);
-    }
-  }
-
-  toggleAddOpen(e) {
-    e.stopPropagation();
-    this.setState(prev => ({ addOpen: !prev.addOpen }));
-  }
-
-  closeAddMenu() {
-    this.setState({ addOpen: false });
-  }
-
-  renderToolbar() {
-    const availablePanes = getAvailableStatsPanes(this.props.layout, this.props.catalog);
-
-    return (
-      <div className='stats-grid-toolbar'>
-        <div className='stats-add-pane' ref={this.addWrapperRef}>
-          <button
-            type='button'
-            className='stats-add-pane-button'
-            aria-haspopup='true'
-            aria-expanded={this.state.addOpen}
-            onClick={this.toggleAddOpen}
-          >
-            Add pane
-            <span className='stats-add-pane-caret'>{this.state.addOpen ? '\u25b2' : '\u25bc'}</span>
-          </button>
-          {this.state.addOpen && (
-            <div className='stats-add-pane-dropdown' onClick={e => e.stopPropagation()}>
-              {availablePanes.length === 0 ? (
-                <div className='stats-add-pane-empty'>All panes added</div>
-              ) : availablePanes.map(pane => (
-                <button
-                  key={pane.id}
-                  type='button'
-                  className='stats-add-pane-option'
-                  onClick={() => this.handleAddPane(pane.id)}
-                >
-                  {pane.title}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <button
-          type='button'
-          className='stats-reset-layout-button'
-          onClick={this.handleResetLayout}
-        >
-          Reset layout
-        </button>
-      </div>
-    );
   }
 
   renderPane(item) {
@@ -179,18 +110,33 @@ export default class StatsGrid extends React.Component {
     const content = this.props.renderPaneContent
       ? this.props.renderPaneContent(pane, item)
       : <div className='stats-pane-placeholder'>{pane.title}</div>;
+    const aggregation = resolveStatsAggregation(
+      pane.metric,
+      pane.aggregation,
+      this.props.aggregations && this.props.aggregations[pane.id]
+    );
+    const aggregationOptions = pane.chartType === 'bubble'
+      ? []
+      : getStatsAggregationOptions(pane.metric);
+    const summary = this.props.renderPaneSummary
+      ? this.props.renderPaneSummary(pane, item)
+      : null;
 
     return (
       <div key={pane.id} className='stats-grid-item'>
         <StatsPane
           paneId={pane.id}
           title={pane.title}
+          aggregation={aggregation}
+          aggregationOptions={aggregationOptions}
+          onAggregationChange={this.props.onAggregationChange}
           onRemove={this.handleRemovePane}
           onResize={() => {
             if (this.props.onPaneResize) {
               this.props.onPaneResize(pane.id);
             }
           }}
+          summary={summary}
         >
           {content}
         </StatsPane>
@@ -213,7 +159,6 @@ export default class StatsGrid extends React.Component {
       const mobileLayout = buildMobileStatsLayout(layout);
       return (
         <div className='stats-grid stats-grid-mobile'>
-          {this.renderToolbar()}
           {layout.length === 0
             ? this.renderEmpty()
             : (
@@ -225,19 +170,24 @@ export default class StatsGrid extends React.Component {
       );
     }
 
+    const metrics = this.state.metrics;
+    const usedCols = getUsedColumns(layout);
+    const gridStyleWidth = getStatsGridWidth(usedCols, metrics);
+    const cols = Math.max(metrics.maxCols, usedCols);
+    const gridWidth = cols * metrics.columnWidth + (cols - 1) * STATS_GRID_MARGIN;
+
     return (
-      <div className='stats-grid'>
-        {this.renderToolbar()}
+      <div className='stats-grid' style={{ width: `${gridStyleWidth}px` }}>
         {layout.length === 0
           ? this.renderEmpty()
           : (
-            <ResponsiveGridLayout
+            <ReactGridLayout
               className='stats-grid-layout'
-              layouts={{ lg: layout }}
-              breakpoints={GRID_BREAKPOINTS}
-              cols={GRID_COLS}
-              rowHeight={70}
-              margin={[12, 12]}
+              layout={layout}
+              width={gridWidth}
+              cols={cols}
+              rowHeight={GRID_ROW_HEIGHT}
+              margin={[STATS_GRID_MARGIN, STATS_GRID_MARGIN]}
               compactType='vertical'
               draggableHandle='.stats-pane-drag-handle'
               draggableCancel='.stats-pane-remove'
@@ -245,7 +195,7 @@ export default class StatsGrid extends React.Component {
               onLayoutChange={this.handleLayoutChange}
             >
               {layout.map(item => this.renderPane(item))}
-            </ResponsiveGridLayout>
+            </ReactGridLayout>
           )}
       </div>
     );
@@ -254,6 +204,7 @@ export default class StatsGrid extends React.Component {
 
 
 StatsGrid.defaultProps = {
+  aggregations: {},
   catalog: STATS_PANE_CATALOG
 };
 
@@ -265,11 +216,14 @@ StatsGrid.propTypes = {
     w: number,
     h: number
   })).isRequired,
+  aggregations: object,
   catalog: arrayOf(shape({
     id: string.isRequired,
     title: string.isRequired
   })),
   onChangeLayout: func.isRequired,
+  onAggregationChange: func,
   onPaneResize: func,
-  renderPaneContent: func
+  renderPaneContent: func,
+  renderPaneSummary: func
 };

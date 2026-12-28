@@ -101,3 +101,15 @@ input[type=checkbox] {
     min-width: ~"clamp(@{content-width}, 75vw, 1200px)";
   }
 }
+
+// The stats card starts at the same default width as other pages, expands
+// when panes are resized wider than the default layout, and shrinks back.
+@media (min-width: @medium-viewport) {
+  .content:has(.stats-view) {
+    width: max-content;
+    min-width: ~"min(@{content-width}, calc(100% - 40px))";
+    max-width: calc(100% - 40px);
+    margin-left: auto;
+    margin-right: auto;
+  }
+}

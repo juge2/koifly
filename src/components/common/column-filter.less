@@ -1,0 +1,356 @@
+@import (reference) '../constants';
+@import (reference) '../general';
+
+.column-filter-wrapper {
+  display: inline-flex;
+  position: relative;
+  margin-left: 0;
+  vertical-align: middle;
+}
+
+.column-filter-icon {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.3;
+  color: @dark-base;
+  padding: 8px;
+  margin: -8px;
+  min-width: 36px;
+  min-height: 36px;
+
+  &:hover {
+    opacity: 0.7;
+  }
+
+  &.active {
+    opacity: 1;
+    color: @main-blue;
+  }
+}
+
+.column-filter-dropdown {
+  position: fixed;
+  top: 100%;
+  z-index: 100;
+  background: white;
+  border: 1px solid @dark-base;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  min-width: 160px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 8px 0;
+  margin-top: 4px;
+}
+
+.filter-close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: @dark-base;
+  opacity: 0.5;
+  border-radius: 4px;
+
+  &:hover {
+    opacity: 1;
+    background: rgba(0,0,0,0.05);
+  }
+}
+
+.filter-select {
+  font-size: @font-mini;
+}
+
+.filter-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0 8px 8px;
+  margin-bottom: 4px;
+  background: white;
+}
+
+.filter-text {
+  padding: 0 8px 4px;
+}
+
+.column-filter-dropdown .filter-search {
+  // Leave room for the close button in the top right of the dropdown.
+  padding-right: 40px;
+}
+
+.filter-bulk-actions {
+  padding: 0 8px 4px;
+}
+
+.column-filter-dropdown .filter-bulk-actions {
+  padding-right: 40px;
+}
+
+.filter-select-all {
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: @link-color;
+  cursor: pointer;
+  font-size: inherit;
+
+  &:hover:not(:disabled) {
+    color: @dark-blue;
+    text-decoration: underline;
+  }
+
+  &:disabled {
+    color: @dark-base;
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.column-filter-dropdown .filter-text {
+  padding-right: 40px;
+}
+
+.column-filter-inline .filter-search {
+  padding-right: 8px;
+}
+
+.column-filter-inline .filter-text {
+  padding: 0;
+}
+
+.filter-search-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid @light-base;
+  border-radius: 4px;
+  background: white;
+  color: @dark-base;
+  font-size: inherit;
+
+  &:focus {
+    outline: none;
+    border-color: @main-blue;
+    box-shadow: 0 0 0 1px @main-blue;
+  }
+}
+
+.filter-no-results {
+  padding: 8px 14px;
+  color: @dark-base;
+  opacity: 0.7;
+}
+
+.filter-option {
+  padding: 8px 14px;
+  cursor: pointer;
+  font-size: 1em;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+
+  input[type='checkbox'] {
+    margin: 0;
+    cursor: pointer;
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+  }
+
+  &:hover {
+    background: lighten(@main-blue, 47%);
+    color: @main-blue;
+  }
+
+  &.active {
+    background: lighten(@main-blue, 42%);
+    color: @main-blue;
+    font-weight: bold;
+  }
+}
+
+.filter-range {
+  padding: 10px 12px;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.filter-date-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.filter-date-shortcut {
+  padding: 3px 6px;
+  border: 1px solid @light-base;
+  border-radius: 999px;
+  background-color: @soft-white;
+  color: @link-color;
+  cursor: pointer;
+  font-size: 0.9em;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: @main-blue;
+    color: @dark-blue;
+  }
+
+  &.active {
+    border-color: @main-blue;
+    background-color: lighten(@main-blue, 42%);
+    color: @dark-blue;
+    font-weight: bold;
+  }
+}
+
+.filter-range-slider {
+  position: relative;
+  height: 20px;
+  cursor: pointer;
+  background: linear-gradient(to right,
+    #ddd 0%,
+    #ddd var(--low),
+    @main-blue var(--low),
+    @main-blue var(--high),
+    #ddd var(--high),
+    #ddd 100%);
+  border-radius: 4px;
+
+  input[type='range'] {
+    -webkit-appearance: none;
+    appearance: none;
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 100%;
+    height: 20px;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    transform: translateY(-50%);
+    pointer-events: none;
+
+    &::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      pointer-events: auto;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: @main-blue;
+      border: 2px solid white;
+      box-shadow: 0 0 2px rgba(0,0,0,0.4);
+      cursor: grab;
+
+      &:active {
+        cursor: grabbing;
+      }
+    }
+
+    &::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: @main-blue;
+      border: 2px solid white;
+      box-shadow: 0 0 2px rgba(0,0,0,0.4);
+      cursor: grab;
+      pointer-events: auto;
+
+      &:active {
+        cursor: grabbing;
+      }
+    }
+  }
+
+  .filter-range-slider--from {
+    z-index: 2;
+  }
+
+  .filter-range-slider--to {
+    z-index: 3;
+  }
+}
+
+.filter-range-values {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: @dark-base;
+}
+
+.filter-range-field {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.filter-range-field-label {
+  font-size: 0.8em;
+  opacity: 0.7;
+}
+
+.filter-range-field-input {
+  width: 90px;
+  padding: 4px 6px;
+  border: 1px solid @dark-base;
+  border-radius: 3px;
+  font-size: 0.9em;
+  text-align: center;
+  color: @dark-base;
+  background: white;
+
+  &:hover {
+    border-color: @main-blue;
+  }
+
+  &:focus {
+    outline: none;
+    border-color: @main-blue;
+    box-shadow: 0 0 0 1px @main-blue;
+  }
+}
+
+.filter-range-field-input--date {
+  width: 150px;
+}
+
+.filter-range-sep {
+  opacity: 0.7;
+}
+
+.filter-range-all {
+  align-self: center;
+  padding: 2px 12px;
+  border: 1px solid @dark-base;
+  border-radius: 3px;
+  background: #f5f5f5;
+  cursor: pointer;
+  color: @dark-base;
+  font-size: 0.85em;
+
+  &:hover {
+    background: darken(#f5f5f5, 10%);
+    color: @main-blue;
+  }
+}

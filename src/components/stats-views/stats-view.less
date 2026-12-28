@@ -1,14 +1,5 @@
 @import (reference) '../constants';
 
-.stats-view__description {
-  padding-top: 1em;
-  font-style: italic;
-}
-
-.stats-view__unzoom {
-  margin-top: 8px;
-}
-
 .stats-view__flights-table {
   td {
     padding: 0 1em;
@@ -23,4 +14,7 @@
   @media (min-width: @medium-viewport) {
     background-color: @soft-white;
   }
+}
+
+@media (max-width: (@medium-viewport - 1)) {
 }

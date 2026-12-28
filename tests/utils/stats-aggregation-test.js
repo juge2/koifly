@@ -7,8 +7,12 @@ import {
   aggregateFlightsStats,
   createStatsAccumulator,
   getAggregatedValue,
+  getApplicableStatsAggregations,
   getBucketKey,
   getGliderSeriesId,
+  getStatsAggregationLabel,
+  getStatsAggregationOptions,
+  resolveStatsAggregation,
   getSeriesStats,
   getSiteSeriesId
 } from '../../src/utils/stats-aggregation';
@@ -159,6 +163,24 @@ describe('stats aggregation', () => {
     expect(getSeriesStats(buckets.year['2026'], 'none').flightCount.sum).to.equal(2);
     expect(getSeriesStats(buckets.year['2026'], 'site', 'missing')).to.equal(null);
     expect(getSeriesStats(null, 'site', '10')).to.equal(null);
+  });
+
+  it('exposes applicable aggregations and labels per metric', () => {
+    expect(getApplicableStatsAggregations('flightCount')).to.deep.equal([ 'sum' ]);
+    expect(getApplicableStatsAggregations('airtime'))
+      .to.deep.equal(['sum', 'avg', 'max', 'min']);
+    expect(getApplicableStatsAggregations('maxAltitude'))
+      .to.deep.equal(['avg', 'max', 'min']);
+    expect(getStatsAggregationLabel('sum')).to.equal('Total');
+    expect(getStatsAggregationLabel('avg')).to.equal('Average');
+    expect(getStatsAggregationOptions('maxAltitude')).to.deep.equal([
+      { value: 'avg', label: 'Average' },
+      { value: 'max', label: 'Max' },
+      { value: 'min', label: 'Min' }
+    ]);
+    expect(resolveStatsAggregation('maxAltitude', 'max', 'sum')).to.equal('max');
+    expect(resolveStatsAggregation('airtime', 'sum', 'avg')).to.equal('avg');
+    expect(resolveStatsAggregation('flightCount', 'sum', 'avg')).to.equal('sum');
   });
 
   it('returns zero/null aggregate values for empty cells', () => {

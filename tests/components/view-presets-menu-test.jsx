@@ -79,6 +79,27 @@ describe('ViewPresetsMenu component', () => {
     expect(onSave.secondCall.calledWithExactly('')).to.equal(true);
   });
 
+  it('aligns the dropdown away from the nearest viewport edge', () => {
+    const { container } = renderMenu();
+    const wrapper = container.querySelector('.view-presets');
+    const button = container.querySelector('.view-presets-button');
+
+    wrapper.getBoundingClientRect = () => ({
+      left: 20, right: 100, top: 0, bottom: 30, width: 80, height: 30
+    });
+    fireEvent.click(button);
+    expect(container.querySelector('.view-presets-dropdown').classList.contains('x-align-left'))
+      .to.equal(true);
+
+    fireEvent.click(button);
+    wrapper.getBoundingClientRect = () => ({
+      left: 900, right: 980, top: 0, bottom: 30, width: 80, height: 30
+    });
+    fireEvent.click(button);
+    expect(container.querySelector('.view-presets-dropdown').classList.contains('x-align-right'))
+      .to.equal(true);
+  });
+
   it('closes on Escape and outside clicks', () => {
     const { container } = renderMenu();
     const button = container.querySelector('.view-presets-button');

@@ -25,7 +25,8 @@ export default class BubbleChart extends React.Component {
   componentDidUpdate(prevProps) {
     if (prevProps.chartData !== this.props.chartData ||
       prevProps.categories !== this.props.categories ||
-      prevProps.altitudeUnit !== this.props.altitudeUnit
+      prevProps.altitudeUnit !== this.props.altitudeUnit ||
+      prevProps.overlaySeries !== this.props.overlaySeries
     ) {
       this.updateChart();
     }
@@ -60,18 +61,62 @@ export default class BubbleChart extends React.Component {
     const categories = this.props.categories || [];
     const chartData = this.props.chartData || [];
     const altitudeUnit = this.props.altitudeUnit;
+    const formatValueSetting = this.props.formatValue;
+    const formatAxisValueSetting = this.props.formatAxisValue;
+    const formatOverlayValue = formatValueSetting || (value => value);
+    const formatOverlayAxisValue = formatAxisValueSetting || (value => value);
     const points = ((chartData[0] && chartData[0].data) || [])
       .filter(point => Number(point.z) > 0 && Array.isArray(point.flightIds) && point.flightIds.length);
     const maxFlights = points.reduce((max, point) => Math.max(max, Number(point.z) || 0), 0);
+    const overlaySeries = (this.props.overlaySeries || []).map(line => ({
+      id: `overlay-${line.aggregation}`,
+      name: line.label,
+      type: 'line',
+      yAxisIndex: 1,
+      data: line.data,
+      color: line.color,
+      lineStyle: { width: 2, color: line.color },
+      itemStyle: { color: line.color },
+      symbol: 'circle',
+      symbolSize: 6,
+      connectNulls: false,
+      z: 5
+    }));
+    const leftYAxis = {
+      type: 'value',
+      min: 0,
+      splitLine: { lineStyle: { color: '#eee' } }
+    };
+    const yAxis = overlaySeries.length
+      ? [
+        leftYAxis,
+        {
+          type: 'value',
+          position: 'right',
+          scale: true,
+          axisLabel: {
+            color: '#666',
+            formatter: function(value) {
+              return formatOverlayAxisValue(value);
+            }
+          },
+          splitLine: { show: false }
+        }
+      ]
+      : leftYAxis;
 
     return {
       animation: false,
-      grid: { left: 48, right: 16, top: 20, bottom: 30 },
+      grid: { left: 48, right: overlaySeries.length ? 48 : 16, top: 20, bottom: 30 },
       tooltip: {
         ...getStatsTooltipOptions(this),
         trigger: 'item',
         formatter: function(params) {
-          const point = params.data;
+          if (params && params.seriesType === 'line') {
+            const formatted = formatOverlayValue(params.value);
+            return `<b>${params.name}</b><br/>${params.seriesName}: <b>${formatted}</b>`;
+          }
+          const point = params && params.data;
           if (!point) {
             return '';
           }
@@ -92,13 +137,10 @@ export default class BubbleChart extends React.Component {
         axisLine: { lineStyle: { color: '#999' } },
         axisLabel: { color: '#666' }
       },
-      yAxis: {
-        type: 'value',
-        min: 0,
-        splitLine: { lineStyle: { color: '#eee' } }
-      },
+      yAxis,
       series: [ {
         type: 'scatter',
+        yAxisIndex: 0,
         cursor: 'pointer',
         itemStyle: { opacity: 0.4 },
         data: points.map(point => ({
@@ -120,7 +162,7 @@ export default class BubbleChart extends React.Component {
           }
           return Math.max(5, Math.min(30, 5 + Math.sqrt(flights / maxFlights) * 25));
         }
-      } ]
+      } ].concat(overlaySeries)
     };
   }
 
@@ -159,6 +201,13 @@ BubbleChart.propTypes = {
       flightIds: arrayOf(oneOfType([string, number]))
     })).isRequired
   })).isRequired,
+  formatValue: func,
+  formatAxisValue: func,
   id: string, // pass it if there is several charts of the same type on the page.
-  onClick: func.isRequired
+  onClick: func.isRequired,
+  overlaySeries: arrayOf(shape({
+    aggregation: string.isRequired,
+    label: string.isRequired,
+    color: string
+  }))
 };

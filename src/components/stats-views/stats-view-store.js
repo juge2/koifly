@@ -3,11 +3,7 @@ import pubSub from '../../utils/pubsub';
 class StatsViewStore {
   constructor() {
     this._state = {
-      selectedFlightIds: [],
-      selectedSiteId: null,
-      selectedYear: null,
-      selectedMonth: null,
-      selectedPilotId: null
+      selectedFlightIds: []
     };
 
     this._events = {
@@ -21,22 +17,6 @@ class StatsViewStore {
 
   get selectedFlightIds() {
     return this._state.selectedFlightIds;
-  }
-
-  get selectedSiteId() {
-    return this._state.selectedSiteId;
-  }
-
-  get selectedYear() {
-    return this._state.selectedYear;
-  }
-
-  get selectedMonth() {
-    return this._state.selectedMonth;
-  }
-
-  get selectedPilotId() {
-    return this._state.selectedPilotId;
   }
 
   updateState(newValues) {

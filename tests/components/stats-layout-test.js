@@ -7,9 +7,12 @@ import {
   getStatsPane
 } from '../../src/components/stats-views/stats-pane-catalog';
 import {
+  STATS_GRID_MARGIN,
   addStatsPane,
   areStatsLayoutsEqual,
   buildMobileStatsLayout,
+  getStatsGridMetrics,
+  getStatsGridWidth,
   normalizeStatsLayout,
   removeStatsPane
 } from '../../src/components/stats-views/stats-layout';
@@ -47,7 +50,7 @@ describe('stats pane catalog and layout', () => {
     ]);
 
     expect(normalized).to.deep.equal([
-      { i: 'xcDistanceByTime', x: 0, y: 0, w: 12, h: 24 },
+      { i: 'xcDistanceByTime', x: 0, y: 0, w: 48, h: 24 },
       { i: 'flightsByGlider', x: 0, y: 0, w: 3, h: 2 }
     ]);
   });
@@ -96,6 +99,32 @@ describe('stats pane catalog and layout', () => {
       { i: 'c', x: 0, y: 4, w: 1, h: 4 },
       { i: 'b', x: 0, y: 8, w: 1, h: 5 }
     ]);
+  });
+
+  it('computes default-width columns that can extend up to the viewport width', () => {
+    const desktop = getStatsGridMetrics(1920, true);
+    expect(desktop.defaultContentWidth).to.equal(1000);
+    expect(desktop.defaultGridWidth).to.equal(976);
+    expect(desktop.maxContentWidth).to.equal(1880);
+    expect(desktop.maxGridWidth).to.equal(1856);
+    expect(desktop.columnWidth).to.be.closeTo((976 - 11 * 12) / 12, 0.0001);
+    expect(desktop.maxCols).to.be.above(12);
+
+    const defaultWidth = getStatsGridWidth(12, desktop);
+    expect(defaultWidth).to.equal(976);
+
+    const extended = getStatsGridWidth(16, desktop);
+    expect(extended).to.be.above(defaultWidth);
+    expect(extended).to.be.at.most(desktop.maxGridWidth);
+    expect(getStatsGridWidth(4, desktop)).to.equal(defaultWidth);
+    expect(getStatsGridWidth(100, desktop)).to.be.at.most(desktop.maxGridWidth);
+
+    const medium = getStatsGridMetrics(800, false);
+    expect(medium.defaultContentWidth).to.equal(760);
+    expect(medium.defaultGridWidth).to.equal(736);
+    expect(medium.maxCols).to.equal(12);
+    expect(getStatsGridWidth(16, medium)).to.equal(736);
+    expect(STATS_GRID_MARGIN).to.equal(12);
   });
 
   it('compares layouts regardless of item order', () => {

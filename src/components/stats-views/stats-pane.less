@@ -46,6 +46,30 @@
     white-space: nowrap;
   }
 
+  .stats-pane-header-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .stats-pane-aggregation {
+    max-width: 96px;
+    padding: 2px 4px;
+    border: 1px solid @mild-base;
+    border-radius: 3px;
+    background: @soft-white;
+    color: @dark-base;
+    font-size: 0.9em;
+    cursor: pointer;
+
+    &:hover,
+    &:focus {
+      border-color: @main-blue;
+      outline: none;
+    }
+  }
+
   .stats-pane-remove {
     flex-shrink: 0;
     width: 22px;
@@ -75,5 +99,64 @@
     padding: 12px;
     color: @dark-base;
     opacity: 0.7;
+  }
+
+  .stats-pane-summary {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    flex-shrink: 0;
+    padding: 5px 8px;
+    border-top: 1px solid @light-base;
+    background-color: @light-blue;
+    font-size: 0.9em;
+  }
+
+  .stats-pane-summary-item {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .stats-pane-summary-button {
+    padding: 1px 5px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    font-size: inherit;
+
+    &:hover {
+      border-color: @grey-blue;
+      background-color: rgba(0, 0, 0, 0.04);
+    }
+
+    &:focus {
+      outline: none;
+    }
+
+    &:focus-visible {
+      outline: 1px solid @main-blue;
+      outline-offset: 1px;
+    }
+
+    &.x-active {
+      border-color: @main-blue;
+      background-color: lighten(@main-blue, 42%);
+    }
+  }
+
+  .stats-pane-summary-label {
+    color: @dark-base;
+    opacity: 0.7;
+  }
+
+  .stats-pane-summary-value {
+    color: @dark-blue;
+    font-weight: bold;
   }
 }

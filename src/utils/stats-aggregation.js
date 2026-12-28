@@ -15,6 +15,30 @@ export const STATS_METRICS = [
 
 export const STATS_BUCKET_TYPES = ['year', 'month', 'day', 'hour', 'weekday'];
 
+export const STATS_AGGREGATION_LABELS = {
+  sum: 'Total',
+  avg: 'Average',
+  max: 'Max',
+  min: 'Min'
+};
+
+// Aggregations that make sense for each metric. For example, totalling
+// altitudes is not meaningful, while averaging/counting durations is.
+export const APPLICABLE_STATS_AGGREGATIONS = {
+  flightCount: [ 'sum' ],
+  airtime: ['sum', 'avg', 'max', 'min'],
+  maxAltitude: ['avg', 'max', 'min'],
+  altitudeAboveLaunch: ['avg', 'max', 'min'],
+  altitudeGain: ['sum', 'avg', 'max', 'min'],
+  xcDistance: ['sum', 'avg', 'max', 'min'],
+  thermalGainAvg: ['avg', 'max', 'min'],
+  thermalGainMax: ['avg', 'max', 'min'],
+  towClimb: ['avg', 'max', 'min'],
+  towTime: ['sum', 'avg', 'max', 'min'],
+  circleCount: ['sum', 'avg', 'max', 'min'],
+  thermalEventCount: ['sum', 'avg', 'max', 'min']
+};
+
 export const NO_SITE_SERIES_ID = 'no-site';
 export const NO_GLIDER_SERIES_ID = 'no-glider';
 
@@ -33,6 +57,44 @@ export function getGliderSeriesId(gliderId) {
     return NO_GLIDER_SERIES_ID;
   }
   return String(gliderId);
+}
+
+
+export function getApplicableStatsAggregations(metric) {
+  return (APPLICABLE_STATS_AGGREGATIONS[metric] || ['sum', 'avg', 'max', 'min']).slice();
+}
+
+
+export function getStatsAggregationLabel(aggregation) {
+  return STATS_AGGREGATION_LABELS[aggregation] || aggregation;
+}
+
+
+export function getStatsAggregationOptions(metric) {
+  return getApplicableStatsAggregations(metric).map(aggregation => ({
+    value: aggregation,
+    label: getStatsAggregationLabel(aggregation)
+  }));
+}
+
+
+/**
+ * Chooses the pane aggregation, preferring an applicable override and then
+ * the catalog default.
+ * @param {string} metric
+ * @param {string} defaultAggregation
+ * @param {string} [override]
+ * @returns {string}
+ */
+export function resolveStatsAggregation(metric, defaultAggregation, override) {
+  const options = getApplicableStatsAggregations(metric);
+  if (override && options.indexOf(override) !== -1) {
+    return override;
+  }
+  if (defaultAggregation && options.indexOf(defaultAggregation) !== -1) {
+    return defaultAggregation;
+  }
+  return options[0];
 }
 
 

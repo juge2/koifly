@@ -18,6 +18,7 @@ export default class HistogramChart extends React.Component {
     this.handleChartClick = this.handleChartClick.bind(this);
     this.handleChartMouseOver = this.handleChartMouseOver.bind(this);
     this.handleChartGlobalOut = this.handleChartGlobalOut.bind(this);
+    this.handleZrClick = this.handleZrClick.bind(this);
   }
 
   componentDidMount() {
@@ -28,6 +29,9 @@ export default class HistogramChart extends React.Component {
     this.chart.on('click', this.handleChartClick);
     this.chart.on('mouseover', this.handleChartMouseOver);
     this.chart.on('globalout', this.handleChartGlobalOut);
+    if (this.chart.getZr()) {
+      this.chart.getZr().on('click', this.handleZrClick);
+    }
     this.updateChart();
   }
 
@@ -35,7 +39,8 @@ export default class HistogramChart extends React.Component {
     if (prevProps.chartData !== this.props.chartData ||
       prevProps.categories !== this.props.categories ||
       prevProps.isAirtime !== this.props.isAirtime ||
-      prevProps.canSelect !== this.props.canSelect
+      prevProps.canSelect !== this.props.canSelect ||
+      prevProps.overlaySeries !== this.props.overlaySeries
     ) {
       this.updateChart();
     }
@@ -50,6 +55,9 @@ export default class HistogramChart extends React.Component {
       this.chart.off('click', this.handleChartClick);
       this.chart.off('mouseover', this.handleChartMouseOver);
       this.chart.off('globalout', this.handleChartGlobalOut);
+      if (this.chart.getZr()) {
+        this.chart.getZr().off('click', this.handleZrClick);
+      }
       this.chart.dispose();
       this.chart = null;
     }
@@ -60,7 +68,45 @@ export default class HistogramChart extends React.Component {
       return;
     }
     const category = this.categories[params.dataIndex];
-    this.props.onClick(category !== undefined ? category : params.name);
+    const value = category !== undefined ? category : params.name;
+    if (this.props.onItemClick && params.componentType === 'series') {
+      // Overlay line series are toggled from the summary buttons, not chart
+      // item clicks.
+      if (typeof params.seriesId === 'string' && params.seriesId.indexOf('overlay-') === 0) {
+        return;
+      }
+      this.props.onItemClick(params, value);
+      return;
+    }
+    this.props.onClick(value);
+  }
+
+  handleZrClick(e) {
+    if (!this.props.canSelect || !this.props.onBackgroundClick || !this.chart) {
+      return;
+    }
+    // Only clicks on the plot background (the axis column highlight) reach
+    // here; clicks on bars, labels or other chart elements have a target.
+    if (!e || e.target) {
+      return;
+    }
+    const zrX = typeof e.zrX === 'number' ? e.zrX : e.offsetX;
+    const zrY = typeof e.zrY === 'number' ? e.zrY : e.offsetY;
+    if (typeof zrX !== 'number' || typeof zrY !== 'number') {
+      return;
+    }
+    if (!this.chart.containPixel({ gridIndex: 0 }, [zrX, zrY])) {
+      return;
+    }
+    const point = this.chart.convertFromPixel({ gridIndex: 0 }, [zrX, zrY]);
+    if (!point || point.length === 0) {
+      return;
+    }
+    const index = Math.round(Number(point[0]));
+    if (!isFinite(index) || index < 0 || index >= this.categories.length) {
+      return;
+    }
+    this.props.onBackgroundClick(this.categories[index], index);
   }
 
   handleChartMouseOver(params) {
@@ -149,10 +195,52 @@ export default class HistogramChart extends React.Component {
         sum + (Number((series.data || [])[index]) || 0)
       ), 0)
     ));
+    const overlaySeries = (this.props.overlaySeries || []).map(line => ({
+      id: `overlay-${line.aggregation}`,
+      name: line.label,
+      type: 'line',
+      yAxisIndex: 1,
+      data: line.data,
+      color: line.color,
+      lineStyle: { width: 2, color: line.color },
+      itemStyle: { color: line.color },
+      symbol: 'circle',
+      symbolSize: 6,
+      connectNulls: false,
+      z: 5,
+      cursor: 'default'
+    }));
+    const leftYAxis = {
+      type: 'value',
+      min: 0,
+      axisLabel: {
+        formatter: function(value) {
+          return formatAxisValue(value);
+        }
+      },
+      splitLine: { lineStyle: { color: '#eee' } }
+    };
+    const yAxis = overlaySeries.length
+      ? [
+        leftYAxis,
+        {
+          type: 'value',
+          position: 'right',
+          scale: true,
+          axisLabel: {
+            color: '#666',
+            formatter: function(value) {
+              return formatAxisValue(value);
+            }
+          },
+          splitLine: { show: false }
+        }
+      ]
+      : leftYAxis;
 
     return {
       animation: false,
-      grid: { left: 48, right: 16, top: 20, bottom: 30 },
+      grid: { left: 48, right: overlaySeries.length ? 48 : 16, top: 20, bottom: 30 },
       tooltip: {
         ...getStatsTooltipOptions(this),
         trigger: 'axis',
@@ -165,8 +253,10 @@ export default class HistogramChart extends React.Component {
           const dataIndex = items[0].dataIndex;
           const category = items[0].name;
           const total = totals[dataIndex] || 0;
-          const positiveItems = items.filter(item => Number(item.value) > 0);
-          if (!positiveItems.length) {
+          const barItems = items.filter(item => item.seriesType !== 'line');
+          const lineItems = items.filter(item => item.seriesType === 'line');
+          const positiveItems = barItems.filter(item => Number(item.value) > 0);
+          if (!positiveItems.length && !lineItems.length) {
             return '';
           }
           // ECharts lists series in stacking order (bottom first). Reverse it
@@ -179,9 +269,27 @@ export default class HistogramChart extends React.Component {
             const isHovered = Boolean(item.seriesId && item.seriesId === this.hoveredSeriesId);
             return isSelected || isHovered ? `<strong>${row}</strong>` : row;
           }).join('<br/>');
-          const totalValue = formatValue(total);
+          const overlayRows = lineItems
+            .filter(item => item.value !== null && item.value !== undefined && !isNaN(item.value))
+            .map(item => {
+              const value = formatValue(item.value);
+              const row = `${item.seriesName}: <b>${value}</b>`;
+              const isHovered = Boolean(item.seriesId && item.seriesId === this.hoveredSeriesId);
+              return isHovered ? `<strong>${row}</strong>` : row;
+            })
+            .join('<br/>');
+          const parts = [ `<b>${category}</b>` ];
+          if (barItems.length) {
+            parts.push(`Total: <b>${formatValue(total)}</b>`);
+          }
+          if (rows) {
+            parts.push(rows);
+          }
+          if (overlayRows) {
+            parts.push(overlayRows);
+          }
           this.scheduleTooltipScroll();
-          return `<b>${category}</b><br/>Total: <b>${totalValue}</b><br/>${rows}`;
+          return parts.join('<br/>');
         }
       },
       xAxis: {
@@ -191,21 +299,13 @@ export default class HistogramChart extends React.Component {
         axisLine: { lineStyle: { color: '#999' } },
         axisLabel: { color: '#666' }
       },
-      yAxis: {
-        type: 'value',
-        min: 0,
-        axisLabel: {
-          formatter: function(value) {
-            return formatAxisValue(value);
-          }
-        },
-        splitLine: { lineStyle: { color: '#eee' } }
-      },
+      yAxis,
       series: chartData.map(series => ({
         id: `site-${series.id}`,
         name: series.name,
         type: 'bar',
         stack: 'total',
+        yAxisIndex: 0,
         cursor: this.props.canSelect ? 'pointer' : 'default',
         itemStyle: {
           color: series.color,
@@ -230,7 +330,7 @@ export default class HistogramChart extends React.Component {
             opacity: series.selected ? 1 : undefined
           }
         }))
-      }))
+      })).concat(overlaySeries)
     };
   }
 
@@ -253,7 +353,8 @@ export default class HistogramChart extends React.Component {
 HistogramChart.defaultProps = {
   canSelect: true,
   id: 'histogramChart',
-  isAirtime: false
+  isAirtime: false,
+  onClick: () => {}
 };
 
 HistogramChart.propTypes = {
@@ -268,5 +369,12 @@ HistogramChart.propTypes = {
   formatAxisValue: func,
   id: string, // pass it if there is several charts of the same type on the page.
   isAirtime: bool,
-  onClick: func.isRequired
+  onBackgroundClick: func,
+  onClick: func,
+  onItemClick: func,
+  overlaySeries: arrayOf(shape({
+    aggregation: string.isRequired,
+    label: string.isRequired,
+    color: string
+  }))
 };

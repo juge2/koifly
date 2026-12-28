@@ -7,7 +7,7 @@ require('./view-presets-menu.less');
 export default class ViewPresetsMenu extends React.Component {
   constructor() {
     super();
-    this.state = { open: false, name: '' };
+    this.state = { open: false, name: '', align: 'right', dropdownMaxWidth: 360 };
     this.wrapperRef = React.createRef();
     this.handleClickOutside = this.handleClickOutside.bind(this);
     this.handleKeyDown = this.handleKeyDown.bind(this);
@@ -72,9 +72,47 @@ export default class ViewPresetsMenu extends React.Component {
     this.close();
   }
 
+  getDropdownPlacement() {
+    if (!this.wrapperRef.current || typeof window === 'undefined') {
+      return { align: 'right', maxWidth: 360 };
+    }
+    const viewportWidth = window.innerWidth ||
+      (document.documentElement && document.documentElement.clientWidth) || 1024;
+    const rect = this.wrapperRef.current.getBoundingClientRect();
+    const margin = 8;
+    const minWidth = Math.min(250, viewportWidth - margin * 2);
+    const maxWidthLimit = Math.min(360, viewportWidth - margin * 2);
+    const spaceLeft = rect.left - margin;
+    const spaceRight = viewportWidth - rect.right - margin;
+    let align = 'right';
+    if (spaceLeft < minWidth && spaceRight > spaceLeft) {
+      align = 'left';
+    } else if (spaceRight < minWidth && spaceLeft > spaceRight) {
+      align = 'right';
+    }
+    const available = align === 'left'
+      ? viewportWidth - rect.left - margin
+      : rect.right - margin;
+    return {
+      align,
+      maxWidth: Math.max(120, Math.min(maxWidthLimit, available))
+    };
+  }
+
   toggleOpen(e) {
     e.stopPropagation();
-    this.setState(prev => ({ open: !prev.open, name: '' }));
+    this.setState(prev => {
+      if (prev.open) {
+        return { open: false, name: '' };
+      }
+      const placement = this.getDropdownPlacement();
+      return {
+        open: true,
+        name: '',
+        align: placement.align,
+        dropdownMaxWidth: placement.maxWidth
+      };
+    });
   }
 
   close() {
@@ -97,7 +135,14 @@ export default class ViewPresetsMenu extends React.Component {
           <span className='view-presets-caret'>{this.state.open ? '\u25b2' : '\u25bc'}</span>
         </button>
         {this.state.open && (
-          <div className='view-presets-dropdown' onClick={e => e.stopPropagation()}>
+          <div
+            className={'view-presets-dropdown x-align-' + this.state.align}
+            style={{
+              minWidth: Math.min(250, this.state.dropdownMaxWidth),
+              maxWidth: this.state.dropdownMaxWidth
+            }}
+            onClick={e => e.stopPropagation()}
+          >
             {presets.length === 0 ? (
               <div className='view-presets-empty'>No saved views</div>
             ) : presets.map(preset => {

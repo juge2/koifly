@@ -1,17 +1,21 @@
 import Altitude from '../../utils/altitude';
 import chartService from '../../services/chart-service';
+import { isDateShortcutValue } from '../../utils/date-filter-shortcuts';
 import Distance from '../../utils/distance';
 import Util from '../../utils/util';
 import {
   aggregateFlightsStats,
+  getApplicableStatsAggregations,
   getAggregatedValue,
   getBucketKey,
-  getSeriesStats
+  getSeriesStats,
+  getStatsAggregationLabel
 } from '../../utils/stats-aggregation';
 import {
   dateToNum,
   filterStatsFlights,
   getMonthsInDateRange,
+  getSelectFilterValues,
   resolveStatsDateFilter
 } from '../../utils/stats-filters';
 
@@ -28,20 +32,46 @@ function pad2(value) {
   return value < 10 ? `0${value}` : String(value);
 }
 
-function getMonthNumber(selectedMonth) {
-  if (!selectedMonth) {
-    return null;
-  }
-  const index = Util.shortMonthNames.indexOf(selectedMonth);
-  return index >= 0 ? index + 1 : null;
-}
-
 function readValue(stats, metric, aggregation) {
   const value = getAggregatedValue(stats, metric, aggregation);
   if (value === null || value === undefined || isNaN(value)) {
     return 0;
   }
   return value;
+}
+
+function getMonthDateRange(year, month) {
+  const lastDay = Util.getDaysInMonth(year, month);
+  return {
+    from: year * 10000 + month * 100 + 1,
+    to: year * 10000 + month * 100 + lastDay
+  };
+}
+
+function getYearDateRange(year) {
+  return {
+    from: year * 10000 + 101,
+    to: year * 10000 + 1231
+  };
+}
+
+function buildCategoryRanges(categoryInfo) {
+  const ranges = {};
+  if (!categoryInfo.ranges) {
+    return ranges;
+  }
+  categoryInfo.categories.forEach((category, index) => {
+    if (categoryInfo.ranges[index]) {
+      ranges[category] = categoryInfo.ranges[index];
+    }
+  });
+  return ranges;
+}
+
+
+function formatOneDecimal(value) {
+  const rounded = Math.round(Number(value) * 10) / 10;
+  return String(Object.is(rounded, -0) ? 0 : rounded);
 }
 
 
@@ -67,19 +97,12 @@ export function formatStatsValue(metric, value) {
     case 'altitudeGain':
     case 'thermalGainAvg':
     case 'thermalGainMax':
-    case 'towClimb': {
-      const formatted = Altitude.formatAltitudeShort(number);
-      if (formatted && formatted !== '–') {
-        return formatted;
-      }
-      return `${Math.round(number)} ${Altitude.getUserAltitudeUnitShort()}`;
-    }
-    case 'xcDistance': {
-      const formatted = Distance.formatDistance(number);
-      return formatted || `${number} ${Distance.getUserDistanceUnitShort()}`;
-    }
+    case 'towClimb':
+      return `${formatOneDecimal(number)} ${Altitude.getUserAltitudeUnitShort()}`;
+    case 'xcDistance':
+      return `${formatOneDecimal(number)} ${Distance.getUserDistanceUnitShort()}`;
     default:
-      return String(Math.round(number));
+      return formatOneDecimal(number);
   }
 }
 
@@ -92,19 +115,12 @@ export function formatStatsValue(metric, value) {
  */
 export function formatStatsAxisValue(metric, value) {
   const number = Number(value) || 0;
-  if (metric === 'airtime' || metric === 'towTime') {
-    return Math.round(number / 60);
-  }
-  return Math.round(number);
+  const axisValue = metric === 'airtime' || metric === 'towTime' ? number / 60 : number;
+  const rounded = Math.round(axisValue * 10) / 10;
+  return Object.is(rounded, -0) ? 0 : rounded;
 }
 
 
-/**
- * Filters normalized stats flights and re-aggregates them for a scope.
- * @param {object} data - result of chartService.getStatsData()
- * @param {object} scope - { siteSeriesId, year, month }
- * @returns {object}
- */
 export function aggregateScopedFlights(data, flights) {
   const aggregation = aggregateFlightsStats(flights);
   const years = [];
@@ -128,6 +144,12 @@ export function aggregateScopedFlights(data, flights) {
 }
 
 
+/**
+ * Filters normalized stats flights and re-aggregates them for a scope.
+ * @param {object} data - result of chartService.getStatsData()
+ * @param {object} scope - { siteSeriesId, year, month }
+ * @returns {object}
+ */
 export function buildScopedStatsData(data, scope = {}) {
   if (!data) {
     return null;
@@ -156,10 +178,9 @@ export function buildScopedStatsData(data, scope = {}) {
 
 
 /**
- * Builds the shared data scopes used by all panes for a render.
- * Global filter bar values are applied first, then time/site drill-down.
+ * Builds the shared filtered dataset used by all panes for a render.
  * @param {object} baseData
- * @param {object} state - filters, selectedSiteId, selectedYear, selectedMonth
+ * @param {object} state - { filters }
  * @param {Date} [now]
  * @returns {object}
  */
@@ -197,94 +218,56 @@ export function createStatsChartContext(baseData, state = {}, now = new Date()) 
     dateRange = { from, to };
   }
 
-  const selectedYear = state.selectedYear !== null && state.selectedYear !== undefined
-    ? Number(state.selectedYear)
-    : null;
-  const monthNumber = getMonthNumber(state.selectedMonth);
-  const selectedSiteId = state.selectedSiteId !== null &&
-    state.selectedSiteId !== undefined && state.selectedSiteId !== ''
-    ? state.selectedSiteId
-    : null;
-  const siteSeriesId = selectedSiteId !== null ? String(selectedSiteId) : null;
-
   return {
     baseData,
     filteredData,
     filters,
     dateRange,
-    selectedSiteId,
-    siteSeriesId,
-    selectedYear,
-    selectedMonth: state.selectedMonth || null,
-    selectedMonthNumber: monthNumber,
-    timeData: buildScopedStatsData(filteredData, { year: selectedYear, month: monthNumber }),
-    scopedData: buildScopedStatsData(filteredData, {
-      siteSeriesId,
-      year: selectedYear,
-      month: monthNumber
-    })
+    dateFilterIsShortcut: Boolean(
+      filters.formattedDate && isDateShortcutValue(filters.formattedDate)
+    ),
+    selectedSiteNames: getSelectFilterValues(filters.siteName) || []
   };
 }
 
 
-/**
- * Parses a "Jan 2026" category label back into year and month info.
- * @param {*} label
- * @returns {{year: number, monthShort: string, monthNumber: number}|null}
- */
-export function parseMonthYearLabel(label) {
-  if (typeof label !== 'string') {
-    return null;
-  }
-  const parts = label.split(' ');
-  if (parts.length !== 2) {
-    return null;
-  }
-  const monthIndex = Util.shortMonthNames.indexOf(parts[0]);
-  const year = Number(parts[1]);
-  if (monthIndex < 0 || !isFinite(year)) {
-    return null;
-  }
-  return { year, monthShort: parts[0], monthNumber: monthIndex + 1 };
-}
-
-
-export function getTimeCategories(baseData, state = {}) {
-  const selectedYear = state.selectedYear !== null && state.selectedYear !== undefined
-    ? Number(state.selectedYear)
-    : null;
-  const monthNumber = getMonthNumber(state.selectedMonth);
-
-  if (selectedYear && monthNumber) {
-    const daysInMonth = Util.getDaysInMonth(selectedYear, monthNumber);
-    const categories = [];
-    const keys = [];
-    for (let day = 1; day <= daysInMonth; day += 1) {
-      categories.push(day);
-      keys.push(String(selectedYear * 10000 + monthNumber * 100 + day));
-    }
-    return { bucketType: 'day', categories, keys, canSelect: false };
-  }
-
-  if (selectedYear) {
-    const categories = Util.shortMonthNames.slice();
-    const keys = categories.map((month, index) => `${selectedYear}-${pad2(index + 1)}`);
-    return { bucketType: 'month', categories, keys, canSelect: true };
-  }
-
+export function getTimeCategories(data, state = {}) {
   if (state.dateRange && state.dateRange.from && state.dateRange.to) {
     const months = getMonthsInDateRange(state.dateRange);
-    const categories = months.map(({ year, month }) => `${Util.shortMonthNames[month - 1]} ${year}`);
-    const keys = months.map(({ year, month }) => `${year}-${pad2(month)}`);
-    return { bucketType: 'month', categories, keys, canSelect: true };
+
+    if (!state.dateFilterIsShortcut && months.length === 1) {
+      const { year, month } = months[0];
+      const daysInMonth = Util.getDaysInMonth(year, month);
+      const categories = [];
+      const keys = [];
+      const ranges = [];
+      for (let day = 1; day <= daysInMonth; day += 1) {
+        const dateNum = year * 10000 + month * 100 + day;
+        categories.push(day);
+        keys.push(String(dateNum));
+        ranges.push({ from: dateNum, to: dateNum });
+      }
+      return { bucketType: 'day', categories, keys, ranges, canSelect: true };
+    }
+
+    const categories = [];
+    const keys = [];
+    const ranges = [];
+    months.forEach(({ year, month }) => {
+      categories.push(`${Util.shortMonthNames[month - 1]} ${year}`);
+      keys.push(`${year}-${pad2(month)}`);
+      ranges.push(getMonthDateRange(year, month));
+    });
+    return { bucketType: 'month', categories, keys, ranges, canSelect: true };
   }
 
-  const categories = (baseData && baseData.years ? baseData.years : []).slice()
+  const categories = (data && data.years ? data.years : []).slice()
     .sort((a, b) => a - b);
   return {
     bucketType: 'year',
     categories,
     keys: categories.map(year => String(year)),
+    ranges: categories.map(year => getYearDateRange(year)),
     canSelect: true
   };
 }
@@ -311,11 +294,11 @@ export function getGroupedCategories(groupBy) {
 }
 
 
-function buildPiePaneData(pane, timeData, context) {
+function buildPiePaneData(pane, context) {
   const data = (context.baseData && context.baseData.sites ? context.baseData.sites : [])
     .map(site => {
       const value = readValue(
-        timeData.totals.bySite[site.id],
+        context.filteredData.totals.bySite[site.id],
         pane.metric,
         pane.aggregation
       );
@@ -324,9 +307,7 @@ function buildPiePaneData(pane, timeData, context) {
         name: site.name,
         color: site.color,
         y: value,
-        sliced: context.selectedSiteId !== null &&
-          site.rawId !== null && site.rawId !== undefined &&
-          String(site.rawId) === String(context.selectedSiteId)
+        sliced: context.selectedSiteNames.indexOf(site.name) !== -1
       };
     })
     .filter(slice => slice.y > 0);
@@ -337,14 +318,11 @@ function buildPiePaneData(pane, timeData, context) {
 
 function getPaneSeries(pane, context) {
   if (pane.seriesBy === 'site') {
-    let sites = context.baseData.sites || [];
-    if (context.selectedSiteId !== null) {
-      sites = sites.filter(site => (
-        site.rawId !== null && site.rawId !== undefined &&
-        String(site.rawId) === String(context.selectedSiteId)
-      ));
-    }
-    return sites.map(site => ({ id: site.id, name: site.name, color: site.color }));
+    return (context.baseData.sites || []).map(site => ({
+      id: site.id,
+      name: site.name,
+      color: site.color
+    }));
   }
   if (pane.seriesBy === 'glider') {
     return (context.baseData.gliders || []).map(glider => ({
@@ -357,9 +335,42 @@ function getPaneSeries(pane, context) {
 }
 
 
-function buildSeriesPaneData(pane, context, categoryInfo) {
-  const scopedData = context.scopedData;
-  const bucketMap = scopedData.buckets[categoryInfo.bucketType] || {};
+const OVERLAY_COLORS = {
+  sum: '#0AB2FF',
+  avg: '#41A669',
+  max: '#FFA509',
+  min: '#AC67FA'
+};
+
+function buildOverlaySeries(pane, context, categoryInfo, overlays) {
+  if (!categoryInfo || !Array.isArray(overlays) || !overlays.length) {
+    return [];
+  }
+  const allowed = getApplicableStatsAggregations(pane.metric);
+  const bucketMap = context.filteredData.buckets[categoryInfo.bucketType] || {};
+
+  return overlays
+    .filter(aggregation => allowed.indexOf(aggregation) !== -1)
+    .map(aggregation => ({
+      aggregation,
+      label: getStatsAggregationLabel(aggregation),
+      color: OVERLAY_COLORS[aggregation] || chartService.getColor(0),
+      data: categoryInfo.keys.map(key => {
+        const cell = bucketMap[key];
+        const stats = cell ? cell.all : null;
+        const value = getAggregatedValue(stats, pane.metric, aggregation);
+        if (value === null || value === undefined || isNaN(value)) {
+          return aggregation === 'sum' ? 0 : null;
+        }
+        return value;
+      })
+    }));
+}
+
+
+function buildSeriesPaneData(pane, context, categoryInfo, overlays) {
+  const data = context.filteredData;
+  const bucketMap = data.buckets[categoryInfo.bucketType] || {};
   const series = getPaneSeries(pane, context);
 
   const chartData = series.map(seriesItem => {
@@ -368,13 +379,13 @@ function buildSeriesPaneData(pane, context, categoryInfo) {
       const stats = getSeriesStats(cell, pane.seriesBy, seriesItem.id);
       return readValue(stats, pane.metric, pane.aggregation);
     });
-    const totalStats = getSeriesStats(scopedData.totals, pane.seriesBy, seriesItem.id);
+    const totalStats = getSeriesStats(data.totals, pane.seriesBy, seriesItem.id);
     return {
       id: seriesItem.id,
       name: seriesItem.name,
       color: seriesItem.color,
-      selected: pane.seriesBy === 'site' && context.siteSeriesId !== null &&
-        seriesItem.id === context.siteSeriesId,
+      selected: pane.seriesBy === 'site' &&
+        context.selectedSiteNames.indexOf(seriesItem.name) !== -1,
       data: values,
       sortCount: getAggregatedValue(totalStats, 'flightCount', 'sum')
     };
@@ -383,12 +394,14 @@ function buildSeriesPaneData(pane, context, categoryInfo) {
   return {
     categories: categoryInfo.categories,
     chartData,
-    canSelect: categoryInfo.canSelect
+    canSelect: categoryInfo.canSelect,
+    categoryRanges: buildCategoryRanges(categoryInfo),
+    overlaySeries: buildOverlaySeries(pane, context, categoryInfo, overlays)
   };
 }
 
 
-function buildBubblePaneData(pane, context, categoryInfo) {
+function buildBubblePaneData(pane, context, categoryInfo, overlays) {
   const siteById = {};
   (context.baseData.sites || []).forEach(site => {
     siteById[site.id] = site;
@@ -403,7 +416,7 @@ function buildBubblePaneData(pane, context, categoryInfo) {
     ALTITUDE_BUCKET_METERS;
   const bucketPoints = {};
 
-  (context.scopedData.flights || []).forEach(flight => {
+  (context.filteredData.flights || []).forEach(flight => {
     const categoryKey = getBucketKey(flight, categoryInfo.bucketType);
     const categoryIndex = keyToIndex[categoryKey];
     if (categoryIndex === undefined) {
@@ -452,8 +465,33 @@ function buildBubblePaneData(pane, context, categoryInfo) {
   return {
     categories: categoryInfo.categories,
     chartData: [ { data: points } ],
-    altitudeUnit: Altitude.getUserAltitudeUnitShort()
+    altitudeUnit: Altitude.getUserAltitudeUnitShort(),
+    overlaySeries: buildOverlaySeries(pane, context, categoryInfo, overlays)
   };
+}
+
+
+/**
+ * Builds the applicable summary statistics for a pane over the current
+ * filtered data (independent of the chart's selected aggregation).
+ * @param {object} pane - catalog pane definition
+ * @param {object} context - result of createStatsChartContext()
+ * @returns {Array<{aggregation: string, label: string, value: number|null, formatted: string}>}
+ */
+export function getPaneSummaryStats(pane, context) {
+  if (!pane || !context || !context.filteredData) {
+    return [];
+  }
+  const totals = context.filteredData.totals && context.filteredData.totals.all;
+  return getApplicableStatsAggregations(pane.metric).map(aggregation => {
+    const value = getAggregatedValue(totals, pane.metric, aggregation);
+    return {
+      aggregation,
+      label: getStatsAggregationLabel(aggregation),
+      value,
+      formatted: formatStatsValue(pane.metric, value)
+    };
+  });
 }
 
 
@@ -463,30 +501,29 @@ function buildBubblePaneData(pane, context, categoryInfo) {
  * @param {object} context - result of createStatsChartContext()
  * @returns {object}
  */
-export function buildStatsPaneData(pane, context) {
+export function buildStatsPaneData(pane, context, overlays = []) {
   if (!pane || !context || !context.baseData) {
-    return { chartData: [], categories: [] };
+    return { chartData: [], categories: [], overlaySeries: [] };
   }
 
   if (pane.chartType === 'pie') {
-    return buildPiePaneData(pane, context.timeData, context);
+    return buildPiePaneData(pane, context);
   }
 
   const categoryData = context.filteredData || context.baseData;
   const categoryState = {
-    selectedYear: context.selectedYear,
-    selectedMonth: context.selectedMonth,
-    dateRange: context.dateRange
+    dateRange: context.dateRange,
+    dateFilterIsShortcut: context.dateFilterIsShortcut
   };
 
   if (pane.chartType === 'bubble') {
     const categoryInfo = getTimeCategories(categoryData, categoryState);
-    return buildBubblePaneData(pane, context, categoryInfo);
+    return buildBubblePaneData(pane, context, categoryInfo, overlays);
   }
 
   const categoryInfo = pane.groupBy
     ? getGroupedCategories(pane.groupBy)
     : getTimeCategories(categoryData, categoryState);
 
-  return buildSeriesPaneData(pane, context, categoryInfo);
+  return buildSeriesPaneData(pane, context, categoryInfo, overlays);
 }

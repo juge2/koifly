@@ -9,6 +9,8 @@ import {
   resolveDateShortcut
 } from '../../utils/date-filter-shortcuts';
 
+require('./column-filter.less');
+
 
 const DAY_MS = 86400000;
 

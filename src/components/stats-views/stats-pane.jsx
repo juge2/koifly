@@ -1,5 +1,5 @@
 import React from 'react';
-import { func, node, string } from 'prop-types';
+import { arrayOf, func, node, shape, string } from 'prop-types';
 
 require('./stats-pane.less');
 
@@ -41,7 +41,16 @@ export default class StatsPane extends React.Component {
   }
 
   render() {
-    const { paneId, title, onRemove } = this.props;
+    const {
+      paneId,
+      title,
+      aggregation,
+      aggregationOptions,
+      onAggregationChange,
+      onRemove,
+      summary
+    } = this.props;
+    const options = aggregationOptions || [];
 
     return (
       <div className='stats-pane'>
@@ -50,34 +59,71 @@ export default class StatsPane extends React.Component {
             <span className='stats-pane-grip' aria-hidden='true'>{'\u22ee\u22ee'}</span>
             <span className='stats-pane-title'>{title}</span>
           </span>
-          {onRemove && (
-            <button
-              type='button'
-              className='stats-pane-remove'
-              aria-label={`Remove ${title} pane`}
-              title={`Remove ${title} pane`}
-              onClick={e => {
-                e.stopPropagation();
-                onRemove(paneId);
-              }}
-            >
-              ×
-            </button>
-          )}
+          <span className='stats-pane-header-actions'>
+            {options.length > 1 && (
+              <select
+                className='stats-pane-aggregation'
+                value={aggregation}
+                aria-label={`${title} aggregation`}
+                title='Chart aggregation'
+                onClick={e => e.stopPropagation()}
+                onChange={e => {
+                  e.stopPropagation();
+                  if (onAggregationChange) {
+                    onAggregationChange(paneId, e.target.value);
+                  }
+                }}
+              >
+                {options.map(option => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            )}
+            {onRemove && (
+              <button
+                type='button'
+                className='stats-pane-remove'
+                aria-label={`Remove ${title} pane`}
+                title={`Remove ${title} pane`}
+                onClick={e => {
+                  e.stopPropagation();
+                  onRemove(paneId);
+                }}
+              >
+                ×
+              </button>
+            )}
+          </span>
         </div>
         <div className='stats-pane-body' ref={this.bodyRef}>
           {this.props.children}
         </div>
+        {summary && (
+          <div className='stats-pane-summary'>
+            {summary}
+          </div>
+        )}
       </div>
     );
   }
 }
 
 
+StatsPane.defaultProps = {
+  aggregationOptions: []
+};
+
 StatsPane.propTypes = {
   paneId: string.isRequired,
   title: string.isRequired,
+  aggregation: string,
+  aggregationOptions: arrayOf(shape({
+    value: string.isRequired,
+    label: string.isRequired
+  })),
+  onAggregationChange: func,
   onRemove: func,
   onResize: func,
+  summary: node,
   children: node
 };

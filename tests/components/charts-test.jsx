@@ -187,6 +187,137 @@ describe('stats chart options', () => {
     expect(tooltip).to.contain('90 custom');
   });
 
+  it('routes item clicks to onItemClick and empty column clicks to onBackgroundClick', () => {
+    const onClick = Sinon.spy();
+    const onItemClick = Sinon.spy();
+    const onBackgroundClick = Sinon.spy();
+    const chart = new HistogramChart({
+      id: 'histogram',
+      categories: ['Jan', 'Feb'],
+      canSelect: true,
+      chartData: [
+        { id: '10', name: 'Alpha', color: '#f00', data: [1, 2] }
+      ],
+      onClick,
+      onItemClick,
+      onBackgroundClick
+    });
+    chart.categories = ['Jan', 'Feb'];
+
+    const params = { componentType: 'series', dataIndex: 1, seriesName: 'Alpha' };
+    chart.handleChartClick(params);
+    expect(onItemClick.calledOnce).to.equal(true);
+    expect(onItemClick.firstCall.args[0]).to.equal(params);
+    expect(onItemClick.firstCall.args[1]).to.equal('Feb');
+    expect(onClick.called).to.equal(false);
+
+    chart.chart = {
+      containPixel: () => true,
+      convertFromPixel: () => [0, 1]
+    };
+    chart.handleZrClick({ zrX: 10, zrY: 10, target: null });
+    expect(onBackgroundClick.calledOnceWithExactly('Jan', 0)).to.equal(true);
+
+    chart.handleZrClick({ zrX: 10, zrY: 10, target: {} });
+    expect(onBackgroundClick.callCount).to.equal(1);
+  });
+
+  it('ignores clicks on overlay line series for item filtering', () => {
+    const onItemClick = Sinon.spy();
+    const chart = new HistogramChart({
+      id: 'histogram',
+      categories: [ 'Jan' ],
+      canSelect: true,
+      chartData: [
+        { id: '10', name: 'Alpha', color: '#f00', data: [ 1 ] }
+      ],
+      overlaySeries: [
+        { aggregation: 'avg', label: 'Average', color: '#0f0', data: [ 1.5 ] }
+      ],
+      onItemClick,
+      onClick: () => {}
+    });
+    chart.categories = [ 'Jan' ];
+    chart.handleChartClick({
+      componentType: 'series',
+      dataIndex: 0,
+      seriesId: 'overlay-avg',
+      seriesName: 'Average'
+    });
+    expect(onItemClick.called).to.equal(false);
+  });
+
+  it('adds overlay line series on a right y axis range', () => {
+    const chart = new HistogramChart({
+      id: 'histogram',
+      categories: ['Jan', 'Feb'],
+      canSelect: true,
+      chartData: [
+        { id: '10', name: 'Alpha', color: '#f00', data: [1, 2] }
+      ],
+      overlaySeries: [
+        { aggregation: 'avg', label: 'Average', color: '#0f0', data: [1.5, 2.5] },
+        { aggregation: 'max', label: 'Max', color: '#00f', data: [3, null] }
+      ],
+      formatValue: value => `${value} unit`,
+      onClick: () => {}
+    });
+    const option = chart.buildOption();
+
+    expect(option.yAxis).to.have.lengthOf(2);
+    expect(option.yAxis[1].position).to.equal('right');
+    expect(option.series).to.have.lengthOf(3);
+    expect(option.series[1].type).to.equal('line');
+    expect(option.series[1].yAxisIndex).to.equal(1);
+    expect(option.series[1].name).to.equal('Average');
+    expect(option.series[1].data).to.deep.equal([1.5, 2.5]);
+    expect(option.series[2].data).to.deep.equal([3, null]);
+
+    const tooltip = option.tooltip.formatter([
+      { dataIndex: 0, name: 'Jan', seriesId: 'site-10', seriesName: 'Alpha', seriesType: 'bar', value: 1 },
+      { dataIndex: 0, name: 'Jan', seriesId: 'overlay-avg', seriesName: 'Average', seriesType: 'line', value: 1.5 }
+    ]);
+    expect(tooltip).to.contain('Alpha');
+    expect(tooltip).to.contain('Average');
+    expect(tooltip).to.contain('1.5 unit');
+  });
+
+  it('adds overlay line series to the bubble chart on a right y axis', () => {
+    const chart = new BubbleChart({
+      id: 'bubble',
+      altitudeUnit: 'm',
+      categories: ['Jan', 'Feb'],
+      chartData: [
+        {
+          data: [
+            {
+              x: 0,
+y: 1200,
+z: 2,
+name: 'Site',
+color: '#f00',
+              from: 1000,
+to: 1400,
+flightIds: [7, 8]
+            }
+          ]
+        }
+      ],
+      overlaySeries: [
+        { aggregation: 'avg', label: 'Average', color: '#0f0', data: [null, 1100] }
+      ],
+      onClick: () => {}
+    });
+    const option = chart.buildOption();
+
+    expect(option.yAxis).to.have.lengthOf(2);
+    expect(option.yAxis[1].position).to.equal('right');
+    expect(option.series).to.have.lengthOf(2);
+    expect(option.series[1].type).to.equal('line');
+    expect(option.series[1].yAxisIndex).to.equal(1);
+    expect(option.series[1].data).to.deep.equal([null, 1100]);
+  });
+
   it('resizes an initialized chart and reuses an initialized chart element', () => {
     const chart = new HistogramChart({
       id: 'histogram',
