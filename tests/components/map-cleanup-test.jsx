@@ -20,6 +20,9 @@ function createFacade() {
     createInfowindow: Sinon.spy(),
     bindMarkerAndInfowindow: Sinon.spy(),
     addSearchBarControl: Sinon.spy(),
+    clearSiteMarkers: Sinon.spy(),
+    fitBounds: Sinon.spy(),
+    recenterMap: Sinon.spy(),
     destroyMap: Sinon.spy()
   };
   return facade;
@@ -59,6 +62,39 @@ describe('2D map cleanup', () => {
 
     unmount();
     expect(facade.destroyMap.calledOnce).to.equal(true);
+  });
+
+  it('updates static map markers and fits bounds for visible sites', async () => {
+    const facade = createFacade();
+    Sinon.stub(MapFacade, 'createPromise').resolves(facade);
+    const firstSites = [
+      { id: 1, name: 'A', launchAltitude: 100, altitudeUnit: 'm', coordinates: '', latLng: { lat: 45, lng: 10 } },
+      { id: 2, name: 'B', launchAltitude: 200, altitudeUnit: 'm', coordinates: '', latLng: { lat: 46, lng: 11 } }
+    ];
+    const secondSites = [ firstSites[0] ];
+
+    const { rerender, unmount } = render(
+      <StaticMap sites={firstSites} isFitToSites={true}/>
+    );
+    await flushPromises();
+
+    expect(facade.createMarker.callCount).to.equal(2);
+    expect(facade.fitBounds.calledOnce).to.equal(true);
+    expect(facade.fitBounds.firstCall.args[0]).to.deep.equal([
+      { lat: 45, lng: 10 },
+      { lat: 46, lng: 11 }
+    ]);
+
+    rerender(<StaticMap sites={secondSites} isFitToSites={true}/>);
+    await flushPromises();
+
+    expect(facade.clearSiteMarkers.calledTwice).to.equal(true);
+    expect(facade.createMarker.callCount).to.equal(3);
+    expect(facade.fitBounds.calledTwice).to.equal(true);
+    expect(facade.fitBounds.secondCall.args[0]).to.deep.equal([
+      { lat: 45, lng: 10 }
+    ]);
+    unmount();
   });
 
   it('destroys the interactive picker map facade on unmount', async () => {

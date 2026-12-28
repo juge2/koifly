@@ -262,6 +262,54 @@ GoogleMapFacade.prototype.bindMarkerAndInfowindow = function(siteId) {
   });
 };
 
+GoogleMapFacade.prototype.clearSiteMarkers = function() {
+  Object.keys(this.siteMarkers).forEach(siteId => {
+    const marker = this.siteMarkers[siteId];
+    if (marker) {
+      if (this.mapsApi.event && this.mapsApi.event.clearInstanceListeners) {
+        this.mapsApi.event.clearInstanceListeners(marker);
+      }
+      marker.setMap(null);
+    }
+  });
+  Object.keys(this.siteInfowindows).forEach(siteId => {
+    const infowindow = this.siteInfowindows[siteId];
+    if (infowindow && infowindow.close) {
+      infowindow.close();
+    }
+  });
+  this.siteMarkers = {};
+  this.siteInfowindows = {};
+  this.infowindowOnClickFunctions = {};
+};
+
+GoogleMapFacade.prototype.fitBounds = function(points, options = {}) {
+  if (!this.map || !points || !points.length) {
+    return;
+  }
+  const valid = points.filter(point => (
+    point &&
+    point.lat !== null && point.lat !== undefined &&
+    point.lng !== null && point.lng !== undefined &&
+    Number.isFinite(Number(point.lat)) &&
+    Number.isFinite(Number(point.lng))
+  ));
+  if (!valid.length) {
+    return;
+  }
+  const maxZoom = options.maxZoom || mapConstants.ZOOM_LEVEL.track;
+  const padding = options.padding !== undefined ? options.padding : 30;
+  const uniqueKeys = new Set(valid.map(point => `${point.lat}:${point.lng}`));
+  if (uniqueKeys.size === 1) {
+    this.map.setCenter({ lat: Number(valid[0].lat), lng: Number(valid[0].lng) });
+    this.map.setZoom(maxZoom);
+    return;
+  }
+  const bounds = new this.mapsApi.LatLngBounds();
+  valid.forEach(point => bounds.extend({ lat: Number(point.lat), lng: Number(point.lng) }));
+  this.map.fitBounds(bounds, { top: padding, right: padding, bottom: padding, left: padding });
+};
+
 
 GoogleMapFacade.prototype.removePickerMarker = function() {
   if (this.pickerMarker) {

@@ -65,12 +65,12 @@ export default class Home extends React.Component {
             <ul>
               <li>Your flights are securely stored online, access them whenever and wherever you want</li>
               <li>
-                Upload IGC flight tracks and see it on the map. Who doesn't want to store GPS tracks along with
-                the other flight information?
+                Upload IGC flight tracks and see them on the map. Add tags, in-flight notes, photos, videos and
+                external media links to remember every detail of the flight.
               </li>
               <li>
-                Be aware of your progress: check how often and where you fly, and whether you have enough flights and
-                airtime for the next pilot rating
+                Filter, sort and save your favorite views. Be aware of your progress: check how often and where you
+                fly, and whether you have enough flights and airtime for the next pilot rating.
               </li>
             </ul>
           </FeatureColumn>
@@ -90,7 +90,8 @@ export default class Home extends React.Component {
                 time of the year to fly there
               </li>
               <li>
-                Save places where you want to go: record local contacts, safety hazards, local thermalling tips, etc.
+                Share public sites with the community or keep private sites for yourself. Save places where you want
+                to go: record local contacts, safety hazards, local thermalling tips, etc.
               </li>
             </ul>
           </FeatureColumn>
@@ -105,12 +106,13 @@ export default class Home extends React.Component {
             <h2>Analyze your flights</h2>
             <ul>
               <li>
-                See individual flight statistics: how high you were during a flight, your climb rate, how far from
-                the launch, what glide ratio to the landing zone.
+                See individual flight statistics: altitude above launch and ground, climb rate, thermals and circles,
+                XC scoring and optimized routes, height above ground and more.
               </li>
               <li>
-                Get more insights from your data: your highest/longest flight for the season, what site you fly
-                more often, which weather condition induce to longer flights, just to name a few.
+                Build your own statistics dashboard with resizable panes, custom filters and saved views. Get more
+                insights from your data: your highest/longest flight for the season, what site you fly more often,
+                and more.
               </li>
             </ul>
           </FeatureColumn>
@@ -125,18 +127,50 @@ export default class Home extends React.Component {
             <h2>Save your gliders info</h2>
             <ul>
               <li>
-                Be aware of your bird's condition: check how many flights you have on the glider and whether it needs
-                new wires or other maintenance
+                Be aware of your bird's condition: track airtime and inspections, get reminders when the next
+                inspection is due, and check whether it needs new wires or other maintenance.
               </li>
               <li>
-                Manage your gear smartly: write a comment with glider serial number, dealer contact information, link
-                to an article how to perform a minor repair, etc.
+                Manage your gear smartly: store glider characteristics and write comments with serial number, dealer
+                contact information, links to repair articles, etc.
               </li>
             </ul>
           </FeatureColumn>
 
           <FeatureColumn float='right'>
             <ScreenShort type='gliders'/>
+          </FeatureColumn>
+        </HomeBlock>
+
+        <HomeBlock>
+          <FeatureColumn>
+            <h2>Share flights and fly together</h2>
+            <ul>
+              <li>
+                Create private groups in your Pilot page and invite pilots by email or with reusable invite links.
+              </li>
+              <li>
+                Choose visibility per flight: keep it private, share it with selected groups, or make it public.
+              </li>
+              <li>
+                Public flights open in a read-only page from their normal URL, even without a Koifly account.
+              </li>
+            </ul>
+          </FeatureColumn>
+
+          <FeatureColumn float='right'>
+            <h2>Privacy on your terms</h2>
+            <ul>
+              <li>Gliders stay private — shared and public flights only show the glider name.</li>
+              <li>
+                Public sites can be improved by any registered pilot; private sites stay visible and editable only
+                by their owner.
+              </li>
+              <li>
+                Shared flights show site details read-only, and public pages never expose pilot emails or private
+                glider details.
+              </li>
+            </ul>
           </FeatureColumn>
         </HomeBlock>
 
@@ -163,17 +197,16 @@ export default class Home extends React.Component {
           <FeatureColumn>
             <ul>
               <li>
-                <div className='coming-title'>Tagging and advanced search</div>
-                Tag your flights: was it winch tow or a foot launch, powered or unpowered flight. Filter through
-                your flights, see if you have enough flights of various kinds for that instructor rating.
-              </li>
-              <li>
                 <div className='coming-title'>More fields for each data type</div>
                 Wind strength and direction, landing zone coordinates and more.
               </li>
               <li>
-                <div className='coming-title'>Glider inspection periods</div>
-                Track your glider inspections and get a reminder, when it is time again to get your gear tested again.
+                <div className='coming-title'>Data export</div>
+                Export your flight log, site list and gear data whenever you need a backup.
+              </li>
+              <li>
+                <div className='coming-title'>Public flight discovery</div>
+                Browse interesting public flights from the community on the landing page.
               </li>
               <li>
                 <div className='coming-title'>Offline app</div>

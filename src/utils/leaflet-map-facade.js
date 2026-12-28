@@ -323,6 +323,46 @@ LeafletMapFacade.prototype.bindMarkerAndInfowindow = function(siteId) {
   });
 };
 
+LeafletMapFacade.prototype.clearSiteMarkers = function() {
+  Object.keys(this.siteMarkers).forEach(siteId => {
+    const marker = this.siteMarkers[siteId];
+    if (marker) {
+      marker.off();
+      marker.remove();
+    }
+  });
+  Object.keys(this.siteInfowindows).forEach(siteId => {
+    const popup = this.siteInfowindows[siteId];
+    if (popup && popup.remove) {
+      popup.remove();
+    }
+  });
+  this.siteMarkers = {};
+  this.siteInfowindows = {};
+  this.infowindowOnClickFunctions = {};
+};
+
+LeafletMapFacade.prototype.fitBounds = function(points, options = {}) {
+  if (!this.map || !points || !points.length) {
+    return;
+  }
+  const positions = points.map(toLatLng).filter(Boolean);
+  if (!positions.length) {
+    return;
+  }
+  const maxZoom = options.maxZoom || mapConstants.ZOOM_LEVEL.track;
+  const padding = options.padding !== undefined ? options.padding : 30;
+  const uniqueKeys = new Set(positions.map(position => `${position.lat}:${position.lng}`));
+  if (uniqueKeys.size === 1) {
+    this.map.setView(positions[0], maxZoom, { animate: false });
+    return;
+  }
+  const bounds = L.latLngBounds(positions);
+  if (bounds.isValid()) {
+    this.map.fitBounds(bounds, { maxZoom, padding });
+  }
+};
+
 
 LeafletMapFacade.prototype.removePickerMarker = function() {
   if (this.pickerMarker) {

@@ -7,11 +7,11 @@ This app is designed for hang gliding and paragliding pilots who want to keep re
 
 ## Features
 
-* Keep a log of your flights
-* Store information about your flying spots (sites) and gliders
-* See your flights and sites on the map
-* Replay flights in 3D with speed or climb/sink coloring (CesiumJS, optional)
-* Analyze your progress with app statistics
+* Keep a log of your flights with IGC tracks, tags, in-flight notes, photos/videos and external media links
+* Store information about your flying spots (sites) and gliders, including inspections and gear details
+* See your flights and sites on interactive 2D/3D maps and replay flights with speed or climb/sink coloring (CesiumJS, optional)
+* Analyze your progress with a customizable statistics dashboard, saved views, XC scoring, thermal/circle analysis, and terrain/height-above-ground metrics
+* Filter, sort and bulk-select flights, sites and gliders with column filters and saved views
 * Organize flights into private groups with email or reusable invite links
 * Share flights privately, with groups, or publicly via a standard flight URL
 * Access from anywhere, on any device
@@ -37,6 +37,7 @@ This app is designed for hang gliding and paragliding pilots who want to keep re
 * More fields, more statistics
 * Data export
 * Offline app
+* Public flight discovery
 
 
 ## Tech Stack

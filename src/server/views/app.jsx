@@ -15,7 +15,7 @@ export default class App extends React.Component {
           <meta charSet='utf-8'/>
           <meta name='author' content='Anastasia Kaplina'/>
           <meta name='keywords' content='Koifly,flight log,hang gliding,paragliding'/>
-          <meta name='description' content='Keep track of your flights, save your flying spots, make your gliders inventory with Koifly app. Mobile friendly'/>
+          <meta name='description' content='Keep track of your flights, save your flying spots and gliders, analyze your progress, and share flights with groups or publicly with Koifly. Mobile friendly'/>
           <meta name='viewport' content='width=device-width,initial-scale=1,user-scalable=no'/>
 
           <title>Koifly — Flight logging app for freeflight pilots</title>
@@ -61,7 +61,7 @@ export default class App extends React.Component {
           <meta property='og:url' content={`${config.server.rootUrl}/flights`}/>
           <meta property='og:type' content='website'/>
           <meta property='og:title' content='Koifly'/>
-          <meta property='og:description' content='Keep track of your flights, save your flying spots, make your gliders inventory with Koifly app. Mobile friendly'/>
+          <meta property='og:description' content='Keep track of your flights, save your flying spots and gliders, analyze your progress, and share flights with groups or publicly with Koifly. Mobile friendly'/>
           <meta property='og:image' content={`${config.server.rootUrl}/static/icons/koifly-icon.png`}/>
         </head>
 

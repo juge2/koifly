@@ -9,7 +9,13 @@ import navigationService from '../../services/navigation-service';
 import Section from '../common/section/section';
 import SiteModel from '../../models/site';
 import StaticMap from '../common/maps/static-map';
+import uiStateService from '../../services/ui-state-service';
 import View from '../common/view';
+import { getFilteredRows } from '../common/table';
+import {
+  buildSiteListRows,
+  getSiteListFilterColumns
+} from '../../utils/site-list';
 
 require('./site-list-view.less');
 
@@ -34,9 +40,17 @@ export default class SiteListMapView extends React.Component {
 
     if (storeContent && storeContent.error) {
       this.setState({ loadingError: storeContent.error });
-    } else {
+    } else if (!storeContent) {
       this.setState({
-        items: storeContent,
+        items: null,
+        loadingError: null
+      });
+    } else {
+      const rows = buildSiteListRows(storeContent);
+      const columnFilters = uiStateService.getSetting('siteListFilters', {}) || {};
+      const items = getFilteredRows(rows, getSiteListFilterColumns(), columnFilters);
+      this.setState({
+        items,
         loadingError: null
       });
     }
@@ -94,7 +108,7 @@ export default class SiteListMapView extends React.Component {
     if (!siteList) {
       return <Loader/>;
     }
-    return <StaticMap sites={siteList} isFullScreen={true} />;
+    return <StaticMap sites={siteList} isFullScreen={true} isFitToSites={true}/>;
   }
 
   render() {

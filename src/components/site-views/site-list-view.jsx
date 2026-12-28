@@ -1,5 +1,4 @@
 import React from 'react';
-import Altitude from '../../utils/altitude';
 import Button from '../common/buttons/button';
 import dataService from '../../services/data-service';
 import DesktopTopGrid from '../common/grids/desktop-top-grid';
@@ -17,16 +16,12 @@ import Table from '../common/table';
 import TagsValue from '../common/section/tags-value';
 import View from '../common/view';
 import uiStateService from '../../services/ui-state-service';
+import {
+  buildSiteListRows,
+  DEFAULT_VISIBLE_SITE_COLUMN_KEYS
+} from '../../utils/site-list';
 
 require('./site-list-view.less');
-
-const DEFAULT_VISIBLE_COLUMN_KEYS = [
-  'name',
-  'location',
-  'formattedAltitude',
-  'launchType',
-  'tags'
-];
 
 const COLUMN_GROUPS = [
   { key: 'base', label: 'Base' }
@@ -128,6 +123,13 @@ export default class SiteListView extends React.Component {
         filter: { type: 'select' }
       },
       {
+        key: 'flownByMe',
+        label: 'Flown by me',
+        group: 'base',
+        defaultSortingDirection: true,
+        filter: { type: 'select' }
+      },
+      {
         key: 'tags',
         label: 'Tags',
         group: 'base',
@@ -145,7 +147,7 @@ export default class SiteListView extends React.Component {
 
     return this.getColumns()
       .map(column => column.key)
-      .filter(key => DEFAULT_VISIBLE_COLUMN_KEYS.indexOf(key) === -1);
+      .filter(key => DEFAULT_VISIBLE_SITE_COLUMN_KEYS.indexOf(key) === -1);
   }
 
   getOrderedColumns() {
@@ -173,12 +175,7 @@ export default class SiteListView extends React.Component {
   }
 
   getRows() {
-    return (this.state.items || []).map(site => (
-      Object.assign({}, site, {
-        formattedAltitude: Altitude.formatAltitudeShort(site.launchAltitude),
-        launchType: site.launchType === 'winch' ? 'Winch' : 'Foot'
-      })
-    ));
+    return buildSiteListRows(this.state.items);
   }
 
   renderMobileTopMenu() {

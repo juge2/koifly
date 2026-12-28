@@ -39,7 +39,22 @@ export default class StaticMap extends React.Component {
   }
 
   shouldComponentUpdate(nextProps, nextState) {
-    return nextState.mapError !== this.state.mapError;
+    return nextState.mapError !== this.state.mapError ||
+      nextProps.sites !== this.props.sites ||
+      nextProps.isFitToSites !== this.props.isFitToSites;
+  }
+
+  componentDidUpdate(prevProps) {
+    if (!this.mapFacade) {
+      return;
+    }
+    const sitesChanged = this.getSitesSignature(prevProps.sites) !==
+      this.getSitesSignature(this.props.sites);
+    const fitChanged = prevProps.isFitToSites !== this.props.isFitToSites;
+    if (!sitesChanged && !fitChanged) {
+      return;
+    }
+    this.applySites(this.mapFacade);
   }
 
   componentWillUnmount() {
@@ -51,14 +66,37 @@ export default class StaticMap extends React.Component {
     this.mapEl = null;
   }
 
+  getSitesSignature(sites) {
+    return (sites || []).map(site => {
+      const latLng = site && site.latLng;
+      return [
+        site && site.id,
+        latLng && latLng.lat,
+        latLng && latLng.lng,
+        site && site.name,
+        site && site.location,
+        site && site.launchAltitude,
+        site && site.coordinates
+      ].join(':');
+    }).join('|');
+  }
+
   setMapRef(el) {
     this.mapEl = el;
   }
 
   createMap(mapInstance) {
     mapInstance.createMap(this.mapEl, this.props.center, this.props.zoomLevel);
+    this.applySites(mapInstance);
+  }
 
-    this.props.sites.forEach(site => {
+  applySites(mapInstance) {
+    if (typeof mapInstance.clearSiteMarkers === 'function') {
+      mapInstance.clearSiteMarkers();
+    }
+
+    const sites = this.props.sites || [];
+    sites.forEach(site => {
       if (!site.latLng) return;
 
       const markerId = site.id;
@@ -69,6 +107,29 @@ export default class StaticMap extends React.Component {
       mapInstance.createInfowindow(markerId, infowindowContent, infowindowOnClickFunc);
       mapInstance.bindMarkerAndInfowindow(markerId);
     });
+
+    if (!this.props.isFitToSites || typeof mapInstance.fitBounds !== 'function') {
+      return;
+    }
+
+    const points = sites
+      .map(site => site.latLng)
+      .filter(latLng => (
+        latLng &&
+        latLng.lat !== null && latLng.lat !== undefined &&
+        latLng.lng !== null && latLng.lng !== undefined &&
+        Number.isFinite(Number(latLng.lat)) &&
+        Number.isFinite(Number(latLng.lng))
+      ));
+
+    if (points.length) {
+      mapInstance.fitBounds(points, {
+        maxZoom: mapConstants.ZOOM_LEVEL.track,
+        padding: 40
+      });
+    } else if (typeof mapInstance.recenterMap === 'function') {
+      mapInstance.recenterMap(this.props.center, this.props.zoomLevel);
+    }
   }
 
   composeInfowindowMessage(site) {
@@ -104,7 +165,8 @@ StaticMap.defaultProps = {
   center: mapConstants.CENTER.region,
   zoomLevel: mapConstants.ZOOM_LEVEL.region,
   sites: [],
-  isFullScreen: false
+  isFullScreen: false,
+  isFitToSites: false
 };
 
 StaticMap.propTypes = {
@@ -119,5 +181,6 @@ StaticMap.propTypes = {
     coordinates: string,
     latLng: coordinatesPropType
   })),
-  isFullScreen: bool
+  isFullScreen: bool,
+  isFitToSites: bool
 };
