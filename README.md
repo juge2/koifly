@@ -12,12 +12,28 @@ This app is designed for hang gliding and paragliding pilots who want to keep re
 * See your flights and sites on the map
 * Replay flights in 3D with speed or climb/sink coloring (CesiumJS, optional)
 * Analyze your progress with app statistics
+* Organize flights into private groups with email or reusable invite links
+* Share flights privately, with groups, or publicly via a standard flight URL
 * Access from anywhere, on any device
 
 
+## Sharing and privacy
+
+- **Flight visibility** can be set per flight:
+  - **Me only** — visible only to the flight owner.
+  - **Groups** — visible to members of the selected groups. Group admins manage membership but do not automatically gain access to flights unless those flights are shared with their group.
+  - **Public** — visible to anyone at the normal flight URL (`/flight/{flightId}`) without logging in.
+- **Public flights** open as a read-only page with map, charts, media, notes, and IGC download. Public payloads are sanitized: no pilot email, no private glider details, and only the glider name is shown.
+- **Groups** are managed from the **Pilot** page. Members can belong to multiple groups. Admins can invite members by email, create reusable direct invite links (optionally expiring and revocable), and add, remove, promote, or demote members.
+- **Gliders** stay private. Shared and public flights show the glider name only.
+- **Sites** are public by default:
+  - Public sites are visible and editable by any registered pilot.
+  - Private sites are visible/editable only by their owner.
+  - On group or public flight views, site details remain visible read-only.
+- The old buddy sharing feature has been removed. Existing flights from before this change are private by default until explicitly shared.
+
 ## Coming Soon
 
-* Flight tagging and advanced search
 * More fields, more statistics
 * Data export
 * Offline app
@@ -52,7 +68,9 @@ This app is designed for hang gliding and paragliding pilots who want to keep re
   own OpenTopoData instance. Profiles are cached per flight in `flights.terrainProfile` and computed when a
   flight is opened for the first time.
 * CesiumJS assets are copied automatically from `node_modules/cesium` into `public/static/cesium` by `npm run make` (which runs as part of `npm run dev` and `npm run build`).
-* Create MySQL database, then run `npm run db_migrate` to create DB tables (note: this requires all previous steps to be done)
+* Create MySQL database, then run `npm run db_migrate` to create/update DB tables (note: this requires all previous steps to be done).
+  Migrations include the groups/sharing foundation, site visibility, and a one-time recalculation of stored IGC altitudes in meters.
+  The obsolete legacy `buddies` table is dropped by migration.
 
 Run in Development Mode:
 * `npm run dev` to start Hapi application server
