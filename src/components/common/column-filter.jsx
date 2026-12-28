@@ -60,8 +60,12 @@ export default class ColumnFilter extends React.Component {
     this.state = { open: false, dropdownAlign: 'center', search: '' };
     this.wrapperRef = React.createRef();
     this.dropdownRef = React.createRef();
+    this.rangeSliderRef = React.createRef();
     this.handleClickOutside = this.handleClickOutside.bind(this);
     this.toggleOpen = this.toggleOpen.bind(this);
+    this.handleRangeMoveStart = this.handleRangeMoveStart.bind(this);
+    this.handleRangeMove = this.handleRangeMove.bind(this);
+    this.handleRangeMoveEnd = this.handleRangeMoveEnd.bind(this);
     this.handleRangePointerDown = this.handleRangePointerDown.bind(this);
     this.handleRangePointerEnd = this.handleRangePointerEnd.bind(this);
   }
@@ -80,6 +84,8 @@ export default class ColumnFilter extends React.Component {
   componentWillUnmount() {
     document.removeEventListener('mousedown', this.handleClickOutside);
     document.removeEventListener('touchstart', this.handleClickOutside);
+    document.removeEventListener('mousemove', this.handleRangeMove);
+    document.removeEventListener('mouseup', this.handleRangeMoveEnd);
   }
 
   handleClickOutside(e) {
@@ -153,6 +159,133 @@ export default class ColumnFilter extends React.Component {
 
     const field = Math.abs(value - from) <= Math.abs(to - value) ? 'from' : 'to';
     this.handleRangeChange(field, String(value), { from, to }, bounds);
+  }
+
+  handleRangeMoveStart(e, from, to, bounds) {
+    if (e && e.button !== undefined && e.button !== 0) {
+      return;
+    }
+    const slider = this.rangeSliderRef.current;
+    if (!slider) {
+      return;
+    }
+    const rect = slider.getBoundingClientRect();
+    if (!rect.width) {
+      return;
+    }
+    if (e && e.preventDefault) {
+      e.preventDefault();
+    }
+    if (e && e.stopPropagation) {
+      e.stopPropagation();
+    }
+
+    if (this.isDateRange()) {
+      const minTs = dateNumToTimestamp(bounds.min);
+      const maxTs = dateNumToTimestamp(bounds.max);
+      if (isNaN(minTs) || isNaN(maxTs)) {
+        return;
+      }
+      const maxOffset = Math.max(0, Math.round((maxTs - minTs) / DAY_MS));
+      const fromOff = clamp(Math.round((dateNumToTimestamp(Number(from)) - minTs) / DAY_MS), 0, maxOffset);
+      const toOff = clamp(Math.round((dateNumToTimestamp(Number(to)) - minTs) / DAY_MS), 0, maxOffset);
+      const startFromOff = Math.min(fromOff, toOff);
+      const span = Math.abs(toOff - fromOff);
+      if (span >= maxOffset) {
+        return;
+      }
+      this._rangeMove = {
+        isDate: true,
+        startX: e && typeof e.clientX === 'number' ? e.clientX : 0,
+        barWidth: rect.width,
+        minTs,
+        maxOffset,
+        startFromOff,
+        span,
+        bounds
+      };
+    } else {
+      const min = Number(bounds.min);
+      const max = Number(bounds.max);
+      if (!isFinite(min) || !isFinite(max) || max <= min) {
+        return;
+      }
+      const fromNum = Number(from);
+      const toNum = Number(to);
+      if (!isFinite(fromNum) || !isFinite(toNum)) {
+        return;
+      }
+      const startFrom = Math.min(fromNum, toNum);
+      const span = Math.abs(toNum - fromNum);
+      if (span >= max - min) {
+        return;
+      }
+      this._rangeMove = {
+        isDate: false,
+        startX: e && typeof e.clientX === 'number' ? e.clientX : 0,
+        barWidth: rect.width,
+        min,
+        max,
+        startFrom,
+        span,
+        bounds
+      };
+    }
+
+    document.addEventListener('mousemove', this.handleRangeMove);
+    document.addEventListener('mouseup', this.handleRangeMoveEnd);
+  }
+
+  handleRangeMove(e) {
+    const move = this._rangeMove;
+    if (!move || !e) {
+      return;
+    }
+    const dx = (typeof e.clientX === 'number' ? e.clientX : move.startX) - move.startX;
+    if (dx !== 0) {
+      this._suppressClickUntil = Date.now() + 350;
+    }
+
+    if (move.isDate) {
+      const deltaOff = Math.round((dx / move.barWidth) * move.maxOffset);
+      const maxFromOff = Math.max(0, move.maxOffset - move.span);
+      const newFromOff = clamp(move.startFromOff + deltaOff, 0, maxFromOff);
+      const newToOff = newFromOff + move.span;
+      const newFrom = timestampToDateNum(move.minTs + newFromOff * DAY_MS);
+      const newTo = timestampToDateNum(move.minTs + newToOff * DAY_MS);
+      if (move.lastFrom === newFrom && move.lastTo === newTo) {
+        return;
+      }
+      move.lastFrom = newFrom;
+      move.lastTo = newTo;
+      if (newFrom === Number(move.bounds.min) && newTo === Number(move.bounds.max)) {
+        this.emitChange('All');
+      } else {
+        this.emitChange({ from: String(newFrom), to: String(newTo) });
+      }
+      return;
+    }
+
+    const delta = Math.round((dx / move.barWidth) * (move.max - move.min));
+    const maxFrom = move.max - move.span;
+    const newFrom = clamp(Math.round(move.startFrom + delta), move.min, maxFrom);
+    const newTo = newFrom + move.span;
+    if (move.lastFrom === newFrom && move.lastTo === newTo) {
+      return;
+    }
+    move.lastFrom = newFrom;
+    move.lastTo = newTo;
+    if (newFrom <= move.min && newTo >= move.max) {
+      this.emitChange('All');
+    } else {
+      this.emitChange({ from: String(newFrom), to: String(newTo) });
+    }
+  }
+
+  handleRangeMoveEnd() {
+    document.removeEventListener('mousemove', this.handleRangeMove);
+    document.removeEventListener('mouseup', this.handleRangeMoveEnd);
+    this._rangeMove = null;
   }
 
   handleRangeDateChange(field, isoStr, currentV, bounds) {
@@ -429,6 +562,64 @@ export default class ColumnFilter extends React.Component {
     this.emitChange(selected.length ? selected : 'All');
   }
 
+  renderRangeMoveHandle(from, to, bounds) {
+    let lowPct;
+    let highPct;
+
+    if (this.isDateRange()) {
+      const minTs = dateNumToTimestamp(bounds.min);
+      const maxTs = dateNumToTimestamp(bounds.max);
+      if (isNaN(minTs) || isNaN(maxTs)) {
+        return null;
+      }
+      const maxOffset = Math.max(0, Math.round((maxTs - minTs) / DAY_MS));
+      if (maxOffset <= 0) {
+        return null;
+      }
+      const fromOff = clamp(Math.round((dateNumToTimestamp(Number(from)) - minTs) / DAY_MS), 0, maxOffset);
+      const toOff = clamp(Math.round((dateNumToTimestamp(Number(to)) - minTs) / DAY_MS), 0, maxOffset);
+      if (fromOff <= 0 && toOff >= maxOffset) {
+        return null;
+      }
+      lowPct = (Math.min(fromOff, toOff) / maxOffset) * 100;
+      highPct = (Math.max(fromOff, toOff) / maxOffset) * 100;
+    } else {
+      const min = Number(bounds.min);
+      const max = Number(bounds.max);
+      if (!isFinite(min) || !isFinite(max) || max <= min) {
+        return null;
+      }
+      if (Number(from) <= min && Number(to) >= max) {
+        return null;
+      }
+      const pctValue = value => clamp(((Number(value) - min) / (max - min)) * 100, 0, 100);
+      lowPct = Math.min(pctValue(from), pctValue(to));
+      highPct = Math.max(pctValue(from), pctValue(to));
+    }
+
+    const midPct = (lowPct + highPct) / 2;
+    // The two dots sit 12.5% of the selected range width either side of the
+    // centre (a 25% wide handle zone); CSS enforces a usable minimum width.
+    const handleWidthPct = (highPct - lowPct) * 0.25;
+
+    return (
+      <span
+        className='filter-range-move-handle'
+        style={{ left: `${midPct}%`, width: `${handleWidthPct}%` }}
+        title='Drag to shift the selected range'
+        onMouseDown={e => this.handleRangeMoveStart(e, from, to, bounds)}
+        onClick={e => e.stopPropagation()}
+      >
+        <span className='filter-range-move-dots' aria-hidden='true'>
+          <span className='filter-range-move-dot'/>
+          <span className='filter-range-move-dot'/>
+          <span className='filter-range-move-dot'/>
+          <span className='filter-range-move-dot'/>
+        </span>
+      </span>
+    );
+  }
+
   renderSearch() {
     return (
       <div className='filter-search'>
@@ -635,6 +826,7 @@ export default class ColumnFilter extends React.Component {
         {this.renderDateShortcuts()}
         <div
           className='filter-range-slider'
+          ref={this.rangeSliderRef}
           style={{ '--low': pct(fromOff), '--high': pct(toOff) }}
           onMouseDown={this.handleRangePointerDown}
           onMouseUp={this.handleRangePointerEnd}
@@ -658,6 +850,7 @@ export default class ColumnFilter extends React.Component {
             value={toOff}
             onChange={e => this.handleRangeChange('to', String(dateNumAt(Number(e.target.value))), { from, to }, bounds)}
           />
+          {this.renderRangeMoveHandle(from, to, bounds)}
         </div>
         <div className='filter-range-values'>
           <label className='filter-range-field'>
@@ -727,6 +920,7 @@ export default class ColumnFilter extends React.Component {
       <div className='filter-range'>
         <div
           className='filter-range-slider'
+          ref={this.rangeSliderRef}
           style={{ '--low': pct(from), '--high': pct(to) }}
           onMouseDown={this.handleRangePointerDown}
           onMouseUp={this.handleRangePointerEnd}
@@ -750,6 +944,7 @@ export default class ColumnFilter extends React.Component {
             value={to}
             onChange={e => this.handleRangeChange('to', e.target.value, { from, to }, bounds)}
           />
+          {this.renderRangeMoveHandle(from, to, bounds)}
         </div>
         <div className='filter-range-values'>
           <label className='filter-range-field'>

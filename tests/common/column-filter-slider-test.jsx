@@ -115,6 +115,99 @@ describe('ColumnFilter slider', () => {
     expect(filterValue).to.deep.equal({ from: '100', to: '200' });
   });
 
+  it('renders a move handle only when the selected range can shift', () => {
+    const { container, rerender } = render(
+      <ColumnFilter column={column} rows={rows} value={'All'} onChange={() => {}} />
+    );
+    fireEvent.click(container.querySelector('.column-filter-icon'));
+    expect(container.querySelector('.filter-range-move-handle')).to.not.be.ok;
+
+    rerender(
+      <ColumnFilter column={column} rows={rows} value={{ from: '150', to: '250' }} onChange={() => {}} />
+    );
+    const handle = container.querySelector('.filter-range-move-handle');
+    expect(handle).to.be.ok;
+    expect(handle.querySelectorAll('.filter-range-move-dot')).to.have.lengthOf(4);
+    expect(handle.style.left).to.equal('50%');
+    expect(handle.style.width).to.equal('12.5%');
+  });
+
+  it('shifts a numeric range by dragging its move handle', () => {
+    const changes = [];
+    let filterValue = { from: '150', to: '250' };
+    const onChange = (k, v) => {
+      filterValue = v;
+      changes.push(v);
+    };
+    const { container } = render(
+      <ColumnFilter column={column} rows={rows} value={filterValue} onChange={onChange} />
+    );
+    fireEvent.click(container.querySelector('.column-filter-icon'));
+    const bar = container.querySelector('.filter-range-slider');
+    bar.getBoundingClientRect = () => ({ left: 0, top: 0, right: 200, bottom: 20, width: 200, height: 20 });
+    const handle = container.querySelector('.filter-range-move-handle');
+
+    fireEvent.mouseDown(handle, { clientX: 100 });
+    fireEvent.mouseMove(document, { clientX: 150 });
+    expect(filterValue).to.deep.equal({ from: '200', to: '300' });
+
+    fireEvent.mouseMove(document, { clientX: 200 });
+    expect(filterValue).to.deep.equal({ from: '200', to: '300' });
+
+    fireEvent.mouseUp(document, { clientX: 200 });
+    fireEvent.mouseMove(document, { clientX: 300 });
+    expect(changes).to.deep.equal([ { from: '200', to: '300' } ]);
+  });
+
+  it('shifts a date range by dragging its move handle and is hidden for the full range', () => {
+    const dateColumn = {
+      key: 'd', label: 'Date', sortingKey: 'dnum', defaultSortingDirection: false,
+      filter: { type: 'range', format: 'date' }
+    };
+    const dateRows = [
+      { id: 1, dnum: 20260101 },
+      { id: 2, dnum: 20260615 },
+      { id: 3, dnum: 20261231 }
+    ];
+    let filterValue = { from: '20260701', to: '20260731' };
+    const { container } = render(
+      <ColumnFilter
+        column={dateColumn}
+        rows={dateRows}
+        value={filterValue}
+        onChange={(k, v) => { filterValue = v; }}
+      />
+    );
+    fireEvent.click(container.querySelector('.column-filter-icon'));
+    const bar = container.querySelector('.filter-range-slider');
+    bar.getBoundingClientRect = () => ({ left: 0, top: 0, right: 364, bottom: 20, width: 364, height: 20 });
+    const handle = container.querySelector('.filter-range-move-handle');
+    expect(handle).to.be.ok;
+
+    fireEvent.mouseDown(handle, { clientX: 0 });
+    fireEvent.mouseMove(document, { clientX: 31 });
+    expect(filterValue).to.deep.equal({ from: '20260801', to: '20260831' });
+    fireEvent.mouseUp(document);
+
+    expect(container.querySelector('.filter-range-move-handle')).to.be.ok;
+  });
+
+  it('hides the date range move handle for a full range', () => {
+    const dateColumn = {
+      key: 'd', label: 'Date', sortingKey: 'dnum', defaultSortingDirection: false,
+      filter: { type: 'range', format: 'date' }
+    };
+    const dateRows = [
+      { id: 1, dnum: 20260101 },
+      { id: 2, dnum: 20261231 }
+    ];
+    const { container } = render(
+      <ColumnFilter column={dateColumn} rows={dateRows} value={{ from: '20260101', to: '20261231' }} onChange={() => {}} />
+    );
+    fireEvent.click(container.querySelector('.column-filter-icon'));
+    expect(container.querySelector('.filter-range-move-handle')).to.not.be.ok;
+  });
+
   it('ignores bar clicks that originate from a thumb input', () => {
     let emitted = null;
     const { container } = render(

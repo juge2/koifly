@@ -221,6 +221,44 @@
   }
 }
 
+.filter-range-move-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 48px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateX(-50%);
+  cursor: grab;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.filter-range-move-dots {
+  pointer-events: none;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, 2px);
+  grid-template-rows: repeat(2, 2px);
+  gap: 2px;
+  justify-content: space-between;
+  align-content: center;
+}
+
+.filter-range-move-dot {
+  pointer-events: none;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.4);
+}
+
 .filter-range-slider {
   position: relative;
   height: 20px;
