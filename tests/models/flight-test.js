@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import dataService from '../../src/services/data-service';
 import FlightModel from '../../src/models/flight';
+import uiStateService from '../../src/services/ui-state-service';
 
 
 describe('FlightModel.getAltitudeAboveLaunch', () => {
@@ -120,6 +121,46 @@ describe('FlightModel.getSharedListOutput', () => {
     });
     expect(item.site).to.include({ id: 3, name: 'Alpha' });
     expect(item.groupIds).to.deep.equal([ 5 ]);
+  });
+});
+
+
+describe('FlightModel.getNewItemOutput visibility default', () => {
+  let originalStore;
+
+  beforeEach(() => {
+    originalStore = dataService.store;
+    dataService.store = {
+      pilot: { id: 1, altitudeUnit: 'meters', distanceUnit: 'kilometers' },
+      flights: {},
+      sites: {},
+      gliders: {},
+      gliderInspections: {}
+    };
+    uiStateService.reset();
+  });
+
+  afterEach(() => {
+    uiStateService.reset();
+    dataService.store = originalStore;
+  });
+
+  it('uses the last remembered visibility and groups for a new flight', () => {
+    FlightModel.rememberVisibility('groups');
+    FlightModel.rememberGroupIds([6, 5, 5, 'bad']);
+
+    const output = FlightModel.getNewItemOutput();
+
+    expect(output.visibility).to.equal('groups');
+    expect(output.groupIds).to.deep.equal([6, 5]);
+  });
+
+  it('falls back to me-only when no valid visibility was stored', () => {
+    uiStateService.setSetting('flightDefaultVisibility', 'invalid');
+
+    const output = FlightModel.getNewItemOutput();
+
+    expect(output.visibility).to.equal('me');
   });
 });
 

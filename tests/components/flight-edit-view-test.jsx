@@ -5,7 +5,9 @@ import Sinon from 'sinon';
 import FlightDraftService from '../../src/services/flight-draft-service';
 import FlightEditView from '../../src/components/flight-views/flight-edit-view';
 import FlightModel from '../../src/models/flight';
+import GroupModel from '../../src/models/group';
 import navigationService from '../../src/services/navigation-service';
+import uiStateService from '../../src/services/ui-state-service';
 
 
 function createViewWithItem(item) {
@@ -59,7 +61,20 @@ describe('FlightEditView track handling', () => {
 
 describe('FlightEditView visibility controls', () => {
   afterEach(() => {
+    uiStateService.reset();
     Sinon.restore();
+  });
+
+  it('remembers the chosen visibility for new flights', () => {
+    const view = createViewWithItem({
+      visibility: 'me',
+      groupIds: []
+    });
+    view.state.groups = [];
+
+    view.handleVisibilityChange('visibility', 'public');
+
+    expect(uiStateService.getSetting('flightDefaultVisibility')).to.equal('public');
   });
 
   it('preselects all groups when visibility switches to groups', () => {
@@ -79,6 +94,45 @@ describe('FlightEditView visibility controls', () => {
 
     view.handleGroupToggle(5, { target: { checked: false } });
     expect(view.state.item.groupIds).to.deep.equal([ 6 ]);
+    expect(uiStateService.getSetting('flightDefaultGroupIds')).to.deep.equal([ 6 ]);
+  });
+
+  it('supports selecting and clearing all groups', () => {
+    const view = createViewWithItem({
+      visibility: 'groups',
+      groupIds: [ 5 ]
+    });
+    view.state.groups = [
+      { id: 5, name: 'Club' },
+      { id: 6, name: 'Friends' }
+    ];
+
+    view.handleAllGroupsToggle({ target: { checked: true } });
+    expect(view.state.item.groupIds).to.deep.equal([5, 6]);
+    expect(uiStateService.getSetting('flightDefaultGroupIds')).to.deep.equal([5, 6]);
+
+    view.handleAllGroupsToggle({ target: { checked: false } });
+    expect(view.state.item.groupIds).to.deep.equal([]);
+    expect(uiStateService.getSetting('flightDefaultGroupIds')).to.deep.equal([]);
+  });
+
+  it('keeps remembered groups instead of selecting all when they load', async () => {
+    Sinon.stub(GroupModel, 'loadList').resolves({
+      groups: [
+        { id: 5, name: 'Club' },
+        { id: 6, name: 'Friends' }
+      ]
+    });
+    const view = createViewWithItem({
+      visibility: 'groups',
+      groupIds: [ 5 ]
+    });
+    view.state.groups = [];
+
+    view.componentDidMount();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(view.state.item.groupIds).to.deep.equal([ 5 ]);
   });
 
   it('requires at least one selected group when visibility is groups', () => {

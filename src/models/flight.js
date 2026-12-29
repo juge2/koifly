@@ -4,9 +4,27 @@ import dataService from '../services/data-service';
 import Distance from '../utils/distance';
 import GliderModel from './glider';
 import SiteModel from './site';
+import uiStateService from '../services/ui-state-service';
 import Util from '../utils/util';
 import { normalizeTags } from '../utils/tags';
 import { parseNotes, serializeNotes } from '../utils/flight-notes';
+
+
+const FLIGHT_VISIBILITIES = ['me', 'groups', 'public'];
+const DEFAULT_VISIBILITY_SETTING = 'flightDefaultVisibility';
+const DEFAULT_GROUP_IDS_SETTING = 'flightDefaultGroupIds';
+
+
+function normalizeGroupIds(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .map(groupId => Number(groupId))
+    .filter((groupId, index, list) => (
+      Number.isInteger(groupId) && groupId > 0 && list.indexOf(groupId) === index
+    ));
+}
 
 
 /**
@@ -434,6 +452,12 @@ let FlightModel = {
       };
     }
 
+    const storedVisibility = uiStateService.getSetting(DEFAULT_VISIBILITY_SETTING, 'me');
+    const visibility = FLIGHT_VISIBILITIES.indexOf(storedVisibility) !== -1
+      ? storedVisibility
+      : 'me';
+    const groupIds = normalizeGroupIds(uiStateService.getSetting(DEFAULT_GROUP_IDS_SETTING, []));
+
     return {
       date: Util.today(),
       time: '',
@@ -448,11 +472,29 @@ let FlightModel = {
       remarks: '',
       notes: { version: 1, sections: [] },
       tags: [],
-      visibility: 'me',
-      groupIds: [],
+      visibility,
+      groupIds,
       igc: null,
       igcFileName: null
     };
+  },
+
+  /**
+   * Remembers the selected visibility for new flights.
+   * @param {string} value
+   */
+  rememberVisibility(value) {
+    const visibility = FLIGHT_VISIBILITIES.indexOf(value) !== -1 ? value : 'me';
+    uiStateService.setSetting(DEFAULT_VISIBILITY_SETTING, visibility);
+  },
+
+  /**
+   * Remembers the selected groups for new flights.
+   * @param {Array<number|string>} groupIds
+   */
+  rememberGroupIds(groupIds) {
+    const normalized = normalizeGroupIds(groupIds);
+    uiStateService.setSetting(DEFAULT_GROUP_IDS_SETTING, normalized);
   },
 
   /**

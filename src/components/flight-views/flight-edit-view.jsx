@@ -92,6 +92,7 @@ export default class FlightEditView extends React.Component {
     this.handleInputChange = this.handleInputChange.bind(this);
     this.handleVisibilityChange = this.handleVisibilityChange.bind(this);
     this.handleGroupToggle = this.handleGroupToggle.bind(this);
+    this.handleAllGroupsToggle = this.handleAllGroupsToggle.bind(this);
     this.handleInputFocus = this.handleInputFocus.bind(this);
     this.handleInputBlur = this.handleInputBlur.bind(this);
     this.handleCancelEdit = this.handleCancelEdit.bind(this);
@@ -110,15 +111,25 @@ export default class FlightEditView extends React.Component {
         const groups = (response && response.groups) || [];
         this.setState(prev => {
           const item = prev.item;
-          const shouldSelectAll = item && item.visibility === 'groups' &&
-            (!Array.isArray(item.groupIds) || !item.groupIds.length) &&
-            groups.length > 0;
+          if (!item) {
+            return { groups };
+          }
+          const availableGroupIds = groups.map(group => Number(group.id));
+          const currentGroupIds = Array.isArray(item.groupIds)
+            ? item.groupIds.map(groupId => Number(groupId))
+              .filter(groupId => availableGroupIds.indexOf(groupId) !== -1)
+            : [];
+          let nextGroupIds = currentGroupIds;
+          if (item.visibility === 'groups' && !nextGroupIds.length && availableGroupIds.length) {
+            nextGroupIds = availableGroupIds;
+          }
+          const groupIdsChanged = !Array.isArray(item.groupIds) ||
+            item.groupIds.length !== nextGroupIds.length ||
+            item.groupIds.some((groupId, index) => Number(groupId) !== nextGroupIds[index]);
           return {
             groups,
-            item: shouldSelectAll
-              ? Object.assign({}, item, {
-                groupIds: groups.map(group => Number(group.id))
-              })
+            item: groupIdsChanged
+              ? Object.assign({}, item, { groupIds: nextGroupIds })
               : item
           };
         }, () => {
@@ -215,6 +226,7 @@ export default class FlightEditView extends React.Component {
   }
 
   handleVisibilityChange(inputName, value) {
+    FlightModel.rememberVisibility(value);
     const current = this.state.item || {};
     const updates = { visibility: value };
     if (value === 'groups') {
@@ -225,6 +237,7 @@ export default class FlightEditView extends React.Component {
         : [];
       if (!selectedIds.length && this.state.groups.length) {
         updates.groupIds = this.state.groups.map(group => Number(group.id));
+        FlightModel.rememberGroupIds(updates.groupIds);
       } else if (!Array.isArray(current.groupIds)) {
         updates.groupIds = selectedIds;
       }
@@ -243,6 +256,18 @@ export default class FlightEditView extends React.Component {
     const nextGroupIds = event.target.checked
       ? selectedIds.concat([ numericId ]).filter((id, index, list) => list.indexOf(id) === index)
       : selectedIds.filter(id => id !== numericId);
+    FlightModel.rememberGroupIds(nextGroupIds);
+    const newItem = Object.assign({}, this.state.item, { groupIds: nextGroupIds });
+    this.setState({ item: newItem }, () => {
+      this.updateValidationErrors(this.getValidationErrors(true));
+    });
+  }
+
+  handleAllGroupsToggle(event) {
+    const nextGroupIds = event.target.checked
+      ? this.state.groups.map(group => Number(group.id))
+      : [];
+    FlightModel.rememberGroupIds(nextGroupIds);
     const newItem = Object.assign({}, this.state.item, { groupIds: nextGroupIds });
     this.setState({ item: newItem }, () => {
       this.updateValidationErrors(this.getValidationErrors(true));
@@ -325,6 +350,10 @@ export default class FlightEditView extends React.Component {
           mediaUploadErrors: []
         });
         if (isNewFlight && result.savedId) {
+          FlightModel.rememberVisibility(this.state.item.visibility || 'me');
+          if (this.state.item.visibility === 'groups') {
+            FlightModel.rememberGroupIds(this.state.item.groupIds || []);
+          }
           FlightDraftService.clear();
           navigationService.goToItemView(FlightModel.keys.single, result.savedId);
         } else {
@@ -755,6 +784,9 @@ export default class FlightEditView extends React.Component {
   renderVisibilityControls() {
     const visibility = this.state.item.visibility || 'me';
     const selectedGroupIds = (this.state.item.groupIds || []).map(id => Number(id));
+    const allGroupIds = (this.state.groups || []).map(group => Number(group.id));
+    const allGroupsSelected = allGroupIds.length > 0 &&
+      allGroupIds.every(groupId => selectedGroupIds.indexOf(groupId) !== -1);
 
     return (
       <SectionRow>
@@ -793,21 +825,35 @@ export default class FlightEditView extends React.Component {
                   <span className='flight-visibility-empty'>
                     No groups yet — manage groups in Pilot.
                   </span>
-                ) : this.state.groups.map(group => (
-                  <label
-                    key={group.id}
-                    className='flight-visibility-group-option'
-                  >
-                    <input
-                      type='checkbox'
-                      checked={selectedGroupIds.indexOf(Number(group.id)) !== -1}
-                      onChange={event => this.handleGroupToggle(group.id, event)}
-                      onFocus={this.handleInputFocus}
-                      onBlur={this.handleInputBlur}
-                    />
-                    <span>{group.name}</span>
-                  </label>
-                ))}
+                ) : (
+                  <React.Fragment>
+                    <label className='flight-visibility-group-option flight-visibility-group-select-all'>
+                      <input
+                        type='checkbox'
+                        checked={allGroupsSelected}
+                        onChange={this.handleAllGroupsToggle}
+                        onFocus={this.handleInputFocus}
+                        onBlur={this.handleInputBlur}
+                      />
+                      <span>Select all</span>
+                    </label>
+                    {this.state.groups.map(group => (
+                      <label
+                        key={group.id}
+                        className='flight-visibility-group-option'
+                      >
+                        <input
+                          type='checkbox'
+                          checked={selectedGroupIds.indexOf(Number(group.id)) !== -1}
+                          onChange={event => this.handleGroupToggle(group.id, event)}
+                          onFocus={this.handleInputFocus}
+                          onBlur={this.handleInputBlur}
+                        />
+                        <span>{group.name}</span>
+                      </label>
+                    ))}
+                  </React.Fragment>
+                )}
               </div>
             )}
           </div>
@@ -970,6 +1016,8 @@ export default class FlightEditView extends React.Component {
               />
             </SectionRow>
 
+            {this.renderVisibilityControls()}
+
             <SectionRow>
               <TagsInput
                 tags={this.state.item.tags}
@@ -994,8 +1042,6 @@ export default class FlightEditView extends React.Component {
                 onBlur={this.handleInputBlur}
               />
             </SectionRow>
-
-            {this.renderVisibilityControls()}
 
             <SectionRow isMobileLast={true}>
               {this.state.item.notes === undefined ? (
