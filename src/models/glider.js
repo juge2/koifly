@@ -95,6 +95,14 @@ let GliderModel = {
         field: 'Glider type'
       }
     },
+    manufacturer: {
+      method: 'text',
+      rules: {
+        defaultVal: '',
+        maxLength: 100,
+        field: 'Manufacturer'
+      }
+    },
     buyDate: {
       method: 'date',
       rules: {
@@ -302,6 +310,7 @@ let GliderModel = {
         size: glider.size || null,
         enClass: glider.enClass || null,
         gliderType: glider.gliderType || null,
+        manufacturer: glider.manufacturer || null,
         serialNumber: glider.serialNumber || null,
         buyDate: glider.buyDate || null,
         manufactureDate: glider.manufactureDate || null,
@@ -352,6 +361,7 @@ let GliderModel = {
       size: glider.size || null,
       enClass: glider.enClass || null,
       gliderType: glider.gliderType || null,
+      manufacturer: glider.manufacturer || null,
       buyDate: glider.buyDate || null,
       manufactureDate: glider.manufactureDate || null,
       serialNumber: glider.serialNumber || null,
@@ -397,6 +407,7 @@ let GliderModel = {
       size: glider.size || '',
       enClass: glider.enClass || '',
       gliderType: glider.gliderType || '',
+      manufacturer: glider.manufacturer || '',
       buyDate: glider.buyDate || '',
       manufactureDate: glider.manufactureDate || '',
       serialNumber: glider.serialNumber || '',
@@ -427,6 +438,7 @@ let GliderModel = {
       size: '',
       enClass: '',
       gliderType: '',
+      manufacturer: '',
       buyDate: '',
       manufactureDate: '',
       serialNumber: '',
@@ -457,6 +469,7 @@ let GliderModel = {
       size: newGlider.size || null,
       enClass: newGlider.enClass || null,
       gliderType: newGlider.gliderType || null,
+      manufacturer: newGlider.manufacturer || null,
       buyDate: newGlider.buyDate || null,
       manufactureDate: newGlider.manufactureDate || null,
       serialNumber: newGlider.serialNumber || null,

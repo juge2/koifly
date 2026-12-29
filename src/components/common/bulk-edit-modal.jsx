@@ -26,6 +26,10 @@ const GLIDER_CLASS_OPTIONS = [
   { value: 'D', text: 'D' },
   { value: 'CCC', text: 'CCC' }
 ];
+const GLIDER_TYPE_OPTIONS = [
+  { value: 'Paraglider', text: 'Paraglider' },
+  { value: 'Hang glider', text: 'Hang glider' }
+];
 const SITE_LAUNCH_OPTIONS = [
   { value: 'foot', text: 'Foot' },
   { value: 'winch', text: 'Winch' }
@@ -72,7 +76,8 @@ function buildFields(props) {
   return [
     { key: 'size', label: 'Size', type: 'text' },
     { key: 'enClass', label: 'EN class', type: 'select', options: GLIDER_CLASS_OPTIONS },
-    { key: 'gliderType', label: 'Type', type: 'text' },
+    { key: 'gliderType', label: 'Type', type: 'select', options: GLIDER_TYPE_OPTIONS },
+    { key: 'manufacturer', label: 'Manufacturer', type: 'text' },
     { key: 'inspectionIntervalMonths', label: 'Inspection interval months', type: 'number' },
     { key: 'inspectionIntervalHours', label: 'Inspection interval hours', type: 'number' },
     { key: 'tags', label: 'Tags', type: 'tags' },

@@ -40,6 +40,7 @@ export default class GliderEditView extends React.Component {
       size: null,
       enClass: null,
       gliderType: null,
+      manufacturer: null,
       buyDate: null,
       manufactureDate: null,
       serialNumber: null,
@@ -384,6 +385,18 @@ export default class GliderEditView extends React.Component {
                 noSort={true}
                 errorMessage={this.state.validationErrors.gliderType}
                 onChangeFunc={this.handleInputChange}
+                onFocus={this.handleInputFocus}
+                onBlur={this.handleInputBlur}
+              />
+            </SectionRow>
+
+            <SectionRow>
+              <TextInput
+                inputValue={this.state.item.manufacturer}
+                labelText='Manufacturer:'
+                inputName='manufacturer'
+                errorMessage={this.state.validationErrors.manufacturer}
+                onChange={this.handleInputChange}
                 onFocus={this.handleInputFocus}
                 onBlur={this.handleInputBlur}
               />

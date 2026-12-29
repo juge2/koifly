@@ -102,6 +102,12 @@ const Glider = db.define(
       defaultValue: null
     },
 
+    manufacturer: {
+      type: Sequelize.STRING(100), // eslint-disable-line new-cap
+      allowNull: true,
+      defaultValue: null
+    },
+
     buyDate: {
       type: Sequelize.DATEONLY,
       allowNull: true,

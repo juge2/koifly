@@ -49,6 +49,7 @@ const GLIDER_FIELDS = [
   'size',
   'enClass',
   'gliderType',
+  'manufacturer',
   'inspectionIntervalMonths',
   'inspectionIntervalHours',
   'tags',
@@ -399,7 +400,16 @@ async function updateGliders(pilot, ids, changes) {
     if (field === 'size') {
       data.size = normalizeText(changes.value, 'Size', 50) || null;
     } else if (field === 'gliderType') {
-      data.gliderType = normalizeText(changes.value, 'Type', 100) || null;
+      const allowed = ['Paraglider', 'Hang glider'];
+      if (changes.value === '' || changes.value === null || changes.value === undefined) {
+        data.gliderType = null;
+      } else if (allowed.indexOf(changes.value) !== -1) {
+        data.gliderType = changes.value;
+      } else {
+        throw new KoiflyError(errorTypes.VALIDATION_ERROR, 'Glider type is invalid');
+      }
+    } else if (field === 'manufacturer') {
+      data.manufacturer = normalizeText(changes.value, 'Manufacturer', 100) || null;
     } else if (field === 'enClass') {
       const allowed = ['A', 'B', 'C', 'D', 'CCC'];
       if (changes.value === '' || changes.value === null || changes.value === undefined) {

@@ -163,6 +163,10 @@ export default class GliderView extends React.Component {
           </SectionRow>
 
           <SectionRow>
+            <RowContent label='Manufacturer:' value={Util.formatText(this.state.item.manufacturer)}/>
+          </SectionRow>
+
+          <SectionRow>
             <RowContent label='Size:' value={Util.formatText(this.state.item.size)}/>
           </SectionRow>
 

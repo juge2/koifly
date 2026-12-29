@@ -619,6 +619,7 @@ function saveGlider(data, pilotId) {
       size: data.size,
       enClass: data.enClass,
       gliderType: data.gliderType,
+      manufacturer: data.manufacturer,
       buyDate: data.buyDate,
       manufactureDate: data.manufactureDate,
       serialNumber: data.serialNumber,

@@ -169,6 +169,38 @@ describe('bulk handler', () => {
     expect(flightUpdate.firstCall.args[0]).to.deep.equal({ gliderId: null });
   });
 
+  it('bulk updates glider type and manufacturer', async () => {
+    stubPilotAndTransaction();
+    const glider = modelRecord({ id: 8, pilotId: 1 });
+    Sinon.stub(Glider, 'findAll').resolves([ glider ]);
+
+    const typeResult = await bulkHandler(bulkRequest({
+      dataType: 'glider',
+      operation: 'update',
+      ids: [ 8 ],
+      changes: { field: 'gliderType', value: 'Paraglider' }
+    }));
+    expect(typeResult.error).to.equal(undefined);
+    expect(glider.update.firstCall.args[0]).to.deep.equal({ gliderType: 'Paraglider' });
+
+    const manufacturerResult = await bulkHandler(bulkRequest({
+      dataType: 'glider',
+      operation: 'update',
+      ids: [ 8 ],
+      changes: { field: 'manufacturer', value: 'Ozone' }
+    }));
+    expect(manufacturerResult.error).to.equal(undefined);
+    expect(glider.update.secondCall.args[0]).to.deep.equal({ manufacturer: 'Ozone' });
+
+    const invalidResult = await bulkHandler(bulkRequest({
+      dataType: 'glider',
+      operation: 'update',
+      ids: [ 8 ],
+      changes: { field: 'gliderType', value: 'Other' }
+    }));
+    expect(invalidResult.error.type).to.equal(errorTypes.VALIDATION_ERROR);
+  });
+
   it('rejects ids that are not all owned before updating', async () => {
     stubPilotAndTransaction();
     Sinon.stub(Flight, 'findAll').resolves([ modelRecord({ id: 10, pilotId: 1 }) ]);

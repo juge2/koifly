@@ -210,6 +210,13 @@ export default class GliderListView extends React.Component {
         filter: { type: 'select' }
       },
       {
+        key: 'manufacturer',
+        label: 'Manufacturer',
+        group: 'glider',
+        defaultSortingDirection: true,
+        filter: { type: 'select' }
+      },
+      {
         key: 'serialNumber',
         label: 'Serial number',
         group: 'glider',

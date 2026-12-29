@@ -45,6 +45,27 @@ describe('BulkEditModal', () => {
     expect(onCompleted.calledOnce).to.equal(true);
   });
 
+  it('uses a glider type select and offers manufacturer for gliders', () => {
+    const { container } = render(
+      <BulkEditModal
+        dataType='glider'
+        mode='edit'
+        selectedRows={[ { id: 8 } ]}
+        onClose={() => {}}
+        onCompleted={() => {}}
+      />
+    );
+
+    const fieldSelect = container.querySelector('#bulk-edit-field');
+    fireEvent.change(fieldSelect, { target: { value: 'gliderType' } });
+    const typeOptions = Array.from(container.querySelectorAll('.bulk-edit-field select')[1].options)
+      .map(option => option.value);
+    expect(typeOptions).to.deep.equal(['Paraglider', 'Hang glider']);
+
+    fireEvent.change(fieldSelect, { target: { value: 'manufacturer' } });
+    expect(container.querySelector('.bulk-edit-field input')).to.be.ok;
+  });
+
   it('sends a bulk update for the selected field', async () => {
     const bulkSave = Sinon.stub(dataService, 'bulkSave').resolves({ affectedCount: 1 });
     const { container } = render(
