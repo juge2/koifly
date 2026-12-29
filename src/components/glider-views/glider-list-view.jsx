@@ -19,8 +19,6 @@ import TagsValue from '../common/section/tags-value';
 import View from '../common/view';
 import uiStateService from '../../services/ui-state-service';
 
-require('./glider-list-view.less');
-
 const DEFAULT_VISIBLE_COLUMN_KEYS = [
   'name',
   'pilotName',
@@ -370,7 +368,7 @@ export default class GliderListView extends React.Component {
     const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
 
     return (
-      <div className='glider-list-table'>
+      <div className='glider-list-table list-table'>
         <Table
           columns={columns}
           rows={rows}

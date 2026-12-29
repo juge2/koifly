@@ -71,6 +71,43 @@ table.koifly-table {
   }
 }
 
+.list-table {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+
+  @media (min-width: @medium-viewport) {
+    // Keep the horizontal scrollbar within reach on long lists and keep the
+    // header (with all column filters) visible while scrolling.
+    max-height: calc(100vh - 190px);
+    overflow-y: auto;
+  }
+
+  table.koifly-table {
+    table-layout: auto;
+    width: max-content;
+    min-width: 100%;
+
+    th {
+      white-space: normal;
+    }
+
+    td {
+      white-space: nowrap;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      background-color: @soft-white;
+    }
+  }
+
+  .th-label {
+    max-width: 8em;
+  }
+}
+
 .th-icon {
   display: inline-flex;
   align-items: center;

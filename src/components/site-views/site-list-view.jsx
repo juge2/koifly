@@ -292,17 +292,19 @@ export default class SiteListView extends React.Component {
     const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
 
     return (
-      <Table
-        columns={columns}
-        rows={rows}
-        hiddenColumns={this.getHiddenColumns()}
-        columnFilters={this.state.columnFilters}
-        onColumnFilterChange={this.handleColumnFilterChange}
-        currentPilotName={currentPilotName}
-        initialSortingField='name'
-        uiStateKey='siteListSorting'
-        onRowClick={this.handleRowClick}
-      />
+      <div className='site-list-table list-table'>
+        <Table
+          columns={columns}
+          rows={rows}
+          hiddenColumns={this.getHiddenColumns()}
+          columnFilters={this.state.columnFilters}
+          onColumnFilterChange={this.handleColumnFilterChange}
+          currentPilotName={currentPilotName}
+          initialSortingField='name'
+          uiStateKey='siteListSorting'
+          onRowClick={this.handleRowClick}
+        />
+      </div>
     );
   }
 

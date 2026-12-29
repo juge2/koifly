@@ -1180,7 +1180,7 @@ export default class FlightListView extends React.Component {
     const currentPilotName = dataService.store.pilot && (dataService.store.pilot.userName || dataService.store.pilot.email);
 
     return (
-      <div className='flight-list-table'>
+      <div className='flight-list-table list-table'>
         <Table
           columns={columns}
           rows={rows}
