@@ -111,6 +111,7 @@ let SiteModel = {
         tags: normalizeTags(site.tags),
         latLng: latLng,
         coordinates: Util.coordinatesToString(latLng),
+        pilotId: site.pilotId,
         pilotNames: normalizeTags(stats.pilotNames || []),
         startCountAll: stats.startCountAll || 0,
         startCountMy: stats.startCountMy || 0

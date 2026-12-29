@@ -1,0 +1,123 @@
+@import (reference) '../constants';
+
+.list-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  .button {
+    width: auto;
+    padding: 0 0.8em;
+  }
+}
+
+.bulk-edit-toggle-button {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: @row-height;
+  padding: 0 10px;
+  line-height: 1.05;
+  font-size: @font-mini;
+}
+
+.bulk-edit-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 8px 12px 0;
+  padding: 8px 10px;
+  background-color: @light-blue;
+  border: 1px solid @light-base;
+  border-radius: 6px;
+  font-size: @font-mini;
+}
+
+.bulk-edit-count {
+  font-weight: bold;
+  color: @dark-blue;
+}
+
+.bulk-edit-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bulk-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bulk-edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bulk-edit-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid @mild-base;
+  border-radius: 3px;
+  background: white;
+  font: inherit;
+}
+
+.bulk-edit-textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.bulk-edit-tags {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bulk-edit-hint {
+  color: @dark-base;
+  font-size: @font-mini;
+}
+
+.bulk-edit-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.bulk-edit-group-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bulk-edit-empty {
+  color: @dark-base;
+}
+
+.bulk-edit-delete-message p {
+  margin: 0 0 8px;
+}
+
+.bulk-edit-error {
+  padding: 8px 10px;
+  border-radius: 3px;
+  background-color: @light-brick;
+  color: @brick-color;
+}
+
+.bulk-edit-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}

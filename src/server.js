@@ -20,6 +20,7 @@ const setAuthCookie = require('./server/helpers/set-auth-cookie').default;
 const checkCsrfToken = require('./server/auth-handlers/check-csrf-token').default;
 const { CookieAuth, SESSION_COOKIE_NAME, createSessionScheme } = require('./server/auth-handlers/session-auth');
 
+const bulkHandler = require('./server/handlers/bulk-handler').default;
 const changePasswordHandler = require('./server/handlers/change-password-handler').default;
 const { createRateLimits } = require('./server/rate-limits');
 const { createSecurityHeadersExtension, getSecurityConfig } = require('./server/helpers/security-headers');
@@ -434,6 +435,22 @@ async function createServer(options = {}) {
       }
     },
     handler: queryHandler
+  });
+
+  server.route({
+    method: 'POST',
+    path: '/api/bulk-data',
+    options: {
+      auth: 'session',
+      pre: [
+        rateLimits.dataSaveUser,
+        checkCsrfToken
+      ],
+      payload: {
+        maxBytes: 262144
+      }
+    },
+    handler: bulkHandler
   });
 
   server.route({

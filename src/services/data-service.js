@@ -293,6 +293,21 @@ DataService.prototype.saveData = function(data, dataType) {
  *
  * @returns {Promise} - whether request was successful
  */
+/**
+ * Applies one bulk update or delete operation and merges returned data.
+ * @param {object} payload
+ * @returns {Promise}
+ */
+DataService.prototype.bulkSave = function(payload) {
+  return ajaxService
+    .post('/api/bulk-data', Object.assign({}, payload, { lastModified: this.lastModified }))
+    .then(serverResponse => {
+      this.populateStore(serverResponse);
+      return serverResponse;
+    });
+};
+
+
 DataService.prototype.createPilot = function(pilotCredentials) {
   return ajaxService
     .post('/api/signup', pilotCredentials)

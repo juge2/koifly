@@ -1,4 +1,7 @@
 import React from 'react';
+import BulkEditModal from '../common/bulk-edit-modal';
+import BulkEditToggleButton from '../common/bulk-edit-toggle-button';
+import BulkEditToolbar from '../common/bulk-edit-toolbar';
 import Button from '../common/buttons/button';
 import dataService from '../../services/data-service';
 import DesktopTopGrid from '../common/grids/desktop-top-grid';
@@ -13,7 +16,7 @@ import NavigationMenu from '../common/menu/navigation-menu';
 import navigationService from '../../services/navigation-service';
 import Section from '../common/section/section';
 import SectionLoader from '../common/section/section-loader';
-import Table from '../common/table';
+import Table, { getFilteredRows } from '../common/table';
 import Util from '../../utils/util';
 import TagsValue from '../common/section/tags-value';
 import View from '../common/view';
@@ -46,13 +49,24 @@ export default class GliderListView extends React.Component {
       loadingError: null,
       columnFilters: saved || {},
       hiddenColumns: Array.isArray(storedHiddenColumns) ? storedHiddenColumns : null,
-      columnOrder: Array.isArray(storedColumnOrder) ? storedColumnOrder : []
+      columnOrder: Array.isArray(storedColumnOrder) ? storedColumnOrder : [],
+      bulkMode: false,
+      selectedIds: [],
+      bulkAction: null
     };
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
     this.handleColumnFilterChange = this.handleColumnFilterChange.bind(this);
     this.handleHiddenColumnsChange = this.handleHiddenColumnsChange.bind(this);
     this.handleColumnOrderChange = this.handleColumnOrderChange.bind(this);
+    this.handleToggleBulkMode = this.handleToggleBulkMode.bind(this);
+    this.handleBulkSelectionChange = this.handleBulkSelectionChange.bind(this);
+    this.handleBulkSelectAll = this.handleBulkSelectAll.bind(this);
+    this.handleBulkClearSelection = this.handleBulkClearSelection.bind(this);
+    this.handleBulkEdit = this.handleBulkEdit.bind(this);
+    this.handleBulkDelete = this.handleBulkDelete.bind(this);
+    this.handleBulkActionClose = this.handleBulkActionClose.bind(this);
+    this.handleBulkCompleted = this.handleBulkCompleted.bind(this);
   }
 
   handleColumnFilterChange(columnKey, filterValue) {
@@ -96,6 +110,47 @@ export default class GliderListView extends React.Component {
 
   handleRowClick(itemId) {
     navigationService.goToItemView(GliderModel.keys.single, itemId);
+  }
+
+  handleToggleBulkMode() {
+    this.setState(prev => ({
+      bulkMode: !prev.bulkMode,
+      selectedIds: [],
+      bulkAction: null
+    }));
+  }
+
+  handleBulkSelectionChange(selectedIds) {
+    this.setState({ selectedIds });
+  }
+
+  handleBulkSelectAll() {
+    const rows = getFilteredRows(this.getRows(), this.getOrderedColumns(), this.state.columnFilters);
+    this.setState({ selectedIds: rows.map(row => row.id) });
+  }
+
+  handleBulkClearSelection() {
+    this.setState({ selectedIds: [] });
+  }
+
+  handleBulkEdit() {
+    if (this.state.selectedIds.length) {
+      this.setState({ bulkAction: 'edit' });
+    }
+  }
+
+  handleBulkDelete() {
+    if (this.state.selectedIds.length) {
+      this.setState({ bulkAction: 'delete' });
+    }
+  }
+
+  handleBulkActionClose() {
+    this.setState({ bulkAction: null });
+  }
+
+  handleBulkCompleted() {
+    this.setState({ bulkMode: false, selectedIds: [], bulkAction: null });
   }
 
   getColumns() {
@@ -315,6 +370,48 @@ export default class GliderListView extends React.Component {
     return <Button caption='Add Glider' onClick={this.handleAddItem}/>;
   }
 
+  renderBulkToggleButton() {
+    return (
+      <BulkEditToggleButton
+        isActive={this.state.bulkMode}
+        isEnabled={true}
+        onClick={this.handleToggleBulkMode}
+      />
+    );
+  }
+
+  renderBulkToolbar() {
+    if (!this.state.bulkMode) {
+      return null;
+    }
+    return (
+      <BulkEditToolbar
+        selectedCount={this.state.selectedIds.length}
+        onSelectAll={this.handleBulkSelectAll}
+        onClearSelection={this.handleBulkClearSelection}
+        onEdit={this.handleBulkEdit}
+        onDelete={this.handleBulkDelete}
+      />
+    );
+  }
+
+  renderBulkModal() {
+    if (!this.state.bulkAction) {
+      return null;
+    }
+    const selectedRows = this.getRows()
+      .filter(row => this.state.selectedIds.indexOf(row.id) !== -1);
+    return (
+      <BulkEditModal
+        dataType='glider'
+        mode={this.state.bulkAction}
+        selectedRows={selectedRows}
+        onClose={this.handleBulkActionClose}
+        onCompleted={this.handleBulkCompleted}
+      />
+    );
+  }
+
   renderMobileTopMenu() {
     return (
       <MobileTopMenu
@@ -379,6 +476,9 @@ export default class GliderListView extends React.Component {
           initialSortingField='name'
           uiStateKey='gliderListSorting'
           onRowClick={this.handleRowClick}
+          isBulkMode={this.state.bulkMode}
+          selectedIds={this.state.selectedIds}
+          onSelectionChange={this.handleBulkSelectionChange}
         />
       </div>
     );
@@ -401,15 +501,23 @@ export default class GliderListView extends React.Component {
 
         <Section>
           <DesktopTopGrid
-            leftElement={this.renderAddItemButton()}
+            leftElement={(
+              <div className='list-top-actions'>
+                {this.renderAddItemButton()}
+                {this.renderBulkToggleButton()}
+              </div>
+            )}
             rightElement={this.renderColumnsMenu()}
           />
           <div className='flight-count-row'>
             {this.renderColumnsMenu()}
+            {this.renderBulkToggleButton()}
           </div>
+          {this.renderBulkToolbar()}
           {this.renderFilterSummary()}
           {content}
           {this.renderLoader()}
+          {this.renderBulkModal()}
         </Section>
       </View>
     );

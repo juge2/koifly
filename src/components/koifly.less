@@ -119,7 +119,11 @@ input[type=checkbox] {
     margin-bottom: 0;
   }
 
-  .content:has(.list-table) .list-table {
+  .content:has(.list-table) > div > .section > * {
+    flex-shrink: 0;
+  }
+
+  .content:has(.list-table) > div > .section > .list-table {
     flex: 1 1 auto;
     min-height: 0;
   }

@@ -1,12 +1,17 @@
 import React from 'react';
 import { func, shape, string } from 'prop-types';
 import Altitude from '../../utils/altitude';
+import BulkEditModal from '../common/bulk-edit-modal';
+import BulkEditToggleButton from '../common/bulk-edit-toggle-button';
+import BulkEditToolbar from '../common/bulk-edit-toolbar';
 import Button from '../common/buttons/button';
 import dataService from '../../services/data-service';
 import Distance from '../../utils/distance';
 import EmptyList from '../common/empty-list';
 import ErrorBox from '../common/notice/error-box';
 import FlightModel from '../../models/flight';
+import GliderModel from '../../models/glider';
+import SiteModel from '../../models/site';
 import FlightListColumnsMenu from './flight-list-columns-menu';
 import FilterSummary from '../common/filter-summary';
 import GroupModel from '../../models/group';
@@ -142,7 +147,10 @@ export default class FlightListView extends React.Component {
       groups,
       sharedFlightsByScope: { groups: null, public: null },
       sharedLoadingByScope: { groups: false, public: false },
-      sharedErrorsByScope: { groups: null, public: null }
+      sharedErrorsByScope: { groups: null, public: null },
+      bulkMode: false,
+      selectedIds: [],
+      bulkAction: null
     };
 
     this.handleStoreModified = this.handleStoreModified.bind(this);
@@ -156,6 +164,14 @@ export default class FlightListView extends React.Component {
     this.handleRowClick = this.handleRowClick.bind(this);
     this.handleScopeChange = this.handleScopeChange.bind(this);
     this.handleSharedGroupChange = this.handleSharedGroupChange.bind(this);
+    this.handleToggleBulkMode = this.handleToggleBulkMode.bind(this);
+    this.handleBulkSelectionChange = this.handleBulkSelectionChange.bind(this);
+    this.handleBulkSelectAll = this.handleBulkSelectAll.bind(this);
+    this.handleBulkClearSelection = this.handleBulkClearSelection.bind(this);
+    this.handleBulkEdit = this.handleBulkEdit.bind(this);
+    this.handleBulkDelete = this.handleBulkDelete.bind(this);
+    this.handleBulkActionClose = this.handleBulkActionClose.bind(this);
+    this.handleBulkCompleted = this.handleBulkCompleted.bind(this);
     this.loadGroups = this.loadGroups.bind(this);
     this.loadSharedFlights = this.loadSharedFlights.bind(this);
 
@@ -234,11 +250,17 @@ export default class FlightListView extends React.Component {
     this.setState(prev => {
       const columnFilters = Object.assign({}, prev.columnFilters, filterUpdates);
       uiStateService.setSetting('flightListFilters', columnFilters);
-      return {
+      const updates = {
         scope: nextScope,
         columnFilters,
         activePresetId: null
       };
+      if (nextScope !== 'own') {
+        updates.bulkMode = false;
+        updates.selectedIds = [];
+        updates.bulkAction = null;
+      }
+      return updates;
     });
     if (nextScope !== 'own') {
       this.loadSharedFlights(nextScope);
@@ -317,7 +339,10 @@ export default class FlightListView extends React.Component {
       columnOrder,
       scope,
       groupId,
-      activePresetId: preset.id
+      activePresetId: preset.id,
+      bulkMode: scope === 'own' ? this.state.bulkMode : false,
+      selectedIds: scope === 'own' ? this.state.selectedIds : [],
+      bulkAction: scope === 'own' ? this.state.bulkAction : null
     });
     if (scope !== 'own') {
       this.loadSharedFlights(scope);
@@ -408,6 +433,55 @@ export default class FlightListView extends React.Component {
       } catch (e) { /* ignore */ }
     }
     navigationService.goToItemView(FlightModel.keys.single, itemId);
+  }
+
+  handleToggleBulkMode() {
+    if (this.state.bulkMode) {
+      this.setState({ bulkMode: false, selectedIds: [], bulkAction: null });
+      return;
+    }
+    if (!this.canBulkEdit()) {
+      return;
+    }
+    this.setState({ bulkMode: true, selectedIds: [], bulkAction: null });
+  }
+
+  handleBulkSelectionChange(selectedIds) {
+    this.setState({ selectedIds });
+  }
+
+  handleBulkSelectAll() {
+    const columns = this.getColumns();
+    const rows = getFilteredRows(this.getRows(), columns, this.state.columnFilters);
+    this.setState({ selectedIds: rows.map(row => row.id) });
+  }
+
+  handleBulkClearSelection() {
+    this.setState({ selectedIds: [] });
+  }
+
+  handleBulkEdit() {
+    if (this.state.selectedIds.length) {
+      this.setState({ bulkAction: 'edit' });
+    }
+  }
+
+  handleBulkDelete() {
+    if (this.state.selectedIds.length) {
+      this.setState({ bulkAction: 'delete' });
+    }
+  }
+
+  handleBulkActionClose() {
+    this.setState({ bulkAction: null });
+  }
+
+  handleBulkCompleted() {
+    this.setState({ bulkMode: false, selectedIds: [], bulkAction: null });
+  }
+
+  canBulkEdit() {
+    return this.state.scope === 'own';
   }
 
   isScopeShortcutActive(scope) {
@@ -1250,6 +1324,51 @@ export default class FlightListView extends React.Component {
     return <Button caption='Add Flight' onClick={this.handleAddItem}/>;
   }
 
+  renderBulkToggleButton() {
+    return (
+      <BulkEditToggleButton
+        isActive={this.state.bulkMode}
+        isEnabled={this.canBulkEdit() || this.state.bulkMode}
+        onClick={this.handleToggleBulkMode}
+      />
+    );
+  }
+
+  renderBulkToolbar() {
+    if (!this.state.bulkMode) {
+      return null;
+    }
+    return (
+      <BulkEditToolbar
+        selectedCount={this.state.selectedIds.length}
+        onSelectAll={this.handleBulkSelectAll}
+        onClearSelection={this.handleBulkClearSelection}
+        onEdit={this.handleBulkEdit}
+        onDelete={this.handleBulkDelete}
+      />
+    );
+  }
+
+  renderBulkModal() {
+    if (!this.state.bulkAction) {
+      return null;
+    }
+    const selectedRows = this.getRows()
+      .filter(row => this.state.selectedIds.indexOf(row.id) !== -1);
+    return (
+      <BulkEditModal
+        dataType='flight'
+        mode={this.state.bulkAction}
+        selectedRows={selectedRows}
+        siteOptions={SiteModel.getSiteValueTextList()}
+        gliderOptions={GliderModel.getGliderValueTextList()}
+        groups={this.state.groups}
+        onClose={this.handleBulkActionClose}
+        onCompleted={this.handleBulkCompleted}
+      />
+    );
+  }
+
   renderError() {
     return (
       <View onStoreModified={this.handleStoreModified} error={this.state.loadingError}>
@@ -1347,6 +1466,9 @@ export default class FlightListView extends React.Component {
           initialSortingField='date'
           uiStateKey='flightListSorting'
           onRowClick={this.handleRowClick}
+          isBulkMode={this.state.bulkMode}
+          selectedIds={this.state.selectedIds}
+          onSelectionChange={this.handleBulkSelectionChange}
         />
       </div>
     );
@@ -1370,7 +1492,10 @@ export default class FlightListView extends React.Component {
         <Section>
           <div className='flight-list-top-grid'>
             <div className='flight-list-top-left'>
-              {this.renderAddItemButton()}
+              <div className='list-top-actions'>
+                {this.renderAddItemButton()}
+                {this.renderBulkToggleButton()}
+              </div>
               {this.renderScopeControls()}
             </div>
             <div className='flight-list-top-right'>
@@ -1383,14 +1508,17 @@ export default class FlightListView extends React.Component {
             {this.renderFlightCounter()}
             {this.renderPresetsMenu()}
             {this.renderColumnsMenu()}
+            {this.renderBulkToggleButton()}
           </div>
           <div className='flight-scope-mobile'>
             {this.renderScopeBar()}
           </div>
           {this.renderSharedError()}
+          {this.renderBulkToolbar()}
           {this.renderFilterSummary()}
           {content}
           {this.renderLoader()}
+          {this.renderBulkModal()}
         </Section>
 
       </View>

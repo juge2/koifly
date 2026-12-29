@@ -141,6 +141,13 @@ export default class Table extends React.Component {
   }
 
   handleRowClick(rowId) {
+    if (this.props.isBulkMode) {
+      const row = (this.props.rows || []).find(item => item.id === rowId);
+      if (row && (!this.props.isRowSelectable || this.props.isRowSelectable(row))) {
+        this.toggleRowSelection(rowId);
+      }
+      return;
+    }
     if (this.props.onRowClick) {
       this.props.onRowClick(rowId, this.getSortingRows().map(row => row.id));
     }
@@ -149,6 +156,46 @@ export default class Table extends React.Component {
   handleColumnFilterChange(columnKey, filterValue) {
     if (this.props.onColumnFilterChange) {
       this.props.onColumnFilterChange(columnKey, filterValue);
+    }
+  }
+  getSelectedIds() {
+    return Array.isArray(this.props.selectedIds) ? this.props.selectedIds : [];
+  }
+
+  toggleRowSelection(rowId) {
+    const selected = this.getSelectedIds().slice();
+    const index = selected.indexOf(rowId);
+    if (index === -1) {
+      selected.push(rowId);
+    } else {
+      selected.splice(index, 1);
+    }
+    if (this.props.onSelectionChange) {
+      this.props.onSelectionChange(selected);
+    }
+  }
+
+  toggleVisibleSelection(rows) {
+    const selectableRows = rows.filter(row => (
+      !this.props.isRowSelectable || this.props.isRowSelectable(row)
+    ));
+    const selected = this.getSelectedIds().slice();
+    const allSelected = selectableRows.length > 0 &&
+      selectableRows.every(row => selected.indexOf(row.id) !== -1);
+    if (allSelected) {
+      const removeIds = selectableRows.map(row => row.id);
+      if (this.props.onSelectionChange) {
+        this.props.onSelectionChange(selected.filter(id => removeIds.indexOf(id) === -1));
+      }
+      return;
+    }
+    selectableRows.forEach(row => {
+      if (selected.indexOf(row.id) === -1) {
+        selected.push(row.id);
+      }
+    });
+    if (this.props.onSelectionChange) {
+      this.props.onSelectionChange(selected);
     }
   }
 
@@ -238,6 +285,9 @@ export default class Table extends React.Component {
 
   render() {
     const visibleColumns = this.getVisibleColumns();
+    const sortedRows = this.getSortingRows();
+    const selectedIds = this.getSelectedIds();
+    const bulkMode = Boolean(this.props.isBulkMode);
 
     const headerNodes = visibleColumns.map(column => {
       let arrow = '\u25bc';
@@ -271,10 +321,51 @@ export default class Table extends React.Component {
       );
     });
 
-    const sortedRows = this.getSortingRows();
+    if (bulkMode) {
+      const selectableRows = sortedRows.filter(row => (
+        !this.props.isRowSelectable || this.props.isRowSelectable(row)
+      ));
+      const allSelected = selectableRows.length > 0 &&
+        selectableRows.every(row => selectedIds.indexOf(row.id) !== -1);
+      headerNodes.unshift(
+        <th
+          key='column-bulk-select'
+          className='bulk-select-cell'
+          onClick={event => event.stopPropagation()}
+        >
+          <span className='th-content'>
+            <input
+              type='checkbox'
+              aria-label='Select all visible rows'
+              checked={allSelected}
+              disabled={selectableRows.length === 0}
+              onChange={() => this.toggleVisibleSelection(sortedRows)}
+            />
+          </span>
+        </th>
+      );
+    }
 
     const rowNodes = sortedRows.map(row => {
       const rowToDisplay = [];
+      if (bulkMode) {
+        const selectable = !this.props.isRowSelectable || this.props.isRowSelectable(row);
+        rowToDisplay.push(
+          <td
+            key={'cell-' + row.id + '-bulk-select'}
+            className='bulk-select-cell'
+            onClick={event => event.stopPropagation()}
+          >
+            <input
+              type='checkbox'
+              aria-label={`Select row ${row.id}`}
+              checked={selectedIds.indexOf(row.id) !== -1}
+              disabled={!selectable}
+              onChange={() => this.toggleRowSelection(row.id)}
+            />
+          </td>
+        );
+      }
       for (let i = 0; i < visibleColumns.length; i++) {
         const column = visibleColumns[i];
         const columnKey = column.key;
@@ -284,7 +375,9 @@ export default class Table extends React.Component {
           </td>
         );
       }
-      const rowClassName = row.id === this.props.selectedRowId ? 'x-selected' : undefined;
+      const isSelected = row.id === this.props.selectedRowId ||
+        (bulkMode && selectedIds.indexOf(row.id) !== -1);
+      const rowClassName = isSelected ? 'x-selected' : undefined;
       return (
         <tr
           key={'row-' + row.id}
@@ -329,5 +422,9 @@ Table.propTypes = {
   uiStateKey: string,
   storageKey: string,
   selectedRowId: oneOfType([number, string]),
-  onRowClick: func
+  onRowClick: func,
+  isBulkMode: bool,
+  selectedIds: arrayOf(oneOfType([number, string])),
+  onSelectionChange: func,
+  isRowSelectable: func
 };
