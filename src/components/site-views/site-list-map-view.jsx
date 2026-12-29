@@ -123,8 +123,12 @@ export default class SiteListMapView extends React.Component {
 
         <Section isFullScreen={true}>
           <DesktopTopGrid
-            leftElement={this.renderAddItemButton()}
-            rightElement={this.renderSwitch()}
+            leftElement={(
+              <div className='list-top-actions'>
+                {this.renderSwitch()}
+                {this.renderAddItemButton()}
+              </div>
+            )}
           />
 
           {this.renderMap()}

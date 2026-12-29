@@ -11,6 +11,7 @@ import EmptyList from '../common/empty-list';
 import ErrorBox from '../common/notice/error-box';
 import FlightModel from '../../models/flight';
 import GliderModel from '../../models/glider';
+import ListCount from '../common/list-count';
 import SiteModel from '../../models/site';
 import FlightListColumnsMenu from './flight-list-columns-menu';
 import FilterSummary from '../common/filter-summary';
@@ -1383,18 +1384,13 @@ export default class FlightListView extends React.Component {
     const rows = this.getRows();
     const columns = this.getColumns();
     const shown = getFilteredRows(rows, columns, this.state.columnFilters).length;
-    const active = shown !== rows.length;
     return (
-      <span className='flight-count'>
-        {active
-          ? [
-            <span key='shown' className='flight-count-shown'>{shown}</span>,
-            <span key='of' className='flight-count-of'> of </span>
-          ]
-          : null}
-        <span className='flight-count-total'>{rows.length}</span>
-        <span className='flight-count-label'> flights</span>
-      </span>
+      <ListCount
+        shown={shown}
+        total={rows.length}
+        singularLabel='flight'
+        pluralLabel='flights'
+      />
     );
   }
 

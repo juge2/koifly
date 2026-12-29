@@ -9,6 +9,7 @@ import EmptyList from '../common/empty-list';
 import ErrorBox from '../common/notice/error-box';
 import FlightListColumnsMenu from '../flight-views/flight-list-columns-menu';
 import FilterSummary from '../common/filter-summary';
+import ListCount from '../common/list-count';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
 import navigationService from '../../services/navigation-service';
@@ -372,6 +373,19 @@ export default class SiteListView extends React.Component {
     );
   }
 
+  renderCounter() {
+    const rows = this.getRows();
+    const shown = getFilteredRows(rows, this.getOrderedColumns(), this.state.columnFilters).length;
+    return (
+      <ListCount
+        shown={shown}
+        total={rows.length}
+        singularLabel='site'
+        pluralLabel='sites'
+      />
+    );
+  }
+
   renderFilterSummary() {
     if (!this.state.items || this.state.items.length === 0) {
       return null;
@@ -436,18 +450,20 @@ export default class SiteListView extends React.Component {
           <DesktopTopGrid
             leftElement={(
               <div className='list-top-actions'>
+                {this.renderSwitch()}
                 {this.renderAddItemButton()}
                 {this.renderBulkToggleButton()}
               </div>
             )}
             rightElement={(
-              <div className='site-list-top-right'>
+              <div className='list-top-right'>
                 {this.renderColumnsMenu()}
-                {this.renderSwitch()}
+                {this.renderCounter()}
               </div>
             )}
           />
           <div className='flight-count-row'>
+            {this.renderCounter()}
             {this.renderColumnsMenu()}
             {this.renderBulkToggleButton()}
           </div>

@@ -93,6 +93,10 @@ table.koifly-table {
       top: 0;
       z-index: 3;
       background-color: @soft-white;
+
+      &:has(.column-filter-dropdown) {
+        z-index: 20;
+      }
     }
   }
 

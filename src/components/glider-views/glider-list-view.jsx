@@ -10,6 +10,7 @@ import ErrorBox from '../common/notice/error-box';
 import FlightListColumnsMenu from '../flight-views/flight-list-columns-menu';
 import FilterSummary from '../common/filter-summary';
 import GliderModel from '../../models/glider';
+import ListCount from '../common/list-count';
 import MetricIcon from '../flight-views/metric-icon';
 import MobileTopMenu from '../common/menu/mobile-top-menu';
 import NavigationMenu from '../common/menu/navigation-menu';
@@ -447,6 +448,19 @@ export default class GliderListView extends React.Component {
     );
   }
 
+  renderCounter() {
+    const rows = this.getRows();
+    const shown = getFilteredRows(rows, this.getOrderedColumns(), this.state.columnFilters).length;
+    return (
+      <ListCount
+        shown={shown}
+        total={rows.length}
+        singularLabel='glider'
+        pluralLabel='gliders'
+      />
+    );
+  }
+
   renderFilterSummary() {
     if (!this.state.items || this.state.items.length === 0) {
       return null;
@@ -514,9 +528,15 @@ export default class GliderListView extends React.Component {
                 {this.renderBulkToggleButton()}
               </div>
             )}
-            rightElement={this.renderColumnsMenu()}
+            rightElement={(
+              <div className='list-top-right'>
+                {this.renderColumnsMenu()}
+                {this.renderCounter()}
+              </div>
+            )}
           />
           <div className='flight-count-row'>
+            {this.renderCounter()}
             {this.renderColumnsMenu()}
             {this.renderBulkToggleButton()}
           </div>
