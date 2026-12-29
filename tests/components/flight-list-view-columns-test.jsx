@@ -171,18 +171,21 @@ describe('FlightListView visibility and groups columns', () => {
     expect(view.state.columnFilters.groups).to.equal('All');
   });
 
-  it('switches the active scope when the visibility column filter is changed', async () => {
+  it('keeps the current scope and data when the visibility column filter changes', () => {
     const fetchStub = Sinon.stub(dataService, 'fetchSharedFlights').resolves({ flights: [] });
     const view = createView();
+    addFlights(view);
 
     view.handleColumnFilterChange('visibility', [ 'Public' ]);
-    await new Promise(resolve => setTimeout(resolve, 0));
-
-    expect(view.state.scope).to.equal('public');
+    expect(view.state.scope).to.equal('own');
     expect(view.state.columnFilters.visibility).to.deep.equal([ 'Public' ]);
-    expect(fetchStub.calledOnceWithExactly({ scope: 'public' })).to.equal(true);
+    expect(fetchStub.called).to.equal(false);
+    expect(view.getRows().map(row => row.id)).to.deep.equal([1, 2, 3]);
 
     view.handleColumnFilterChange('visibility', 'All');
-    expect(view.state.scope).to.equal('public');
+    expect(view.state.scope).to.equal('own');
+    expect(view.state.columnFilters.visibility).to.equal('All');
+    expect(fetchStub.called).to.equal(false);
+    expect(view.getRows().map(row => row.id)).to.deep.equal([1, 2, 3]);
   });
 });

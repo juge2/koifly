@@ -77,22 +77,6 @@ function getVisibilityLabel(visibility) {
 }
 
 
-function getScopeFromVisibilityFilter(filterValue) {
-  let values = [];
-  if (Array.isArray(filterValue)) {
-    values = filterValue;
-  } else if (filterValue && filterValue !== 'All') {
-    values = [ filterValue ];
-  }
-  if (values.length !== 1) {
-    return null;
-  }
-  const label = String(values[0]);
-  return Object.keys(SCOPE_VISIBILITY_LABELS)
-    .find(scope => SCOPE_VISIBILITY_LABELS[scope] === label) || null;
-}
-
-
 export default class FlightListView extends React.Component {
   constructor(props) {
     super(props);
@@ -201,10 +185,6 @@ export default class FlightListView extends React.Component {
   handleColumnFilterChange(columnKey, filterValue) {
     this.removeLocationFilterFromUrl(columnKey);
 
-    const previousScope = this.state.scope;
-    const nextScope = columnKey === 'visibility'
-      ? getScopeFromVisibilityFilter(filterValue)
-      : null;
     const nextGroupId = columnKey === 'groups'
       ? this.getGroupIdFromFilter(filterValue)
       : undefined;
@@ -219,16 +199,8 @@ export default class FlightListView extends React.Component {
         updates.groupId = nextGroupId;
         uiStateService.setSetting('flightListGroupId', nextGroupId);
       }
-      if (nextScope) {
-        updates.scope = nextScope;
-        uiStateService.setSetting('flightListScope', nextScope);
-      }
       return updates;
     });
-
-    if (nextScope && nextScope !== previousScope && nextScope !== 'own') {
-      this.loadSharedFlights(nextScope);
-    }
   }
 
   handleScopeChange(scope) {

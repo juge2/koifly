@@ -72,15 +72,8 @@ table.koifly-table {
 }
 
 .list-table {
-  overflow-x: auto;
+  overflow: auto;
   -webkit-overflow-scrolling: touch;
-
-  @media (min-width: @medium-viewport) {
-    // Keep the horizontal scrollbar within reach on long lists and keep the
-    // header (with all column filters) visible while scrolling.
-    max-height: calc(100vh - 190px);
-    overflow-y: auto;
-  }
 
   table.koifly-table {
     table-layout: auto;

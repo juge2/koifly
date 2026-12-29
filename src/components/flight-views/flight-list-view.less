@@ -82,11 +82,14 @@
   cursor: pointer;
   white-space: nowrap;
 
-  &:hover,
   &:focus {
+    outline: none;
+  }
+
+  &:hover,
+  &:focus-visible {
     border-color: @main-blue;
     color: @main-blue;
-    outline: none;
   }
 
   &.x-active {
@@ -113,11 +116,14 @@
   font-size: 1em;
   cursor: pointer;
 
-  &:hover,
   &:focus {
+    outline: none;
+  }
+
+  &:hover,
+  &:focus-visible {
     border-color: @main-blue;
     color: @main-blue;
-    outline: none;
   }
 }
 

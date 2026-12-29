@@ -1,6 +1,9 @@
 @import (reference) './constants';
 @import './general';
 
+@list-card-gap: 20px;
+@list-card-vertical-offset: (@header-height * 1.3) + @list-card-gap;
+
 body {
   /* Background pattern from Toptal Subtle Patterns */
   background: url('/static/images/foggy_birds.png') repeat;
@@ -86,13 +89,39 @@ input[type=checkbox] {
 
 // The flights card fits its table instead of stretching every column across
 // the whole window. It may grow a little with the window, but stops at a
-// comfortable width so extra space becomes page padding.
+// comfortable width so extra space becomes page padding. Its height is bound
+// to the viewport so the table scrollbars stay visible without scrolling the
+// page down first.
 @media (min-width: @medium-viewport) {
   .content:has(.list-table) {
+    display: flex;
+    flex-direction: column;
     width: max-content;
     max-width: calc(100vw - 40px);
-    margin-left: auto;
+    max-height: calc(100vh - @list-card-vertical-offset - var(--inspection-banner-height, 0px));
     margin-right: auto;
+    margin-bottom: @list-card-gap;
+    margin-left: auto;
+  }
+
+  .content:has(.list-table) > div {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .content:has(.list-table) > div > .section {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    margin-bottom: 0;
+  }
+
+  .content:has(.list-table) .list-table {
+    flex: 1 1 auto;
+    min-height: 0;
   }
 }
 
