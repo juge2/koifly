@@ -59,6 +59,39 @@ const COLUMN_GROUPS = [
 
 const formatCount = value => (value !== null && value !== undefined) ? String(value) : null;
 
+const VISIBILITY_LABELS = {
+  me: 'Me only',
+  groups: 'Groups',
+  public: 'Public'
+};
+
+const SCOPE_VISIBILITY_LABELS = {
+  own: 'Me only',
+  groups: 'Groups',
+  public: 'Public'
+};
+
+
+function getVisibilityLabel(visibility) {
+  return VISIBILITY_LABELS[visibility] || VISIBILITY_LABELS.me;
+}
+
+
+function getScopeFromVisibilityFilter(filterValue) {
+  let values = [];
+  if (Array.isArray(filterValue)) {
+    values = filterValue;
+  } else if (filterValue && filterValue !== 'All') {
+    values = [ filterValue ];
+  }
+  if (values.length !== 1) {
+    return null;
+  }
+  const label = String(values[0]);
+  return Object.keys(SCOPE_VISIBILITY_LABELS)
+    .find(scope => SCOPE_VISIBILITY_LABELS[scope] === label) || null;
+}
+
 
 export default class FlightListView extends React.Component {
   constructor(props) {
@@ -151,11 +184,9 @@ export default class FlightListView extends React.Component {
   }
 
   componentDidMount() {
+    this.loadGroups();
     if (this.state.scope !== 'own') {
       this.loadSharedFlights(this.state.scope);
-      if (this.state.scope === 'groups') {
-        this.loadGroups();
-      }
     }
   }
 
@@ -170,23 +201,73 @@ export default class FlightListView extends React.Component {
   handleColumnFilterChange(columnKey, filterValue) {
     this.removeLocationFilterFromUrl(columnKey);
 
+    const previousScope = this.state.scope;
+    const nextScope = columnKey === 'visibility'
+      ? getScopeFromVisibilityFilter(filterValue)
+      : null;
+    const nextGroupId = columnKey === 'groups'
+      ? this.getGroupIdFromFilter(filterValue)
+      : undefined;
+
     this.setState(prev => {
       const columnFilters = Object.assign({}, prev.columnFilters, { [columnKey]: filterValue });
+      const updates = { columnFilters, activePresetId: null };
       uiStateService.setSetting('flightListFilters', columnFilters);
       uiStateService.setSetting('flightListActivePreset', null);
-      return { columnFilters, activePresetId: null };
+
+      if (columnKey === 'groups') {
+        updates.groupId = nextGroupId;
+        uiStateService.setSetting('flightListGroupId', nextGroupId);
+      }
+      if (nextScope) {
+        updates.scope = nextScope;
+        uiStateService.setSetting('flightListScope', nextScope);
+      }
+      return updates;
     });
+
+    if (nextScope && nextScope !== previousScope && nextScope !== 'own') {
+      this.loadSharedFlights(nextScope);
+    }
   }
 
   handleScopeChange(scope) {
     const nextScope = normalizeFlightListScope(scope);
-    if (nextScope === this.state.scope) {
+    const isActive = this.isScopeShortcutActive(nextScope);
+
+    if (isActive) {
+      uiStateService.setSetting('flightListScope', 'own');
+      uiStateService.setSetting('flightListGroupId', null);
+      uiStateService.setSetting('flightListActivePreset', null);
+      this.setState(prev => {
+        const columnFilters = Object.assign({}, prev.columnFilters, {
+          visibility: 'All',
+          groups: 'All'
+        });
+        uiStateService.setSetting('flightListFilters', columnFilters);
+        return {
+          scope: 'own',
+          groupId: null,
+          columnFilters,
+          activePresetId: null
+        };
+      });
       return;
     }
 
+    const filterUpdates = this.getScopeFilterUpdates(nextScope);
+
     uiStateService.setSetting('flightListScope', nextScope);
     uiStateService.setSetting('flightListActivePreset', null);
-    this.setState({ scope: nextScope, activePresetId: null });
+    this.setState(prev => {
+      const columnFilters = Object.assign({}, prev.columnFilters, filterUpdates);
+      uiStateService.setSetting('flightListFilters', columnFilters);
+      return {
+        scope: nextScope,
+        columnFilters,
+        activePresetId: null
+      };
+    });
     if (nextScope !== 'own') {
       this.loadSharedFlights(nextScope);
       if (nextScope === 'groups') {
@@ -196,10 +277,28 @@ export default class FlightListView extends React.Component {
   }
 
   handleSharedGroupChange(event) {
-    const groupId = normalizeFlightListFilterId(event.target.value);
+    const requestedGroupId = normalizeFlightListFilterId(event.target.value);
+    const group = (this.state.groups || [])
+      .find(item => Number(item.id) === Number(requestedGroupId));
+    const currentGroupsFilter = this.state.columnFilters.groups;
+    const isSameGroup = Boolean(group) &&
+      requestedGroupId !== null &&
+      Number(requestedGroupId) === Number(this.state.groupId) &&
+      Array.isArray(currentGroupsFilter) &&
+      currentGroupsFilter.length === 1 &&
+      String(currentGroupsFilter[0]).toLowerCase() === String(group.name).toLowerCase();
+    const groupId = isSameGroup ? null : requestedGroupId;
+    const groupsFilter = isSameGroup || !group ? 'All' : [ group.name ];
     uiStateService.setSetting('flightListGroupId', groupId);
     uiStateService.setSetting('flightListActivePreset', null);
-    this.setState({ groupId, activePresetId: null });
+    this.setState(prev => {
+      const columnFilters = Object.assign({}, prev.columnFilters, {
+        visibility: [ SCOPE_VISIBILITY_LABELS.groups ],
+        groups: groupsFilter
+      });
+      uiStateService.setSetting('flightListFilters', columnFilters);
+      return { groupId, columnFilters, activePresetId: null };
+    });
   }
 
   handleHiddenColumnsChange(hiddenColumns) {
@@ -225,6 +324,13 @@ export default class FlightListView extends React.Component {
     const columnOrder = Array.isArray(preset.columnOrder) ? preset.columnOrder.slice() : [];
     const scope = normalizeFlightListScope(preset.scope);
     const groupId = normalizeFlightListFilterId(preset.groupId);
+    if (groupId !== null && columnFilters.groups === undefined) {
+      const group = (this.state.groups || [])
+        .find(item => Number(item.id) === groupId);
+      if (group) {
+        columnFilters.groups = [ group.name ];
+      }
+    }
 
     this.clearLocationFiltersFromUrl();
     uiStateService.setSetting('flightListFilters', columnFilters);
@@ -332,6 +438,41 @@ export default class FlightListView extends React.Component {
     navigationService.goToItemView(FlightModel.keys.single, itemId);
   }
 
+  isScopeShortcutActive(scope) {
+    if (this.state.scope !== scope) {
+      return false;
+    }
+    const current = this.state.columnFilters.visibility;
+    return Array.isArray(current) &&
+      current.length === 1 &&
+      String(current[0]) === SCOPE_VISIBILITY_LABELS[scope];
+  }
+
+  getGroupIdFromFilter(filterValue) {
+    if (!Array.isArray(filterValue) || filterValue.length !== 1) {
+      return null;
+    }
+    const name = String(filterValue[0]).toLowerCase();
+    const group = (this.state.groups || [])
+      .find(item => String(item.name).toLowerCase() === name);
+    return group ? Number(group.id) : null;
+  }
+
+  getScopeFilterUpdates(scope) {
+    const updates = {
+      visibility: [ SCOPE_VISIBILITY_LABELS[scope] || SCOPE_VISIBILITY_LABELS.own ],
+      groups: 'All'
+    };
+    if (scope === 'groups' && this.state.groupId !== null) {
+      const group = (this.state.groups || [])
+        .find(item => Number(item.id) === Number(this.state.groupId));
+      if (group) {
+        updates.groups = [ group.name ];
+      }
+    }
+    return updates;
+  }
+
   loadGroups() {
     if (this.groupsRequested) {
       return Promise.resolve();
@@ -339,7 +480,25 @@ export default class FlightListView extends React.Component {
     this.groupsRequested = true;
     return GroupModel.loadList()
       .then(response => {
-        this.setState({ groups: (response && response.groups) || [] });
+        const groups = (response && response.groups) || [];
+        this.setState(prev => {
+          const updates = { groups };
+          if (prev.scope === 'groups' && prev.groupId !== null &&
+            (!prev.columnFilters.groups || prev.columnFilters.groups === 'All')
+          ) {
+            const group = groups
+              .find(item => Number(item.id) === Number(prev.groupId));
+            if (group) {
+              const columnFilters = Object.assign({}, prev.columnFilters, {
+                visibility: [ SCOPE_VISIBILITY_LABELS.groups ],
+                groups: [ group.name ]
+              });
+              uiStateService.setSetting('flightListFilters', columnFilters);
+              updates.columnFilters = columnFilters;
+            }
+          }
+          return updates;
+        });
       })
       .catch(() => {
         this.groupsRequested = false;
@@ -523,6 +682,23 @@ export default class FlightListView extends React.Component {
         defaultSortingDirection: true,
         filter: { type: 'select' },
         icon: <MetricIcon name='pilot' size='small'/>
+      },
+      {
+        key: 'visibility',
+        label: 'Visibility',
+        group: 'base',
+        defaultSortingDirection: true,
+        sortingKey: 'visibilityLabel',
+        filter: { type: 'select', dataKey: 'visibilityLabel' },
+        renderCell: row => Util.formatText(row.visibilityLabel)
+      },
+      {
+        key: 'groups',
+        label: 'Groups',
+        group: 'base',
+        defaultSortingDirection: true,
+        filter: { type: 'tags', dataKey: 'groupNames' },
+        renderCell: row => Util.formatText(row.groups)
       },
       {
         key: 'formattedGliderName',
@@ -889,39 +1065,44 @@ export default class FlightListView extends React.Component {
       return null;
     }
 
-    const groupId = scope === 'groups' ? this.state.groupId : null;
     const cache = this.sharedMappedCache;
-    if (cache && cache.raw === rawFlights && cache.scope === scope &&
-      cache.groupId === groupId
-    ) {
+    if (cache && cache.raw === rawFlights && cache.scope === scope) {
       return cache.output;
     }
 
-    let filtered = rawFlights;
-    if (groupId !== null) {
-      filtered = filtered.filter(flight => (
-        (flight.groupIds || []).map(Number).indexOf(Number(groupId)) !== -1
-      ));
-    }
-
-    const output = FlightModel.getSharedListOutput(filtered);
+    const output = FlightModel.getSharedListOutput(rawFlights);
     this.sharedMappedCache = {
       raw: rawFlights,
       scope,
-      groupId,
       output
     };
     return output;
   }
 
+  getGroupNames(groupIds) {
+    const groupsById = {};
+    (this.state.groups || []).forEach(group => {
+      groupsById[String(group.id)] = group.name;
+    });
+    return (groupIds || [])
+      .map(groupId => groupsById[String(groupId)] || `Group ${groupId}`);
+  }
+
   getRows() {
     const items = this.getDisplayItems() || [];
-    if (this.rowsCache && this.rowsCache.items === items) {
+    const groups = this.state.groups || [];
+    if (this.rowsCache && this.rowsCache.items === items &&
+      this.rowsCache.groups === groups
+    ) {
       return this.rowsCache.rows;
     }
 
-    const rows = items.map(flight => (
-      Object.assign({}, flight, {
+    const rows = items.map(flight => {
+      const groupNames = this.getGroupNames(flight.groupIds);
+      return Object.assign({}, flight, {
+        visibilityLabel: getVisibilityLabel(flight.visibility),
+        groupNames,
+        groups: groupNames.join(', '),
         dateNum: Number(flight.date.replace(/-/g, '')),
         formattedDate: Util.formatDateAndTime(flight.date, flight.time),
         formattedGliderName: Util.formatText(flight.gliderName),
@@ -960,9 +1141,9 @@ export default class FlightListView extends React.Component {
         noteTitlesList: flight.noteTitlesList || [],
         notesText: flight.notesText || '',
         noteTextsList: flight.noteTextsList || []
-      })
-    ));
-    this.rowsCache = { items, rows };
+      });
+    });
+    this.rowsCache = { items, groups, rows };
     return rows;
   }
 
@@ -1011,18 +1192,21 @@ export default class FlightListView extends React.Component {
     return (
       <React.Fragment>
         <div className='flight-scope-tabs' role='tablist' aria-label='Flight scope'>
-          {tabs.map(tab => (
-            <button
-              key={tab.value}
-              type='button'
-              role='tab'
-              aria-selected={scope === tab.value}
-              className={'flight-scope-tab' + (scope === tab.value ? ' x-active' : '')}
-              onClick={() => this.handleScopeChange(tab.value)}
-            >
-              {tab.text}
-            </button>
-          ))}
+          {tabs.map(tab => {
+            const isActive = this.isScopeShortcutActive(tab.value);
+            return (
+              <button
+                key={tab.value}
+                type='button'
+                role='tab'
+                aria-selected={isActive}
+                className={'flight-scope-tab' + (isActive ? ' x-active' : '')}
+                onClick={() => this.handleScopeChange(tab.value)}
+              >
+                {tab.text}
+              </button>
+            );
+          })}
         </div>
 
         <div className='flight-scope-filters'>

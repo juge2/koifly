@@ -6,6 +6,7 @@ import dataService from '../../src/services/data-service';
 import FlightListView from '../../src/components/flight-views/flight-list-view';
 import GroupModel from '../../src/models/group';
 import navigationService from '../../src/services/navigation-service';
+import { getFilteredRows } from '../../src/components/common/table';
 import uiStateService from '../../src/services/ui-state-service';
 import {
   DEFAULT_FLIGHT_LIST_PRESET_ID
@@ -148,11 +149,17 @@ describe('FlightListView sharing scopes', () => {
     await flushPromises();
 
     view.handleSharedGroupChange({ target: { value: '5' } });
-    expect(view.getDisplayItems().map(item => item.id)).to.deep.equal([ 10 ]);
+    expect(view.state.columnFilters.groups).to.deep.equal([ 'Club' ]);
     expect(view.state.groupId).to.equal(5);
+    const rows = view.getRows();
+    const columns = view.getColumns();
+    expect(getFilteredRows(rows, columns, view.state.columnFilters).map(row => row.id))
+      .to.deep.equal([ 10 ]);
 
     view.handleSharedGroupChange({ target: { value: '' } });
-    expect(view.getDisplayItems().map(item => item.id)).to.deep.equal([10, 11]);
+    expect(view.state.columnFilters.groups).to.equal('All');
+    expect(getFilteredRows(rows, columns, view.state.columnFilters).map(row => row.id))
+      .to.deep.equal([10, 11]);
   });
 
   it('renders scope tabs and scope-specific filters', async () => {
