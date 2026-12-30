@@ -28,6 +28,10 @@ const ESRI_IMAGERY_CREDIT = 'Imagery © Esri, Maxar, Earthstar Geographics';
 const ESRI_REFERENCE_CREDIT = 'Tiles © Esri — Reference overlay';
 const MAP_STYLES = ['topo', 'satellite'];
 const DEFAULT_MAP_STYLE = 'topo';
+const DEFAULT_FIT_HEADING = 0;
+const DEFAULT_FIT_PITCH = -Math.PI / 4;
+const MIN_FIT_PITCH = -Math.PI * 0.49;
+const MAX_FIT_PITCH = -Math.PI * 0.08;
 const FOLLOW_DISTANCE = 300;
 const FOLLOW_HEIGHT = 100;
 const FPV_MAX_FORWARD_OFFSET = 500;
@@ -131,6 +135,7 @@ export class CesiumMap {
     this.progressIndex = -1;
     this.clockStartTime = null;
     this.tickListener = null;
+    this.onResetView = null;
     this.glider = null;
     this.arrowShaft = null;
     this.arrowHead = null;
@@ -145,6 +150,7 @@ export class CesiumMap {
     this.imageryRequestId = 0;
     this.trackBoundingSphere = null;
     this.trackRadius = 0;
+    this.trackRange = null;
     this.showFullTrack = false;
     this.fpvEnabled = false;
     this.pendingFpvEnable = false;
@@ -713,6 +719,7 @@ export class CesiumMap {
     this.times = points.map(point => point.airtimeInSeconds);
     this.trackBoundingSphere = Cesium.BoundingSphere.fromPoints(this.positions);
     this.trackRadius = this.trackBoundingSphere.radius;
+    this.trackRange = null;
 
     this.trackRuns = this.createTrackRuns(this.positions, colorData);
     this.isDrawing = false;
@@ -723,7 +730,7 @@ export class CesiumMap {
     this.updateArrow(0);
     this.applyTrackProgress(this.getTrackProgressIndex());
 
-    this.fitTrack();
+    this.fitTrack({ preserveDirection: false });
     this.startMeshRefresh();
   }
 
@@ -1493,21 +1500,103 @@ export class CesiumMap {
     clock.shouldAnimate = false;
   }
 
-  fitTrack() {
+  /**
+   * Keeps the current 3D camera heading and pitch (clamped to a usable
+   * downward look angle) so moving to another track sector doesn't reset
+   * the view direction. Falls back to the north-up 45° view in 2D modes.
+   * @returns {{heading: number, pitch: number}}
+   */
+  getFitOrientation() {
+    const fallback = { heading: DEFAULT_FIT_HEADING, pitch: DEFAULT_FIT_PITCH };
+    if (!this.viewer || !this.viewer.camera) {
+      return fallback;
+    }
+    const scene = this.viewer.scene;
+    const sceneMode = scene && scene.mode;
+    const SceneMode = this.Cesium && this.Cesium.SceneMode;
+    if (SceneMode && sceneMode !== undefined && sceneMode !== SceneMode.SCENE3D) {
+      return fallback;
+    }
+    const camera = this.viewer.camera;
+    const heading = Number.isFinite(camera.heading) ? camera.heading : fallback.heading;
+    const cameraPitch = Number.isFinite(camera.pitch) ? camera.pitch : fallback.pitch;
+    const pitch = Math.max(MIN_FIT_PITCH, Math.min(MAX_FIT_PITCH, cameraPitch));
+    return { heading, pitch };
+  }
+
+  /**
+   * Fit-the-view camera for the whole track or for the range kept by fitTrackRange.
+   * By default the current camera direction is kept; pass preserveDirection false
+   * to use the default north-up 45° view.
+   * @param {{preserveDirection?: boolean}} [options]
+   */
+  fitTrack(options = {}) {
     if (!this.positions.length) {
       return;
     }
     const Cesium = this.Cesium;
-    const boundingSphere = this.trackBoundingSphere || Cesium.BoundingSphere.fromPoints(this.positions);
+    let boundingSphere = null;
+    if (this.trackRange) {
+      const start = Math.max(0, Math.min(this.trackRange.startIndex, this.positions.length - 1));
+      const end = Math.max(0, Math.min(this.trackRange.endIndex, this.positions.length - 1));
+      if (start <= end) {
+        boundingSphere = Cesium.BoundingSphere.fromPoints(this.positions.slice(start, end + 1));
+      }
+    }
+    if (!boundingSphere) {
+      boundingSphere = this.trackBoundingSphere || Cesium.BoundingSphere.fromPoints(this.positions);
+    }
+    if (!Number.isFinite(boundingSphere.radius) || boundingSphere.radius < 1) {
+      boundingSphere = new Cesium.BoundingSphere(boundingSphere.center, 1);
+    }
+    const orientation = options.preserveDirection === false
+      ? { heading: DEFAULT_FIT_HEADING, pitch: DEFAULT_FIT_PITCH }
+      : this.getFitOrientation();
 
     this.viewer.camera.flyToBoundingSphere(boundingSphere, {
       duration: 1.5,
       offset: new Cesium.HeadingPitchRange(
-        Cesium.Math.toRadians(0),
-        Cesium.Math.toRadians(-45),
+        orientation.heading,
+        orientation.pitch,
         Math.max(boundingSphere.radius * 3, 2000)
       )
     });
+  }
+
+  /**
+   * Zoom/pan the 3D view to the given track point range. Without a range the
+   * whole track is shown again. The range is remembered so recentering and
+   * leaving follow mode keep the chart-zoomed sector.
+   * @param {number} [startIndex]
+   * @param {number} [endIndex]
+   */
+  fitTrackRange(startIndex, endIndex) {
+    if (!this.positions.length) {
+      return;
+    }
+    if (startIndex === undefined || startIndex === null ||
+      endIndex === undefined || endIndex === null
+    ) {
+      if (this.trackRange === null) {
+        return;
+      }
+      this.trackRange = null;
+    } else {
+      const lastIndex = this.positions.length - 1;
+      const start = Math.max(0, Math.min(startIndex, lastIndex));
+      const end = Math.max(0, Math.min(endIndex, lastIndex));
+      this.trackRange = {
+        startIndex: Math.min(start, end),
+        endIndex: Math.max(start, end)
+      };
+    }
+
+    // While replaying, following the glider or looking through the FPV camera
+    // another camera controller owns the view. Keep the range for later.
+    if (this.followEnabled || this.fpvEnabled || this.isPlaying()) {
+      return;
+    }
+    this.fitTrack();
   }
 
   /**
@@ -2148,7 +2237,11 @@ export class CesiumMap {
     if (this.fpvEnabled) {
       this.resetFpvView();
     } else {
-      this.fitTrack();
+      this.trackRange = null;
+      this.fitTrack({ preserveDirection: false });
+      if (this.onResetView) {
+        this.onResetView();
+      }
     }
   }
 

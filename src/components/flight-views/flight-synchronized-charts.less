@@ -1,7 +1,70 @@
 @import (reference) '../constants';
 
+#charts-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior: contain;
+}
+
 .chart {
+  flex: none;
   height: 200px;
+}
+
+.chart-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 12px 4px 60px;
+
+  &.x-top {
+    order: -1;
+    padding-top: 0;
+    padding-bottom: 4px;
+  }
+
+  &.x-bottom {
+    order: 1;
+    padding-top: 4px;
+    padding-bottom: 0;
+  }
+}
+
+.chart-overview-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 22px;
+}
+
+.chart-toolbar-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+
+  img {
+    display: block;
+    width: 16px;
+    height: 16px;
+  }
+
+  &:hover:not(:disabled) {
+    border-color: @main-blue;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.3;
+  }
 }
 
 .chart-tooltip-time {

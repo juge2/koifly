@@ -53,6 +53,28 @@ describe('2D map cleanup', () => {
     expect(facade.destroyMap.calledOnce).to.equal(true);
   });
 
+  it('zooms the track map to the chart range and restores the full track', async () => {
+    const facade = createFacade();
+    facade.zoomToFlightTrack = Sinon.spy();
+    facade.zoomToFlightTrackRange = Sinon.spy();
+    Sinon.stub(MapFacade, 'createPromise').resolves(facade);
+    const trackCoords = [{ lat: 45, lng: 10 }, { lat: 45.01, lng: 10.01 }];
+    const { rerender } = render(
+      <TrackMap trackCoords={trackCoords} trackRange={null}/>
+    );
+    await flushPromises();
+
+    rerender(
+      <TrackMap trackCoords={trackCoords} trackRange={{ startIndex: 0, endIndex: 1 }}/>
+    );
+    expect(facade.zoomToFlightTrackRange.calledOnceWithExactly(0, 1)).to.equal(true);
+
+    rerender(
+      <TrackMap trackCoords={trackCoords} trackRange={null}/>
+    );
+    expect(facade.zoomToFlightTrack.calledOnce).to.equal(true);
+  });
+
   it('destroys the static map facade on unmount', async () => {
     const facade = createFacade();
     Sinon.stub(MapFacade, 'createPromise').resolves(facade);

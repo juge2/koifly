@@ -1,6 +1,6 @@
 import React from 'react';
 import { arrayOf, bool, func, number, oneOfType, shape, string } from 'prop-types';
-import echarts from '../../../utils/echarts';
+import echarts, { getChartRenderer } from '../../../utils/echarts';
 import { centerTooltipHighlight, getStatsTooltipOptions } from '../../../utils/chart-tooltip';
 import Util from '../../../utils/util';
 
@@ -25,7 +25,7 @@ export default class HistogramChart extends React.Component {
     if (!this.chartEl) {
       return;
     }
-    this.chart = echarts.init(this.chartEl);
+    this.chart = echarts.init(this.chartEl, null, { renderer: getChartRenderer() });
     this.chart.on('click', this.handleChartClick);
     this.chart.on('mouseover', this.handleChartMouseOver);
     this.chart.on('globalout', this.handleChartGlobalOut);

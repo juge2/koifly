@@ -121,6 +121,7 @@ export default class CesiumFlightMap extends React.Component {
     this.handleUse2dMap = this.handleUse2dMap.bind(this);
     this.handleNoteClick = this.handleNoteClick.bind(this);
     this.handleMediaClick = this.handleMediaClick.bind(this);
+    this.handleMapResetView = this.handleMapResetView.bind(this);
   }
 
   componentDidMount() {
@@ -133,6 +134,7 @@ export default class CesiumFlightMap extends React.Component {
           return;
         }
         this.map = new CesiumMap(Cesium);
+        this.map.onResetView = () => this.handleMapResetView();
         this.map.create(this.mapEl, {
           onTick: this.handleTick,
           onViewChange: this.handleViewChange,
@@ -147,6 +149,7 @@ export default class CesiumFlightMap extends React.Component {
         this.updateNotes();
         this.updateMedia();
         this.seekToHighlightedIndex();
+        this.applyTrackRange();
         this.setState({ status: 'ready', errorMessage: null });
       })
       .catch(error => {
@@ -183,6 +186,12 @@ export default class CesiumFlightMap extends React.Component {
       prevProps.areMediaPointsVisible !== this.props.areMediaPointsVisible
     ) {
       this.updateMedia();
+    }
+
+    if (prevProps.trackRange !== this.props.trackRange &&
+      prevProps.flightPoints === this.props.flightPoints
+    ) {
+      this.applyTrackRange();
     }
   }
 
@@ -351,6 +360,12 @@ export default class CesiumFlightMap extends React.Component {
     }
   }
 
+  handleMapResetView() {
+    if (this.props.onResetView) {
+      this.props.onResetView();
+    }
+  }
+
   handleViewChange(viewInfo) {
     const previous = this.state.viewInfo;
     if (previous && viewInfo &&
@@ -463,6 +478,18 @@ export default class CesiumFlightMap extends React.Component {
     // Keyboard activation produces click events with detail 0.
     if (event && event.detail === 0) {
       action();
+    }
+  }
+
+  applyTrackRange() {
+    if (!this.map || !this.map.fitTrackRange) {
+      return;
+    }
+    const trackRange = this.props.trackRange;
+    if (trackRange) {
+      this.map.fitTrackRange(trackRange.startIndex, trackRange.endIndex);
+    } else {
+      this.map.fitTrackRange();
     }
   }
 
@@ -1110,10 +1137,12 @@ CesiumFlightMap.defaultProps = {
   notePoints: [],
   onMediaClick: null,
   onNoteClick: null,
+  onResetView: null,
   onShow2dMap: null,
   onToggleMediaPointsVisibility: null,
   onToggleNotePointsVisibility: null,
-  terrainProfile: null
+  terrainProfile: null,
+  trackRange: null
 };
 
 CesiumFlightMap.propTypes = {
@@ -1126,10 +1155,12 @@ CesiumFlightMap.propTypes = {
   notePoints: arrayOf(object),
   onMediaClick: func,
   onNoteClick: func,
+  onResetView: func,
   onShow2dMap: func,
   onToggleMediaPointsVisibility: func,
   onToggleNotePointsVisibility: func,
   onUnavailable: func,
   isPopoutEnabled: bool,
-  terrainProfile: object
+  terrainProfile: object,
+  trackRange: object
 };

@@ -19,6 +19,9 @@ import Util from '../../utils/util';
 require('./flight-map-and-charts.less');
 
 
+const MAP_TRACK_RANGE_DEBOUNCE_MS = 150;
+
+
 export default class FightMapAndCharts extends React.Component {
   constructor() {
     super();
@@ -27,15 +30,22 @@ export default class FightMapAndCharts extends React.Component {
       isStatsVisible: getStatsVisibility(),
       mapHoveredIndex: null,
       trackDetails: null,
+      trackRange: null,
       mapProvider: MapProviderService.getProviderKey(dataService.store.pilot)
     };
     this.statsCalculator = createStatsCalculator();
+    this.chartsRef = null;
+    this.trackRangeDebounceTimer = null;
+    this.pendingTrackRange = null;
 
     this.handleChartPointHover = this.handleChartPointHover.bind(this);
+    this.handleChartZoomRange = this.handleChartZoomRange.bind(this);
     this.handleMapTrackHover = this.handleMapTrackHover.bind(this);
     this.handleToggleMapProvider = this.handleToggleMapProvider.bind(this);
     this.handleShow2dMap = this.handleShow2dMap.bind(this);
     this.handleToggleStats = this.handleToggleStats.bind(this);
+    this.handleMapResetView = this.handleMapResetView.bind(this);
+    this.setChartsRef = this.setChartsRef.bind(this);
   }
 
   componentDidMount() {
@@ -71,13 +81,53 @@ export default class FightMapAndCharts extends React.Component {
       if (this.props.igc) {
         const trackDetails = igcService.getIgcTrackDetails(this.props.igc);
 
-        this.setState({ trackDetails, highlightedIndex: null, mapHoveredIndex: null });
+        this.setState({
+          trackDetails,
+          highlightedIndex: null,
+          mapHoveredIndex: null,
+          trackRange: null
+        });
         this.trackCoords = trackDetails.flightPoints.map(({ lat, lng }) => ({ lat, lng }));
       } else {
         this.trackCoords = null;
-        this.setState({ trackDetails: null, highlightedIndex: null, mapHoveredIndex: null });
+        this.setState({
+          trackDetails: null,
+          highlightedIndex: null,
+          mapHoveredIndex: null,
+          trackRange: null
+        });
       }
     }
+  }
+
+  componentWillUnmount() {
+    if (this.trackRangeDebounceTimer) {
+      clearTimeout(this.trackRangeDebounceTimer);
+      this.trackRangeDebounceTimer = null;
+    }
+  }
+
+  handleChartZoomRange(trackRange) {
+    this.pendingTrackRange = trackRange || null;
+    if (this.trackRangeDebounceTimer) {
+      clearTimeout(this.trackRangeDebounceTimer);
+    }
+    this.trackRangeDebounceTimer = setTimeout(() => {
+      this.trackRangeDebounceTimer = null;
+      this.commitTrackRange(this.pendingTrackRange);
+    }, MAP_TRACK_RANGE_DEBOUNCE_MS);
+  }
+
+  handleMapResetView() {
+    if (this.trackRangeDebounceTimer) {
+      clearTimeout(this.trackRangeDebounceTimer);
+      this.trackRangeDebounceTimer = null;
+    }
+    this.pendingTrackRange = null;
+    if (this.chartsRef && this.chartsRef.resetZoom) {
+      this.chartsRef.resetZoom();
+    }
+    this.commitTrackRange(null);
   }
 
   handleChartPointHover(index) {
@@ -170,6 +220,27 @@ export default class FightMapAndCharts extends React.Component {
 
     this.cachedNotePoints = points;
     return points;
+  }
+
+  commitTrackRange(trackRange) {
+    const nextRange = trackRange || null;
+    this.setState(previousState => {
+      const previousRange = previousState.trackRange;
+      if (previousRange === nextRange) {
+        return null;
+      }
+      if (previousRange && nextRange &&
+        previousRange.startIndex === nextRange.startIndex &&
+        previousRange.endIndex === nextRange.endIndex
+      ) {
+        return null;
+      }
+      return { trackRange: nextRange };
+    });
+  }
+
+  setChartsRef(element) {
+    this.chartsRef = element;
   }
 
   getSelectedThermal() {
@@ -351,6 +422,7 @@ export default class FightMapAndCharts extends React.Component {
             flightPoints={this.state.trackDetails.flightPoints}
             flightTime={this.props.flightTime}
             highlightedIndex={highlightedIndex}
+            trackRange={this.state.trackRange}
             notePoints={this.getNotePoints()}
             areNotePointsVisible={this.props.areNotePointsVisible}
             onNoteClick={this.props.onNoteClick}
@@ -361,6 +433,7 @@ export default class FightMapAndCharts extends React.Component {
             onToggleNotePointsVisibility={this.props.onToggleNotePointsVisibility}
             onUnavailable={this.handleShow2dMap}
             onShow2dMap={this.handleShow2dMap}
+            onResetView={this.handleMapResetView}
             terrainProfile={this.props.terrainProfile}
           />
         </ErrorBoundary>
@@ -375,6 +448,7 @@ export default class FightMapAndCharts extends React.Component {
       >
         <TrackMap
           trackCoords={this.trackCoords}
+          trackRange={this.state.trackRange}
           markerCoords={highlightedCoords}
           circles={this.props.circleAnalysis ? this.props.circleAnalysis.circles : null}
           onTrackHover={this.handleMapTrackHover}
@@ -418,12 +492,14 @@ export default class FightMapAndCharts extends React.Component {
       >
         <FlightSynchronizedCharts
           key={this.props.chartRevision}
+          ref={this.setChartsRef}
           chartTypes={this.props.chartTypes}
           flightPoints={this.state.trackDetails.flightPoints}
           highlightedIndex={highlightedIndex}
           minAltitude={this.state.trackDetails.minAltitude}
           onPointClick={this.props.onPointClick}
           onPointHover={this.handleChartPointHover}
+          onZoomRangeChange={this.handleChartZoomRange}
           selectedThermalIndex={this.props.selectedThermalIndex}
           terrainProfile={this.props.terrainProfile}
           thermals={this.props.circleAnalysis ? this.props.circleAnalysis.thermals : []}

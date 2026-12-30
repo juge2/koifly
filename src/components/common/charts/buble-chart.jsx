@@ -1,6 +1,6 @@
 import React from 'react';
 import { arrayOf, func, number, oneOfType, shape, string } from 'prop-types';
-import echarts from '../../../utils/echarts';
+import echarts, { getChartRenderer } from '../../../utils/echarts';
 import { getStatsTooltipOptions } from '../../../utils/chart-tooltip';
 
 
@@ -17,7 +17,7 @@ export default class BubbleChart extends React.Component {
     if (!this.chartEl) {
       return;
     }
-    this.chart = echarts.init(this.chartEl);
+    this.chart = echarts.init(this.chartEl, null, { renderer: getChartRenderer() });
     this.chart.on('click', this.handleChartClick);
     this.updateChart();
   }

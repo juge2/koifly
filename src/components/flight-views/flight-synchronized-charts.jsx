@@ -3,10 +3,21 @@ import { arrayOf, func, number, object, shape, string } from 'prop-types';
 import Altitude from '../../utils/altitude';
 import chartService from '../../services/chart-service';
 import Distance from '../../utils/distance';
-import echarts from '../../utils/echarts';
+import echarts, { getChartRenderer } from '../../utils/echarts';
 import terrainProfileService from '../../services/terrain-profile-service';
+import uiStateService from '../../services/ui-state-service';
 
 require('./flight-synchronized-charts.less');
+
+
+const ZOOM_Y_PADDING_RATIO = 0.08;
+const ZOOM_FULL_RANGE_EPSILON = 0.5;
+const ZOOM_TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
+const ZOOM_DRAG_THRESHOLD_PX = 3;
+const WHEEL_ZOOM_SENSITIVITY = 0.002;
+const WHEEL_LINE_DELTA = 40;
+const WHEEL_PAGE_DELTA = 800;
+const CHART_TOOLBAR_TOP_SETTING = 'flightChartsToolbarTop';
 
 
 function findNearestTimeIndex(points, time) {
@@ -52,10 +63,22 @@ export default class FlightSynchronizedCharts extends React.Component {
     this.pendingHoverIndex = null;
     this.lastHoveredIndex = null;
     this.unmounted = false;
+    this.zoomRange = null;
+    this.zoomSyncDepth = 0;
+    this.lastEmittedZoomRangeKey = 'full';
+    this.pendingWheelZoom = null;
+    this.wheelZoomFrame = null;
+    this.state = {
+      isZoomed: false,
+      isSliderRowTop: Boolean(uiStateService.getSetting(CHART_TOOLBAR_TOP_SETTING, false))
+    };
 
     this.setContainerRef = this.setContainerRef.bind(this);
     this.handleWindowResize = this.handleWindowResize.bind(this);
     this.handleContainerMouseLeave = this.handleContainerMouseLeave.bind(this);
+    this.handleDocumentWheel = this.handleDocumentWheel.bind(this);
+    this.handleResetZoom = this.resetZoom.bind(this);
+    this.toggleToolbarPosition = this.toggleToolbarPosition.bind(this);
   }
 
   componentDidMount() {
@@ -67,6 +90,7 @@ export default class FlightSynchronizedCharts extends React.Component {
       this.container.addEventListener('mouseleave', this.handleContainerMouseLeave);
     }
     window.addEventListener('resize', this.handleWindowResize);
+    document.addEventListener('wheel', this.handleDocumentWheel, { passive: false, capture: true });
 
     if (!this.props.flightPoints || !this.props.flightPoints.length) {
       return;
@@ -88,6 +112,10 @@ export default class FlightSynchronizedCharts extends React.Component {
       this.updateTerrainSeries();
     }
 
+    if (prevProps.selectedThermalIndex !== this.props.selectedThermalIndex) {
+      this.zoomToSelectedThermal();
+    }
+
     if (
       prevProps.thermals !== this.props.thermals ||
       prevProps.selectedThermalIndex !== this.props.selectedThermalIndex ||
@@ -102,6 +130,7 @@ export default class FlightSynchronizedCharts extends React.Component {
   componentWillUnmount() {
     this.unmounted = true;
     window.removeEventListener('resize', this.handleWindowResize);
+    document.removeEventListener('wheel', this.handleDocumentWheel, { capture: true });
     if (this.container) {
       this.container.removeEventListener('mouseleave', this.handleContainerMouseLeave);
       this.container = null;
@@ -114,6 +143,7 @@ export default class FlightSynchronizedCharts extends React.Component {
       }
       this.hoverFrame = null;
     }
+    this.cancelPendingWheelZoom();
     this.disposeCharts();
   }
 
@@ -132,7 +162,50 @@ export default class FlightSynchronizedCharts extends React.Component {
     }
   }
 
+  handleDocumentWheel(event) {
+    if (!event || !this.container) {
+      return;
+    }
+    const target = event.target;
+    if (!target || typeof this.container.contains !== 'function' ||
+      !this.container.contains(target)
+    ) {
+      return;
+    }
+    const overChart = this.chartEntries.some(entry => (
+      entry.element && entry.element.contains && entry.element.contains(target)
+    ));
+    if (!overChart) {
+      return;
+    }
+    if (event.shiftKey) {
+      if (event.preventDefault) {
+        event.preventDefault();
+      }
+      return;
+    }
+    if (event.stopPropagation) {
+      event.stopPropagation();
+    }
+  }
+
+  handleZrMouseDown(event, entry) {
+    entry.isPointerDown = true;
+    entry.isDragging = false;
+    entry.suppressClick = false;
+    entry.pointerStart = { x: event.offsetX, y: event.offsetY };
+  }
+
   handleZrMouseMove(event, entry) {
+    if (entry.isPointerDown) {
+      if (!entry.isDragging && entry.pointerStart &&
+        (Math.abs(event.offsetX - entry.pointerStart.x) > ZOOM_DRAG_THRESHOLD_PX ||
+          Math.abs(event.offsetY - entry.pointerStart.y) > ZOOM_DRAG_THRESHOLD_PX)
+      ) {
+        entry.isDragging = true;
+      }
+      return;
+    }
     const index = this.getPointIndexAtEvent(event, entry);
     if (index === null) {
       return;
@@ -140,29 +213,42 @@ export default class FlightSynchronizedCharts extends React.Component {
     this.queuePointHover(index);
   }
 
+  handleZrMouseUp(entry) {
+    if (!entry.isPointerDown) {
+      return;
+    }
+    const wasDragging = entry.isDragging;
+    entry.isPointerDown = false;
+    entry.isDragging = false;
+    entry.pointerStart = null;
+    if (wasDragging) {
+      entry.suppressClick = true;
+      setTimeout(() => {
+        entry.suppressClick = false;
+      }, 0);
+    }
+  }
+
   handleZrClick(event, entry) {
+    if (entry.suppressClick) {
+      return;
+    }
     const index = this.getPointIndexAtEvent(event, entry);
     if (index !== null && this.props.onPointClick) {
       this.props.onPointClick(index);
     }
   }
 
-  disposeCharts() {
-    this.chartEntries.forEach(entry => {
-      entry.chart.dispose();
-    });
-    this.chartEntries = [];
+  handleZrDoubleClick() {
+    this.resetZoom();
   }
 
-  recreateCharts() {
-    this.disposeCharts();
-    this.hideTooltips();
-    this.lastHoveredIndex = null;
-    if (!this.props.flightPoints || !this.props.flightPoints.length) {
+  handleChartDataZoom(entry) {
+    if (this.zoomSyncDepth > 0) {
       return;
     }
-    this.createCharts();
-    this.updateOverlays();
+    const range = this.getChartZoomRange(entry.chart);
+    this.applyZoomRange(range, entry);
   }
 
   createCharts() {
@@ -179,13 +265,403 @@ export default class FlightSynchronizedCharts extends React.Component {
       if (!element) {
         return;
       }
-      const chart = echarts.init(element);
-      const entry = { chart, type: config.type, element };
-      chart.getZr().on('mousemove', event => this.handleZrMouseMove(event, entry));
-      chart.getZr().on('click', event => this.handleZrClick(event, entry));
-      entry.chart.setOption(this.buildChartOption(config, minAirtime, maxAirtime), { notMerge: true });
+      const chart = echarts.init(element, null, { renderer: getChartRenderer() });
+      const entry = { chart, type: config.type, element, config };
+      const zr = chart.getZr();
+      zr.on('mousemove', event => this.handleZrMouseMove(event, entry));
+      zr.on('mousedown', event => this.handleZrMouseDown(event, entry));
+      zr.on('mouseup', () => this.handleZrMouseUp(entry));
+      zr.on('globalout', () => this.handleZrMouseUp(entry));
+      zr.on('click', event => this.handleZrClick(event, entry));
+      zr.on('dblclick', () => this.handleZrDoubleClick());
+      chart.on('datazoom', () => this.handleChartDataZoom(entry));
+      entry.wheelHandler = event => this.zoomChartWithWheel(event, entry);
+      // Capture phase keeps ECharts from swallowing wheel events with its own
+      // dataZoom controller, while leaving plain wheel scrolling to the page.
+      element.addEventListener('wheel', entry.wheelHandler, { passive: false, capture: true });
+      entry.chart.setOption(
+        this.buildChartOption(config, minAirtime, maxAirtime),
+        { notMerge: true }
+      );
       this.chartEntries.push(entry);
     });
+
+    this.createOverviewChart(minAirtime, maxAirtime);
+  }
+
+  createOverviewChart(minAirtime, maxAirtime) {
+    const element = this.container
+      ? this.container.querySelector('#chart-overview-slider')
+      : document.getElementById('chart-overview-slider');
+    if (!element) {
+      return;
+    }
+    const chart = echarts.init(element, null, { renderer: getChartRenderer() });
+    const entry = {
+      chart,
+      type: 'overview',
+      element,
+      isOverview: true
+    };
+    chart.on('datazoom', () => this.handleChartDataZoom(entry));
+    entry.wheelHandler = event => this.zoomChartWithWheel(event, entry);
+    element.addEventListener('wheel', entry.wheelHandler, { passive: false, capture: true });
+    const altitudeSeries = chartService.getAltitudeSeries(this.props.flightPoints);
+    entry.chart.setOption(
+      this.buildOverviewOption(minAirtime, maxAirtime, toSeriesData(altitudeSeries)),
+      { notMerge: true }
+    );
+    this.chartEntries.push(entry);
+  }
+
+  buildOverviewOption(minAirtime, maxAirtime, altitudeData) {
+    const data = altitudeData && altitudeData.length
+      ? altitudeData
+      : [[minAirtime, 0], [maxAirtime, 0]];
+
+    return {
+      animation: false,
+      grid: { left: 0, right: 0, top: 0, bottom: 0 },
+      xAxis: { type: 'value', min: minAirtime, max: maxAirtime, show: false },
+      yAxis: { type: 'value', show: false },
+      dataZoom: [ {
+        type: 'slider',
+        xAxisIndex: 0,
+        filterMode: 'none',
+        left: 0,
+        right: 0,
+        top: 2,
+        height: 18,
+        showDetail: false,
+        borderColor: 'rgba(0, 0, 0, 0.12)',
+        backgroundColor: 'rgba(0, 0, 0, 0.03)',
+        fillerColor: 'rgba(31, 149, 199, 0.14)',
+        handleStyle: { color: '#1F95C7', borderColor: '#1F95C7' },
+        moveHandleStyle: { color: '#1F95C7' },
+        dataBackground: {
+          lineStyle: { color: '#8d7f72', opacity: 0.7, width: 1 },
+          areaStyle: { color: 'rgba(141, 127, 114, 0.2)' }
+        },
+        selectedDataBackground: {
+          lineStyle: { color: '#1F95C7', opacity: 0.8, width: 1 },
+          areaStyle: { color: 'rgba(31, 149, 199, 0.16)' }
+        }
+      } ],
+      series: [ {
+        type: 'line',
+        data,
+        showSymbol: false,
+        silent: true,
+        lineStyle: { opacity: 0 },
+        itemStyle: { opacity: 0 }
+      } ]
+    };
+  }
+
+  normalizeWheelDelta(event, delta) {
+    const mode = event.deltaMode || 0;
+    if (mode === 1) {
+      return delta * WHEEL_LINE_DELTA;
+    }
+    if (mode === 2) {
+      return delta * WHEEL_PAGE_DELTA;
+    }
+    return delta;
+  }
+
+  zoomChartWithWheel(event, entry) {
+    if (!event) {
+      return;
+    }
+    if (!event.shiftKey) {
+      if (event.stopPropagation) {
+        event.stopPropagation();
+      }
+      return;
+    }
+    if (event.preventDefault) {
+      event.preventDefault();
+    }
+    if (event.stopPropagation) {
+      event.stopPropagation();
+    }
+    const deltaX = Number(event.deltaX) || 0;
+    const deltaY = Number(event.deltaY) || 0;
+    const rawDelta = Math.abs(deltaY) >= Math.abs(deltaX) ? deltaY : deltaX;
+    const delta = this.normalizeWheelDelta(event, rawDelta);
+    if (!delta || !entry || !entry.chart) {
+      return;
+    }
+    const full = this.getFullAirtimeRange();
+    if (!full) {
+      return;
+    }
+    const current = this.zoomRange || { startValue: full.min, endValue: full.max };
+    const anchorFraction = this.getWheelAnchorFraction(event, entry, current);
+    if (!this.pendingWheelZoom) {
+      this.pendingWheelZoom = { delta: 0, anchorFraction };
+    }
+    this.pendingWheelZoom.delta += delta;
+    this.pendingWheelZoom.anchorFraction = anchorFraction;
+    if (this.wheelZoomFrame) {
+      return;
+    }
+    const flush = () => {
+      this.wheelZoomFrame = null;
+      this.flushWheelZoom();
+    };
+    this.wheelZoomFrame = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame(flush)
+      : setTimeout(flush, 16);
+  }
+
+  getWheelAnchorFraction(event, entry, range) {
+    try {
+      const startPixel = entry.chart.convertToPixel({ xAxisIndex: 0 }, range.startValue);
+      const endPixel = entry.chart.convertToPixel({ xAxisIndex: 0 }, range.endValue);
+      if (Number.isFinite(startPixel) && Number.isFinite(endPixel) && endPixel > startPixel) {
+        return Math.max(0, Math.min(1, (event.offsetX - startPixel) / (endPixel - startPixel)));
+      }
+    } catch (error) {
+      // Keep the middle of the window as the anchor when the chart is not measurable.
+    }
+    return 0.5;
+  }
+
+  clearWheelZoomFrame() {
+    if (!this.wheelZoomFrame) {
+      return;
+    }
+    if (typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.wheelZoomFrame);
+    } else {
+      clearTimeout(this.wheelZoomFrame);
+    }
+    this.wheelZoomFrame = null;
+  }
+
+  cancelPendingWheelZoom() {
+    this.clearWheelZoomFrame();
+    this.pendingWheelZoom = null;
+  }
+
+  flushWheelZoom() {
+    this.clearWheelZoomFrame();
+    const pending = this.pendingWheelZoom;
+    this.pendingWheelZoom = null;
+    if (!pending || !pending.delta) {
+      return;
+    }
+    const full = this.getFullAirtimeRange();
+    if (!full) {
+      return;
+    }
+    const current = this.zoomRange || { startValue: full.min, endValue: full.max };
+    const span = current.endValue - current.startValue;
+    if (span <= 0) {
+      return;
+    }
+    const clampedDelta = Math.max(-500, Math.min(500, pending.delta));
+    const factor = Math.exp(clampedDelta * WHEEL_ZOOM_SENSITIVITY);
+    const minSpan = Math.min(5, full.max - full.min);
+    const nextSpan = Math.max(minSpan, Math.min(full.max - full.min, span * factor));
+    const anchor = current.startValue + (span * pending.anchorFraction);
+    let nextStart = anchor - ((anchor - current.startValue) * (nextSpan / span));
+    let nextEnd = nextStart + nextSpan;
+    if (nextStart < full.min) {
+      nextStart = full.min;
+      nextEnd = Math.min(full.max, nextStart + nextSpan);
+    }
+    if (nextEnd > full.max) {
+      nextEnd = full.max;
+      nextStart = Math.max(full.min, nextEnd - nextSpan);
+    }
+    this.applyZoomRange({ startValue: nextStart, endValue: nextEnd });
+  }
+
+  getFullAirtimeRange() {
+    const points = this.props.flightPoints;
+    if (!points || !points.length) {
+      return null;
+    }
+    const min = Number(points[0].airtimeInSeconds);
+    const max = Number(points[points.length - 1].airtimeInSeconds);
+    if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) {
+      return null;
+    }
+    return { min, max };
+  }
+
+  normalizeZoomRange(range) {
+    const full = this.getFullAirtimeRange();
+    if (!range || !full) {
+      return null;
+    }
+    let startValue = Number(range.startValue);
+    let endValue = Number(range.endValue);
+    if (!Number.isFinite(startValue) || !Number.isFinite(endValue)) {
+      return null;
+    }
+    if (endValue < startValue) {
+      const swap = startValue;
+      startValue = endValue;
+      endValue = swap;
+    }
+    startValue = Math.max(full.min, startValue);
+    endValue = Math.min(full.max, endValue);
+    if (endValue - startValue <= 0) {
+      return null;
+    }
+    if (startValue <= full.min + ZOOM_FULL_RANGE_EPSILON &&
+      endValue >= full.max - ZOOM_FULL_RANGE_EPSILON
+    ) {
+      return null;
+    }
+    return { startValue, endValue };
+  }
+
+  getChartZoomRange(chart) {
+    if (!chart) {
+      return null;
+    }
+    try {
+      const model = chart.getModel && chart.getModel();
+      const xAxisModel = model && model.getComponent && model.getComponent('xAxis', 0);
+      const scale = xAxisModel && xAxisModel.axis && xAxisModel.axis.scale;
+      if (!scale || typeof scale.getExtent !== 'function') {
+        return null;
+      }
+      const extent = scale.getExtent();
+      if (!extent || extent.length < 2) {
+        return null;
+      }
+      return this.normalizeZoomRange({ startValue: extent[0], endValue: extent[1] });
+    } catch (error) {
+      return null;
+    }
+  }
+
+  getZoomPointRange(range) {
+    if (!range || !this.props.flightPoints || !this.props.flightPoints.length) {
+      return null;
+    }
+    const startIndex = findNearestTimeIndex(this.props.flightPoints, range.startValue);
+    const endIndex = findNearestTimeIndex(this.props.flightPoints, range.endValue);
+    if (startIndex === null || endIndex === null) {
+      return null;
+    }
+    return {
+      startIndex: Math.min(startIndex, endIndex),
+      endIndex: Math.max(startIndex, endIndex)
+    };
+  }
+
+  emitZoomRange(range) {
+    const pointRange = this.getZoomPointRange(range);
+    const key = pointRange ? `${pointRange.startIndex}:${pointRange.endIndex}` : 'full';
+    if (key === this.lastEmittedZoomRangeKey) {
+      return;
+    }
+    this.lastEmittedZoomRangeKey = key;
+    if (this.props.onZoomRangeChange) {
+      this.props.onZoomRangeChange(pointRange);
+    }
+  }
+
+  updateZoomState() {
+    const isZoomed = Boolean(this.zoomRange);
+    if (this.state.isZoomed !== isZoomed) {
+      this.setState({ isZoomed });
+    }
+  }
+
+  applyZoomRange(range, sourceEntry = null) {
+    const normalized = this.normalizeZoomRange(range);
+    const full = this.getFullAirtimeRange();
+    const targetRange = normalized || (full ? { startValue: full.min, endValue: full.max } : null);
+    this.zoomRange = normalized;
+    this.zoomSyncDepth++;
+    try {
+      this.chartEntries.forEach(entry => {
+        if (entry === sourceEntry && entry.isOverview) {
+          return;
+        }
+        const option = {};
+        if (targetRange && entry !== sourceEntry) {
+          option.dataZoom = [ {
+            startValue: targetRange.startValue,
+            endValue: targetRange.endValue
+          } ];
+        }
+        if (!entry.isOverview) {
+          Object.assign(option, this.buildDynamicAxisOption(entry, normalized));
+        }
+        entry.chart.setOption(option);
+      });
+    } finally {
+      this.zoomSyncDepth--;
+    }
+    this.updateZoomState();
+    this.emitZoomRange(normalized);
+  }
+
+  resetZoom() {
+    if (!this.zoomRange) {
+      return;
+    }
+    this.applyZoomRange(null);
+  }
+
+  zoomToSelectedThermal() {
+    const thermals = this.props.thermals || [];
+    const index = this.props.selectedThermalIndex;
+    const thermal = (index !== null && index !== undefined) ? thermals[index] : null;
+    const points = this.props.flightPoints || [];
+    const startPoint = thermal ? points[thermal.startIndex] : null;
+    const endPoint = thermal ? points[thermal.endIndex] : null;
+
+    if (!startPoint || !endPoint) {
+      this.resetZoom();
+      return;
+    }
+
+    this.applyZoomRange({
+      startValue: startPoint.airtimeInSeconds,
+      endValue: endPoint.airtimeInSeconds
+    });
+  }
+
+  toggleToolbarPosition() {
+    this.setState(previousState => {
+      const isSliderRowTop = !previousState.isSliderRowTop;
+      uiStateService.setSetting(CHART_TOOLBAR_TOP_SETTING, isSliderRowTop);
+      return { isSliderRowTop };
+    });
+  }
+
+  recreateCharts() {
+    this.cancelPendingWheelZoom();
+    this.disposeCharts();
+    this.hideTooltips();
+    this.lastHoveredIndex = null;
+    this.zoomRange = null;
+    this.updateZoomState();
+    this.emitZoomRange(null);
+    if (!this.props.flightPoints || !this.props.flightPoints.length) {
+      return;
+    }
+    this.createCharts();
+    this.updateOverlays();
+  }
+
+  disposeCharts() {
+    this.chartEntries.forEach(entry => {
+      if (entry.element && entry.wheelHandler) {
+        entry.element.removeEventListener('wheel', entry.wheelHandler, { capture: true });
+      }
+      entry.chart.dispose();
+    });
+    this.chartEntries = [];
   }
 
   setContainerRef(element) {
@@ -405,6 +881,91 @@ export default class FlightSynchronizedCharts extends React.Component {
     return chartSeries;
   }
 
+  getVisibleYRange(config, zoomRange) {
+    if (!config || !zoomRange) {
+      return null;
+    }
+    let min = null;
+    let max = null;
+    (config.series || []).forEach(series => {
+      const data = toSeriesData(series);
+      data.forEach(point => {
+        const x = Number(point[0]);
+        const y = Number(point[1]);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+          return;
+        }
+        if (x < zoomRange.startValue || x > zoomRange.endValue) {
+          return;
+        }
+        if (min === null || y < min) {
+          min = y;
+        }
+        if (max === null || y > max) {
+          max = y;
+        }
+      });
+    });
+    if (min === null || max === null) {
+      return null;
+    }
+    const span = max - min;
+    const padding = span > 0
+      ? span * ZOOM_Y_PADDING_RATIO
+      : Math.max(1, Math.abs(max) * 0.05);
+    let minValue = min - padding;
+    const maxValue = max + padding;
+    if (min >= 0 && minValue < 0) {
+      minValue = 0;
+    }
+    return { min: minValue, max: maxValue };
+  }
+
+  getZoomTickInterval(span) {
+    if (!Number.isFinite(span) || span <= 0) {
+      return 60;
+    }
+    const target = span / 6;
+    const match = ZOOM_TICK_STEPS.find(step => step >= target);
+    return match || Math.ceil(target / 3600) * 3600;
+  }
+
+  buildDynamicAxisOption(entry, zoomRange) {
+    const config = entry.config;
+    const full = this.getFullAirtimeRange();
+    const fullMax = full ? full.max : 0;
+    const yRange = zoomRange ? this.getVisibleYRange(config, zoomRange) : null;
+    const baseYMin = config && config.minYAxis !== undefined && config.minYAxis !== null
+      ? config.minYAxis
+      : null;
+    const yAxis = yRange
+      ? { min: yRange.min, max: yRange.max }
+      : { min: baseYMin, max: null };
+    let xAxis;
+    if (zoomRange) {
+      const span = zoomRange.endValue - zoomRange.startValue;
+      xAxis = {
+        interval: this.getZoomTickInterval(span),
+        axisLabel: { formatter: value => this.formatAirtime(value) }
+      };
+    } else {
+      xAxis = {
+        interval: this.getTickInterval(fullMax),
+        axisLabel: { formatter: value => this.formatXAxisLabel(value, fullMax) }
+      };
+    }
+    return { xAxis, yAxis };
+  }
+
+  formatYAxisLabel(value) {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) {
+      return '';
+    }
+    const rounded = Math.round(numeric * 10) / 10;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  }
+
   buildChartOption(config, minAirtime, maxAirtime) {
     const series = this.buildSeries(config.series, config);
     const yAxisOptions = {
@@ -413,12 +974,28 @@ export default class FlightSynchronizedCharts extends React.Component {
       splitLine: { lineStyle: { color: '#eee' } },
       axisLabel: config.type === 'glide'
         ? {
+          color: '#666',
+          align: 'right',
           formatter: function(value) {
             return value ? `1/${Math.round(value)}` : '0';
           }
         }
-        : { color: '#666' }
+        : {
+          color: '#666',
+          align: 'right',
+          formatter: value => this.formatYAxisLabel(value)
+        }
     };
+    const dataZoom = [
+      {
+        type: 'inside',
+        xAxisIndex: 0,
+        filterMode: 'none',
+        zoomOnMouseWheel: false,
+        moveOnMouseMove: true,
+        moveOnMouseWheel: false
+      }
+    ];
 
     return {
       animation: false,
@@ -455,6 +1032,7 @@ export default class FlightSynchronizedCharts extends React.Component {
         }
       },
       yAxis: yAxisOptions,
+      dataZoom,
       series
     };
   }
@@ -480,12 +1058,24 @@ export default class FlightSynchronizedCharts extends React.Component {
         data: []
       };
     altitudeEntry.chart.setOption({ series: [ series ] });
+
+    if (altitudeEntry.config) {
+      const mainSeries = (altitudeEntry.config.series || [])
+        .filter(configSeries => !configSeries || configSeries.name !== 'Terrain');
+      altitudeEntry.config.series = terrainSeries ? mainSeries.concat([ terrainSeries ]) : mainSeries;
+    }
+    if (this.zoomRange) {
+      altitudeEntry.chart.setOption(this.buildDynamicAxisOption(altitudeEntry, this.zoomRange));
+    }
   }
 
   updateOverlays() {
     const markArea = this.getMarkAreaOption();
     const markLine = this.getMarkLineOption();
     this.chartEntries.forEach(entry => {
+      if (entry.isOverview) {
+        return;
+      }
       entry.chart.setOption({
         series: [
           {
@@ -754,6 +1344,39 @@ export default class FlightSynchronizedCharts extends React.Component {
     return hours ? `${hours}:${pad(minutes)}:${pad(remainingSeconds)}` : time;
   }
 
+  renderChartToolbar() {
+    const isSliderRowTop = this.state.isSliderRowTop;
+    const moveTitle = isSliderRowTop
+      ? 'Move slider below charts'
+      : 'Move slider above charts';
+
+    return (
+      <div className={'chart-toolbar ' + (isSliderRowTop ? 'x-top' : 'x-bottom')}>
+        <div id='chart-overview-slider' className='chart-overview-slider'/>
+        <button
+          type='button'
+          className='chart-toolbar-button chart-reset-zoom'
+          title='Reset zoom'
+          aria-label='Reset zoom'
+          disabled={!this.state.isZoomed}
+          onClick={this.handleResetZoom}
+        >
+          <img src='/static/icons/chart-reset-zoom.svg' alt=''/>
+        </button>
+        <button
+          type='button'
+          className='chart-toolbar-button chart-row-swap'
+          title={moveTitle}
+          aria-label={moveTitle}
+          aria-pressed={isSliderRowTop}
+          onClick={this.toggleToolbarPosition}
+        >
+          <img src='/static/icons/chart-row-swap.svg' alt=''/>
+        </button>
+      </div>
+    );
+  }
+
   render() {
     if (!this.props.flightPoints || !this.props.flightPoints.length) {
       return null;
@@ -762,6 +1385,7 @@ export default class FlightSynchronizedCharts extends React.Component {
     const chartTypes = this.getChartTypes();
     return (
       <div id='charts-container' ref={this.setContainerRef}>
+        {this.renderChartToolbar()}
         {chartTypes.includes('altitude') && <div id='altitude-chart' className='chart'/>}
         {chartTypes.includes('lift') && <div id='lift-chart' className='chart'/>}
         {chartTypes.includes('distance') && <div id='launch-distance-chart' className='chart'/>}
@@ -773,6 +1397,7 @@ export default class FlightSynchronizedCharts extends React.Component {
 
 
 FlightSynchronizedCharts.defaultProps = {
+  onZoomRangeChange: null,
   selectedThermalIndex: null,
   terrainProfile: null,
   thermals: [],
@@ -792,6 +1417,7 @@ FlightSynchronizedCharts.propTypes = {
   minAltitude: number,
   onPointClick: func,
   onPointHover: func.isRequired,
+  onZoomRangeChange: func,
   selectedThermalIndex: number,
   terrainProfile: object,
   thermals: arrayOf(object),

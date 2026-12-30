@@ -1,3 +1,4 @@
+import React from 'react';
 import { expect } from 'chai';
 import Sinon from 'sinon';
 import BubbleChart from '../../src/components/common/charts/buble-chart';
@@ -6,6 +7,7 @@ import HistogramChart from '../../src/components/common/charts/histogram-chart';
 import PieChart from '../../src/components/common/charts/pie-chart';
 import Altitude from '../../src/utils/altitude';
 import Distance from '../../src/utils/distance';
+import uiStateService from '../../src/services/ui-state-service';
 
 
 describe('stats chart options', () => {
@@ -414,6 +416,7 @@ describe('flight synchronized chart options', () => {
     });
     const configs = chart.getChartConfigs();
     const altitudeOption = chart.buildChartOption(configs[0], 0, 60);
+    const glideOption = chart.buildChartOption(configs[3], 0, 60);
 
     expect(configs.map(config => config.type)).to.deep.equal([
       'altitude', 'lift', 'distance', 'glide'
@@ -421,5 +424,412 @@ describe('flight synchronized chart options', () => {
     expect(altitudeOption.series[0].type).to.equal('line');
     expect(altitudeOption.series[0].markArea.data).to.have.length(2);
     expect(altitudeOption.series[0].markLine.data.length).to.be.at.least(3);
+    expect(altitudeOption.dataZoom.map(zoom => zoom.type)).to.deep.equal([ 'inside' ]);
+    expect(altitudeOption.dataZoom[0].filterMode).to.equal('none');
+    expect(altitudeOption.dataZoom[0].zoomOnMouseWheel).to.equal(false);
+    expect(altitudeOption.dataZoom[0].moveOnMouseMove).to.equal(true);
+    expect(altitudeOption.grid.bottom).to.equal(32);
+    expect(altitudeOption.grid.left).to.equal(60);
+    expect(glideOption.grid.left).to.equal(60);
+    expect(altitudeOption.yAxis.axisLabel.formatter(1234.567)).to.equal('1234.6');
+    expect(altitudeOption.yAxis.axisLabel.formatter(1200)).to.equal('1200');
+    expect(glideOption.yAxis.axisLabel.formatter(38.2)).to.equal('1/38');
+    expect(glideOption.yAxis.axisLabel.formatter(0)).to.equal('0');
+    expect(chart.formatYAxisLabel(-1.26)).to.equal('-1.3');
+    expect(chart.formatYAxisLabel(0.04)).to.equal('0');
+  });
+
+  it('builds the overview slider option with altitude background', () => {
+    const chart = new FlightSynchronizedCharts({
+      flightPoints,
+      onPointHover: () => {}
+    });
+    const data = [[0, 1000], [60, 1050]];
+    const option = chart.buildOverviewOption(0, 60, data);
+
+    expect(option.xAxis.min).to.equal(0);
+    expect(option.xAxis.max).to.equal(60);
+    expect(option.dataZoom).to.have.length(1);
+    expect(option.dataZoom[0].type).to.equal('slider');
+    expect(option.dataZoom[0].filterMode).to.equal('none');
+    expect(option.dataZoom[0].showDetail).to.equal(false);
+    expect(option.series[0].data).to.deep.equal(data);
+    expect(chart.buildOverviewOption(0, 60, []).series[0].data).to.deep.equal([[0, 0], [60, 0]]);
+  });
+
+  it('zooms with shift+wheel and leaves plain wheel scrolling alone', () => {
+    const points = [0, 60, 120, 180, 240].map(seconds => ({
+      airtimeInSeconds: seconds,
+      altInPilotUnit: 1000 + seconds,
+      altitude: 1000 + seconds,
+      lat: 45,
+      lng: 10
+    }));
+    const chart = new FlightSynchronizedCharts({
+      flightPoints: points,
+      onPointHover: () => {}
+    });
+    chart.zoomRange = { startValue: 60, endValue: 180 };
+    chart.applyZoomRange = Sinon.spy();
+    const entry = {
+      chart: {
+        convertToPixel: (finder, value) => value
+      }
+    };
+
+    const plainEvent = {
+      shiftKey: false,
+      deltaY: -100,
+      offsetX: 120,
+      preventDefault: Sinon.spy(),
+      stopPropagation: Sinon.spy()
+    };
+    chart.zoomChartWithWheel(plainEvent, entry);
+    expect(plainEvent.preventDefault.called).to.equal(false);
+    expect(plainEvent.stopPropagation.calledOnce).to.equal(true);
+    expect(chart.applyZoomRange.called).to.equal(false);
+
+    const shiftEvent = {
+      shiftKey: true,
+      deltaY: -100,
+      deltaX: 0,
+      offsetX: 120,
+      preventDefault: Sinon.spy(),
+      stopPropagation: Sinon.spy()
+    };
+    chart.zoomChartWithWheel(shiftEvent, entry);
+    expect(shiftEvent.preventDefault.calledOnce).to.equal(true);
+    expect(shiftEvent.stopPropagation.calledOnce).to.equal(true);
+    expect(chart.applyZoomRange.called).to.equal(false);
+    chart.flushWheelZoom();
+    expect(chart.applyZoomRange.calledOnce).to.equal(true);
+    const range = chart.applyZoomRange.firstCall.args[0];
+    const factor = Math.exp(-100 * 0.002);
+    expect(range.startValue).to.be.closeTo(120 - (60 * factor), 0.001);
+    expect(range.endValue).to.be.closeTo(120 + (60 * factor), 0.001);
+
+    chart.applyZoomRange.resetHistory();
+    chart.zoomRange = { startValue: 60, endValue: 180 };
+    const firefoxEvent = {
+      shiftKey: true,
+      deltaMode: 1,
+      deltaY: -3,
+      deltaX: 0,
+      offsetX: 120,
+      preventDefault: Sinon.spy(),
+      stopPropagation: Sinon.spy()
+    };
+    chart.zoomChartWithWheel(firefoxEvent, entry);
+    chart.flushWheelZoom();
+    expect(chart.applyZoomRange.calledOnce).to.equal(true);
+    const firefoxRange = chart.applyZoomRange.firstCall.args[0];
+    const firefoxFactor = Math.exp(-120 * 0.002);
+    expect(firefoxRange.startValue).to.be.closeTo(120 - (60 * firefoxFactor), 0.001);
+    expect(firefoxRange.endValue).to.be.closeTo(120 + (60 * firefoxFactor), 0.001);
+
+    const zeroEvent = {
+      shiftKey: true,
+      deltaY: 0,
+      deltaX: 0,
+      preventDefault: Sinon.spy(),
+      stopPropagation: Sinon.spy()
+    };
+    chart.zoomChartWithWheel(zeroEvent, entry);
+    expect(zeroEvent.preventDefault.calledOnce).to.equal(true);
+    expect(zeroEvent.stopPropagation.calledOnce).to.equal(true);
+  });
+
+  it('prevents shift+wheel scrolling at the document capture phase over charts', () => {
+    const chart = new FlightSynchronizedCharts({
+      flightPoints,
+      onPointHover: () => {}
+    });
+    const target = document.createElement('div');
+    const chartElement = document.createElement('div');
+    chartElement.appendChild(target);
+    const container = document.createElement('div');
+    container.appendChild(chartElement);
+    chart.container = container;
+    chart.chartEntries = [ { element: chartElement } ];
+
+    const shiftEvent = {
+      target,
+      shiftKey: true,
+      preventDefault: Sinon.spy(),
+      stopPropagation: Sinon.spy()
+    };
+    chart.handleDocumentWheel(shiftEvent);
+    expect(shiftEvent.preventDefault.calledOnce).to.equal(true);
+
+    const plainEvent = {
+      target,
+      shiftKey: false,
+      preventDefault: Sinon.spy(),
+      stopPropagation: Sinon.spy()
+    };
+    chart.handleDocumentWheel(plainEvent);
+    expect(plainEvent.preventDefault.called).to.equal(false);
+    expect(plainEvent.stopPropagation.calledOnce).to.equal(true);
+
+    const outsideEvent = {
+      target: document.createElement('div'),
+      shiftKey: true,
+      preventDefault: Sinon.spy(),
+      stopPropagation: Sinon.spy()
+    };
+    chart.handleDocumentWheel(outsideEvent);
+    expect(outsideEvent.preventDefault.called).to.equal(false);
+  });
+
+  it('zooms the charts and overview slider to the selected thermal window', () => {
+    const points = [0, 60, 120, 180, 240].map(seconds => ({
+      airtimeInSeconds: seconds,
+      altInPilotUnit: 1000 + seconds,
+      altitude: 1000 + seconds,
+      lat: 45,
+      lng: 10
+    }));
+    const thermals = [ { startIndex: 1, endIndex: 3 } ];
+    const chart = new FlightSynchronizedCharts({
+      flightPoints: points,
+      thermals,
+      selectedThermalIndex: 0,
+      onPointHover: () => {}
+    });
+    chart.updateOverlays = Sinon.spy();
+    chart.applyZoomRange = Sinon.spy();
+    const prevProps = { ...chart.props, selectedThermalIndex: null };
+
+    chart.componentDidUpdate(prevProps);
+
+    expect(chart.applyZoomRange.calledOnce).to.equal(true);
+    expect(chart.applyZoomRange.firstCall.args).to.deep.equal([
+      { startValue: 60, endValue: 180 }
+    ]);
+    expect(chart.updateOverlays.calledOnce).to.equal(true);
+
+    chart.applyZoomRange.resetHistory();
+    chart.zoomRange = { startValue: 60, endValue: 180 };
+    chart.props = { ...chart.props, selectedThermalIndex: null };
+    chart.componentDidUpdate({ ...prevProps, selectedThermalIndex: 0 });
+    expect(chart.applyZoomRange.calledOnceWithExactly(null)).to.equal(true);
+  });
+
+  it('renders the chart toolbar with icon buttons and row swap', () => {
+    Sinon.stub(uiStateService, 'setSetting');
+    const chart = new FlightSynchronizedCharts({
+      flightPoints,
+      onPointHover: () => {}
+    });
+    chart.setState = updater => {
+      const next = typeof updater === 'function' ? updater(chart.state) : updater;
+      chart.state = { ...chart.state, ...next };
+    };
+    const getToolbar = () => {
+      const element = chart.render();
+      const children = React.Children.toArray(element.props.children);
+      return children.find(child => child && child.props &&
+        typeof child.props.className === 'string' &&
+        child.props.className.indexOf('chart-toolbar') === 0);
+    };
+
+    let toolbar = getToolbar();
+    expect(toolbar.props.className).to.contain('x-bottom');
+    let content = React.Children.toArray(toolbar.props.children);
+    expect(content[0].props.id).to.equal('chart-overview-slider');
+    expect(content[1].props.disabled).to.equal(true);
+    expect(content[1].props.title).to.equal('Reset zoom');
+    expect(content[1].props.children.props.src).to.equal('/static/icons/chart-reset-zoom.svg');
+    expect(content[2].props.title).to.equal('Move slider above charts');
+    expect(content[2].props.children.props.src).to.equal('/static/icons/chart-row-swap.svg');
+
+    chart.state = { ...chart.state, isZoomed: true };
+    toolbar = getToolbar();
+    expect(React.Children.toArray(toolbar.props.children)[1].props.disabled).to.equal(false);
+
+    chart.toggleToolbarPosition();
+    toolbar = getToolbar();
+    expect(toolbar.props.className).to.contain('x-top');
+    content = React.Children.toArray(toolbar.props.children);
+    expect(content[2].props.title).to.equal('Move slider below charts');
+    expect(content[2].props['aria-pressed']).to.equal(true);
+    expect(uiStateService.setSetting.calledOnceWithExactly('flightChartsToolbarTop', true))
+      .to.equal(true);
+  });
+
+  it('rescales the y axis to the zoomed time window', () => {
+    Sinon.stub(Altitude, 'getUserAltitudeUnit').returns('meters');
+    Sinon.stub(Altitude, 'getUserAltitudeUnitShort').returns('m');
+    Sinon.stub(Altitude, 'getUserVelocityUnit').returns('m/s');
+    Sinon.stub(Distance, 'getUserDistanceUnitShort').returns('km');
+    Sinon.stub(Altitude, 'getAltitudeInGivenUnits').callsFake(value => value);
+    Sinon.stub(Distance, 'getDistance').returns(1000);
+    Sinon.stub(Distance, 'getDistanceInGivenUnits').returns(1);
+
+    const points = [
+      { airtimeInSeconds: 0, altInPilotUnit: 1000, altitude: 1000, lat: 45, lng: 10 },
+      { airtimeInSeconds: 60, altInPilotUnit: 1100, altitude: 1100, lat: 45.001, lng: 10.001 },
+      { airtimeInSeconds: 120, altInPilotUnit: 1200, altitude: 1200, lat: 45.002, lng: 10.002 }
+    ];
+    const chart = new FlightSynchronizedCharts({
+      flightPoints: points,
+      minAltitude: 900,
+      onPointHover: () => {}
+    });
+    const config = chart.getChartConfigs()[0];
+    const range = { startValue: 50, endValue: 130 };
+    const visible = chart.getVisibleYRange(config, range);
+    expect(visible.min).to.be.closeTo(1092, 0.001);
+    expect(visible.max).to.be.closeTo(1208, 0.001);
+    expect(chart.getVisibleYRange(config, null)).to.equal(null);
+
+    const entry = { config };
+    const zoomedAxis = chart.buildDynamicAxisOption(entry, range);
+    expect(zoomedAxis.yAxis.min).to.be.closeTo(1092, 0.001);
+    expect(zoomedAxis.yAxis.max).to.be.closeTo(1208, 0.001);
+    expect(zoomedAxis.xAxis.interval).to.equal(chart.getZoomTickInterval(80));
+    const fullAxis = chart.buildDynamicAxisOption(entry, null);
+    expect(fullAxis.yAxis).to.deep.equal({ min: 900, max: null });
+    expect(chart.getZoomTickInterval(10)).to.equal(2);
+    expect(chart.getZoomTickInterval(60)).to.equal(10);
+  });
+
+  it('synchronizes zoom across charts and reports the point range', () => {
+    const points = [
+      { airtimeInSeconds: 0, altInPilotUnit: 1000, altitude: 1000, lat: 45, lng: 10 },
+      { airtimeInSeconds: 60, altInPilotUnit: 1100, altitude: 1100, lat: 45.001, lng: 10.001 },
+      { airtimeInSeconds: 120, altInPilotUnit: 1200, altitude: 1200, lat: 45.002, lng: 10.002 },
+      { airtimeInSeconds: 180, altInPilotUnit: 1300, altitude: 1300, lat: 45.003, lng: 10.003 }
+    ];
+    const onZoomRangeChange = Sinon.spy();
+    const chart = new FlightSynchronizedCharts({
+      flightPoints: points,
+      onPointHover: () => {},
+      onZoomRangeChange
+    });
+    chart.setState = state => {
+      chart.state = { ...chart.state, ...state };
+    };
+    const firstChart = {
+      setOption: Sinon.spy()
+    };
+    const secondChart = {
+      setOption: Sinon.spy()
+    };
+    const overviewChart = {
+      setOption: Sinon.spy()
+    };
+    const config = {
+      type: 'altitude',
+      series: [ {
+        name: 'Altitude',
+        data: [
+          { x: 0, y: 1000 },
+          { x: 60, y: 1100 },
+          { x: 120, y: 1200 },
+          { x: 180, y: 1300 }
+        ]
+      } ],
+      minYAxis: 900
+    };
+    chart.chartEntries = [
+      { chart: firstChart, type: 'altitude', config },
+      { chart: secondChart, type: 'lift', config: { ...config, type: 'lift', minYAxis: undefined } },
+      { chart: overviewChart, type: 'overview', isOverview: true }
+    ];
+
+    chart.applyZoomRange({ startValue: 60, endValue: 120 });
+
+    const zoomedAxis = firstChart.setOption.firstCall.args[0];
+    expect(zoomedAxis.dataZoom).to.deep.equal([ { startValue: 60, endValue: 120 } ]);
+    expect(zoomedAxis.yAxis.min).to.be.closeTo(1092, 0.001);
+    expect(zoomedAxis.yAxis.max).to.be.closeTo(1208, 0.001);
+    expect(secondChart.setOption.firstCall.args[0].dataZoom).to.deep.equal([
+      { startValue: 60, endValue: 120 }
+    ]);
+    expect(overviewChart.setOption.firstCall.args[0]).to.deep.equal({
+      dataZoom: [ { startValue: 60, endValue: 120 } ]
+    });
+    expect(chart.state.isZoomed).to.equal(true);
+    expect(onZoomRangeChange.calledOnceWithExactly({
+      startIndex: 1,
+      endIndex: 2
+    })).to.equal(true);
+
+    chart.resetZoom();
+
+    const resetFirst = firstChart.setOption.secondCall.args[0];
+    const resetSecond = secondChart.setOption.secondCall.args[0];
+    const resetOverview = overviewChart.setOption.secondCall.args[0];
+    expect(resetFirst.dataZoom).to.deep.equal([ { startValue: 0, endValue: 180 } ]);
+    expect(resetFirst.yAxis).to.deep.equal({ min: 900, max: null });
+    expect(resetSecond.dataZoom).to.deep.equal([ { startValue: 0, endValue: 180 } ]);
+    expect(resetSecond.yAxis).to.deep.equal({ min: null, max: null });
+    expect(resetOverview).to.deep.equal({
+      dataZoom: [ { startValue: 0, endValue: 180 } ]
+    });
+    expect(chart.state.isZoomed).to.equal(false);
+    expect(onZoomRangeChange.secondCall.args[0]).to.equal(null);
+  });
+
+  it('reads the zoomed range from the chart axis extent', () => {
+    const points = [
+      { airtimeInSeconds: 0, altInPilotUnit: 1000, altitude: 1000, lat: 45, lng: 10 },
+      { airtimeInSeconds: 60, altInPilotUnit: 1100, altitude: 1100, lat: 45.001, lng: 10.001 },
+      { airtimeInSeconds: 180, altInPilotUnit: 1200, altitude: 1200, lat: 45.002, lng: 10.002 }
+    ];
+    const chart = new FlightSynchronizedCharts({
+      flightPoints: points,
+      onPointHover: () => {}
+    });
+    const fakeChart = extent => ({
+      getModel: () => ({
+        getComponent: () => ({
+          axis: {
+            scale: {
+              getExtent: () => extent
+            }
+          }
+        })
+      })
+    });
+
+    expect(chart.getChartZoomRange(fakeChart([60, 120]))).to.deep.equal({
+      startValue: 60,
+      endValue: 120
+    });
+    expect(chart.getChartZoomRange(fakeChart([0, 180]))).to.equal(null);
+    expect(chart.getChartZoomRange(fakeChart([-5, 500]))).to.equal(null);
+    expect(chart.getChartZoomRange(null)).to.equal(null);
+  });
+
+  it('does not treat a chart pan drag as point hover or click', () => {
+    const clock = Sinon.useFakeTimers();
+    const points = [
+      { airtimeInSeconds: 0, altInPilotUnit: 1000, altitude: 1000, lat: 45, lng: 10 },
+      { airtimeInSeconds: 60, altInPilotUnit: 1100, altitude: 1100, lat: 45.001, lng: 10.001 }
+    ];
+    const onPointClick = Sinon.spy();
+    const onPointHover = Sinon.spy();
+    const chart = new FlightSynchronizedCharts({
+      flightPoints: points,
+      onPointClick,
+      onPointHover
+    });
+    const entry = {};
+    Sinon.stub(chart, 'getPointIndexAtEvent').returns(0);
+    chart.queuePointHover = Sinon.spy();
+
+    chart.handleZrMouseDown({ offsetX: 10, offsetY: 10 }, entry);
+    chart.handleZrMouseMove({ offsetX: 20, offsetY: 10 }, entry);
+    expect(entry.isDragging).to.equal(true);
+    expect(chart.queuePointHover.called).to.equal(false);
+    chart.handleZrMouseUp(entry);
+    chart.handleZrClick({ offsetX: 20, offsetY: 10 }, entry);
+    expect(onPointClick.called).to.equal(false);
+
+    clock.tick(1);
+    chart.handleZrClick({ offsetX: 20, offsetY: 10 }, entry);
+    expect(onPointClick.calledOnceWithExactly(0)).to.equal(true);
   });
 });

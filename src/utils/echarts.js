@@ -7,13 +7,14 @@ import {
 } from 'echarts/charts';
 import {
   AxisPointerComponent,
+  DataZoomComponent,
   GridComponent,
   MarkAreaComponent,
   MarkLineComponent,
   TitleComponent,
   TooltipComponent
 } from 'echarts/components';
-import { SVGRenderer } from 'echarts/renderers';
+import { CanvasRenderer, SVGRenderer } from 'echarts/renderers';
 
 
 if (process.env.NODE_ENV === 'testing') {
@@ -27,13 +28,20 @@ echarts.use([
   PieChart,
   ScatterChart,
   AxisPointerComponent,
+  DataZoomComponent,
   GridComponent,
   MarkAreaComponent,
   MarkLineComponent,
   TitleComponent,
   TooltipComponent,
+  CanvasRenderer,
   SVGRenderer
 ]);
 
+
+export function getChartRenderer() {
+  // jsdom has no canvas 2d context; use SVG there and canvas in browsers.
+  return process.env.NODE_ENV === 'testing' ? 'svg' : 'canvas';
+}
 
 export default echarts;

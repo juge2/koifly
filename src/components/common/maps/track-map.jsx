@@ -93,6 +93,10 @@ export default class TrackMap extends React.Component {
       );
     }
 
+    if (prevProps.trackRange !== this.props.trackRange) {
+      this.applyTrackRange();
+    }
+
     if (!this.props.markerCoords) {
       if (prevProps.markerCoords) {
         this.mapFacade.hideTrackMarker();
@@ -136,6 +140,22 @@ export default class TrackMap extends React.Component {
     return this.props.mediaPoints || [];
   }
 
+  applyTrackRange() {
+    if (!this.mapFacade) {
+      return;
+    }
+    const trackRange = this.props.trackRange;
+    if (trackRange) {
+      if (this.mapFacade.zoomToFlightTrackRange) {
+        this.mapFacade.zoomToFlightTrackRange(trackRange.startIndex, trackRange.endIndex);
+      }
+      return;
+    }
+    if (this.mapFacade.zoomToFlightTrack) {
+      this.mapFacade.zoomToFlightTrack();
+    }
+  }
+
   createMap() {
     const center = this.props.trackCoords[0] || mapConstants.CENTER.region;
     this.mapFacade.createMap(this.mapEl, center, mapConstants.ZOOM_LEVEL.track);
@@ -147,6 +167,9 @@ export default class TrackMap extends React.Component {
         this.props.circles,
         this.props.selectedThermal
       );
+      if (this.props.trackRange) {
+        this.applyTrackRange();
+      }
     }
     if (this.props.markerCoords) {
       this.mapFacade.moveTrackMarker(this.props.markerCoords);
@@ -200,6 +223,7 @@ TrackMap.defaultProps = {
   onTrackClick: null,
   onTrackHover: null,
   selectedThermal: null,
+  trackRange: null,
   xcProfile: null
 };
 
@@ -218,5 +242,6 @@ TrackMap.propTypes = {
   onTrackHover: func,
   selectedThermal: object,
   trackCoords: arrayOf(coordinatesPropType).isRequired,
+  trackRange: object,
   xcProfile: object
 };
